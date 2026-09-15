@@ -5,25 +5,19 @@ import com.dimalab.storymodengine.common.dialogue.DialogueWindowAnimation;
 import com.dimalab.storymodengine.api.dialogue.TextRevealMode;
 
 /**
- * Every visual/animation/layout knob {@link DialogueWindowRenderer} reads — client-only, never sent
- * over the network (each client renders with whatever style it's given locally, the same way a
- * resource pack is local). {@link #DEFAULT} is a plain, usable-out-of-the-box look; a mod author
- * passes a different instance to {@link DialogueWindow} for a custom theme — nothing about the
- * runtime (server, {@code DialogueRunner}'s compiled {@code Flow}) knows or cares which style is in
- * use. {@code choiceColor}/{@code selectedChoiceColor} are read by {@link DialogueScreen} only —
- * kept here rather than split out, since choices weren't in scope to restructure this round.
+ * Every colour, reveal and animation knob the dialogue HUD ({@code client.ui.hud.builtin.DialogueHud}) reads —
+ * client-only, never sent over the network (each client renders with whatever style it's given locally, the same way
+ * a resource pack is local). {@link #DEFAULT} is a plain, usable-out-of-the-box look; nothing about the runtime
+ * (server, {@code DialogueRunner}'s compiled {@code Flow}) knows or cares which style is in use.
+ * {@code choiceColor}/{@code selectedChoiceColor} colour the choice rows.
  *
- * <p>Background alpha (~{@code 0x80}, roughly 50%) and a fully transparent {@code borderColor} by
- * default are tuned to match a flat, borderless "black glass" overlay — deliberately not the
- * heavier ~78% opacity + visible border this looked like earlier, matching the reference visual
- * this pass was built against. A mod author who wants a visible border just picks a style with a
- * non-transparent {@code borderColor}; the draw call was never removed, only defaulted off.
+ * <p>{@code backgroundColor} tints the HUD's glass panel, which keeps at least about two-thirds opacity so text stays
+ * readable over bright scenery; {@code borderColor} is not drawn by the HUD, whose panel has its own faint edge.
  *
  * <p>{@link #forMode(DialogueMode)} resolves one named constant per {@link DialogueMode} — color
  * and default-animation variants only, never a different layout, so this stays a small lookup table
- * rather than a second styling engine. Actual per-mode *text* styling (italic/bold/scale) lives in
- * {@link DialogueWindowRenderer#renderText}, since {@code Style}/{@code PoseStack} flags aren't
- * colors this record could hold generically.
+ * rather than a second styling engine. Per-mode *text* styling (italic/bold/scale) is applied by the dialogue HUD
+ * itself, since those aren't colors this record could hold generically.
  */
 public record DialogueStyle(
         int backgroundColor,

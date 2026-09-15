@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.cinematic;
 
+import com.dimalab.storymodengine.client.ui.hud.builtin.ClientCinematicHud;
 import com.dimalab.storymodengine.common.StoryModEngine;
 import com.dimalab.storymodengine.common.cinematic.state.TitleCardState;
 import com.dimalab.storymodengine.common.cinematic.titlecard.TitleCard;
@@ -19,10 +20,9 @@ import net.minecraftforge.fml.common.Mod;
  * {@link TitleCard} the one {@code PlayTitleCardPacket} carried — nothing more is received from
  * the server for the rest of playback.
  *
- * <p>Deliberately independent of {@code ClientCutscenePlayer}/{@code FadeOverlay}: routing a title
- * card's black background through the cutscene system's shared {@code FadeOverlay} static field
- * would let a concurrently-active cutscene fade and a title card fight over the same mutable state
- * every tick. {@code TitleCardOverlay} draws its own background instead.
+ * <p>Each tick's {@link TitleCardState} goes to the cinematic HUD ({@code ClientCinematicHud}), which draws the card over
+ * every screen. It keeps its own title-card slot there, separate from a cutscene's fade, so a title card and a
+ * concurrently-active cutscene fade never fight over the same state.
  */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class ClientTitleCardPlayer {
@@ -53,7 +53,7 @@ public final class ClientTitleCardPlayer {
 
     private static void stopInternal() {
         runtime.cancel();
-        TitleCardOverlay.clear();
+        ClientCinematicHud.clearTitleCard();
         runtime = null;
     }
 
@@ -65,11 +65,11 @@ public final class ClientTitleCardPlayer {
         try {
             int tick = runtime.instance().currentTick();
             TitleCardState state = runtime.instance().definition().evaluate(tick, 0f);
-            TitleCardOverlay.show(state);
+            ClientCinematicHud.showTitleCard(state);
 
             runtime.tickOnce();
             if (runtime.isComplete()) {
-                TitleCardOverlay.clear();
+                ClientCinematicHud.clearTitleCard();
                 runtime = null;
             }
         } catch (Exception e) {

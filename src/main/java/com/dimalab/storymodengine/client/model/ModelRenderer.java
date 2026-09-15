@@ -3,6 +3,7 @@ package com.dimalab.storymodengine.client.model;
 import com.dimalab.storymodengine.client.model.gpu.BatchTangentCollector;
 import com.dimalab.storymodengine.client.model.gpu.GpuSkinBuffers;
 import com.dimalab.storymodengine.client.model.gpu.InstanceBatchCollector;
+import com.dimalab.storymodengine.client.model.gpu.ShaderUniforms;
 import com.dimalab.storymodengine.client.model.pbr.PbrUniformBinder;
 import com.dimalab.storymodengine.common.model.MaterialData;
 import com.dimalab.storymodengine.common.model.Mesh;
@@ -16,6 +17,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -183,7 +185,12 @@ public final class ModelRenderer {
         // reading a sampler uniform's unit isn't trustworthy until apply() has actually run.
         RenderType type = ModelRenderTypes.entityTriangles(resolveTexture(primitive.material()), primitive.material());
         type.setupRenderState();
-        PbrUniformBinder.bindAfterApply(RenderSystem.getShader(), primitive.material());
+        ShaderInstance shader = RenderSystem.getShader();
+        // This draw bypasses VertexBuffer._drawWithShader, the only place vanilla copies RenderSystem's matrices, lights and
+        // fog into a program. Without populating them here the program keeps whatever the last vanilla draw with it left —
+        // right in the world by coincidence, wrong for a UI portrait or inside a layer with its own projection.
+        ShaderUniforms.populate(shader);
+        PbrUniformBinder.bindAfterApply(shader, primitive.material());
         buffers.draw(type, overlay, packedLight);
         type.clearRenderState();
     }

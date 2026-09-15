@@ -44,6 +44,12 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
     // dispatch is single-threaded, so one shared scratch instance is safe.
     private static final Quaternionf heldItemRotationScratch = new Quaternionf();
 
+    /**
+     * Instances for UI portraits, keyed by the widget drawing each one — see {@link UiModelRenderContext}. Shared by every
+     * renderer that draws through {@link #draw}, since a portrait's key is already unique to that portrait.
+     */
+    private static final ModelInstanceStore UI_INSTANCES = new ModelInstanceStore();
+
     private final ModelRenderer modelRenderer = new ModelRenderer();
     private final ModelInstanceStore instances = new ModelInstanceStore();
     private final ItemInHandRenderer itemInHandRenderer;
@@ -131,8 +137,13 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
                      PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
                      float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
                      float netHeadYaw, float headPitch) {
+        // A UI portrait poses its own instance: the world may already have posed this entity's instance this frame, and
+        // ModelInstance only poses once per frame, so sharing it would freeze the portrait into the world's pose.
+        boolean portrait = UiModelRenderContext.isActive();
+        ModelInstanceStore store = portrait ? UI_INSTANCES : instances;
+        Object owner = portrait ? UiModelRenderContext.instanceKey() : entity;
         ModelDefinition definition = LazyModelLoader.resolveOrRequestByName(modelName);
-        ModelInstance instance = instances.instanceFor(entity, definition);
+        ModelInstance instance = store.instanceFor(owner, definition);
         if (instance == null) {
             return;
         }
@@ -181,8 +192,9 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
         // machinery (this whole animator rewrite) started depending on a real clock. instances (used
         // above for instanceFor) already exposes deltaSeconds(entity) — already used identically by
         // ModelEntityRenderer — so this is a one-line fix rather than a new dependency.
-        if (shouldFullyPose(entity)) {
-            instance.advanceAndPoseWith(instances.deltaSeconds(entity, ageInTicks),
+        // Distance LOD is about the world camera; a portrait is right in front of the player whatever the entity's distance.
+        if (portrait || shouldFullyPose(entity)) {
+            instance.advanceAndPoseWith(store.deltaSeconds(owner, ageInTicks),
                     () -> poseSource.pose(instance, entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, partialTick));
         }
         // A throttled frame simply skips the block above — the entity renders with whatever pose its

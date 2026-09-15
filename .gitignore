@@ -40,3 +40,5 @@ local.properties
 
 # safety net for stray compiled output outside build/
 *.class
+
+src/main/resources/assets/storymodengine/storymodengine/models/pbrC.glb

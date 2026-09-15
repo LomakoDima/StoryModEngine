@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.common.scripting.reload;
 
+import com.dimalab.storymodengine.common.entity.npc.NpcTemplateSync;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.scripting.ast.*;
 import com.dimalab.storymodengine.common.scripting.compiler.SmeCompiler;
@@ -93,6 +94,9 @@ public final class SmeReloadListener extends SimplePreparableReloadListener<Map<
 
         EngineLog.channel("SME").info("[reload] {} file(s) processed, {} stor{} compiled, {} error(s)",
                 parsedFiles.size(), storiesCompiled, storiesCompiled == 1 ? "y" : "ies", errorCount);
+
+        // Clients keep their own copy of NPC templates' appearance for UI previews; a recompile may have changed them.
+        NpcTemplateSync.broadcast();
     }
 
     private record ParsedFile(String file, List<StoryNode> stories) {

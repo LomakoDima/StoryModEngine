@@ -5,6 +5,7 @@ import com.dimalab.storymodengine.client.model.GltfEntityModel;
 import com.dimalab.storymodengine.client.model.GltfModelLayer;
 import com.dimalab.storymodengine.client.model.HumanoidPoser;
 import com.dimalab.storymodengine.client.model.ModelInstance;
+import com.dimalab.storymodengine.client.model.UiModelRenderContext;
 import com.dimalab.storymodengine.client.model.animator.AnimationLayer;
 import com.dimalab.storymodengine.client.model.animator.AnimationPlayMode;
 import com.dimalab.storymodengine.client.model.animator.ClipAnimationLayerSpec;
@@ -22,6 +23,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Draws any {@link NpcEntity}, whatever model it happens to wear.
@@ -110,23 +114,47 @@ public class NpcRenderer extends LivingEntityRenderer<NpcEntity, GltfEntityModel
      * (layered underneath {@code HumanoidPoser}'s own bone pokes) — same spec either way.
      */
     private void applyClipOverride(ModelInstance instance, NpcEntity npc) {
-        String clip = npc.animation();
+        // A UI portrait may name a clip of its own (see UiModelRenderContext). It goes through this very same layer, but
+        // on the portrait's own instance, so the NPC in the world keeps whatever it was told to play. A portrait without
+        // one simply mirrors the NPC's own clip.
+        boolean portraitClip = UiModelRenderContext.isActive() && UiModelRenderContext.clipOverride() != null;
+        String clip = portraitClip ? UiModelRenderContext.clipOverride() : npc.animation();
+        NpcAnimationMode mode = portraitClip ? UiModelRenderContext.clipMode() : npc.animationMode();
+        if (!portraitClip) {
+            portraitClipsPlayedOnce.remove(instance);
+        }
         AnimationLayer current = instance.animator().layer(ModelInstance.PLAY_LAYER_ID);
         boolean playing = !clip.isEmpty() && clip.equals(current != null ? current.clipName() : null);
         if (!clip.isEmpty() && !playing) {
+            // A one-shot clip in the world ends when the server clears it; nothing clears a portrait's, so without this
+            // its layer would be re-added the frame after it removed itself and the clip would loop forever.
+            if (portraitClip && mode == NpcAnimationMode.ONCE && clip.equals(portraitClipsPlayedOnce.get(instance))) {
+                return;
+            }
             // Remove any previous override first — leaving it in place while adding a new one would
             // stack duplicate "play"-id layers (layer(id) only ever returns the first), which then
             // never compares equal to a newly commanded clip and re-adds another one every frame.
             instance.animator().removeLayer(ModelInstance.PLAY_LAYER_ID);
-            NpcAnimationMode mode = npc.animationMode();
             ClipAnimationLayerSpec spec = ClipAnimationLayerSpec.of(ModelInstance.PLAY_LAYER_ID, clip)
                     .withPlayMode(toPlayMode(mode))
                     .withPriority(MANUAL_OVERRIDE_PRIORITY)
                     .withRemoveOnEnd(mode == NpcAnimationMode.ONCE);
             instance.animator().addLayer(new ClipLayer(spec));
+            if (portraitClip && mode == NpcAnimationMode.ONCE) {
+                portraitClipsPlayedOnce.put(instance, clip);
+            }
         } else if (clip.isEmpty() && current != null) {
             instance.animator().removeLayer(ModelInstance.PLAY_LAYER_ID);
         }
+    }
+
+    /** One-shot portrait clips already started on a portrait's instance — see {@link #applyClipOverride}. */
+    private final Map<ModelInstance, String> portraitClipsPlayedOnce = new WeakHashMap<>();
+
+    /** A portrait in the UI carries no name tag; a screen that wants the name writes it as ordinary text. */
+    @Override
+    protected boolean shouldShowName(NpcEntity entity) {
+        return !UiModelRenderContext.isActive() && super.shouldShowName(entity);
     }
 
     private static AnimationPlayMode toPlayMode(NpcAnimationMode mode) {

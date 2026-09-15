@@ -1,20 +1,23 @@
 package com.dimalab.storymodengine.client.model;
 
 import com.dimalab.storymodengine.common.model.ModelDefinition;
-import net.minecraft.world.entity.Entity;
 
 import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Per-entity {@link ModelInstance}s for a renderer, holding them only as long as the entities
- * themselves live and keeping them in step with the currently loaded model.
+ * Per-owner {@link ModelInstance}s for a renderer, holding them only as long as their owners live and
+ * keeping them in step with the currently loaded model.
+ *
+ * <p>The owner is normally the entity being drawn. A UI portrait keys its instance by the widget drawing it instead
+ * (see {@link UiModelRenderContext}), so it gets a pose and clock of its own even while the same entity is drawn in the
+ * world — which is why keys are plain {@code Object}s.
  *
  * <p><b>Fixes a real leak.</b> Both renderers previously kept a plain {@code HashMap<Integer,
  * ModelInstance>} keyed by entity id and never removed anything from it, so every entity that had
  * ever been rendered left its whole runtime node tree behind for the rest of the session. A {@link
- * WeakHashMap} keyed by the {@link Entity} itself drops the entry as soon as the entity is collected;
- * a {@link ModelInstance} holds no reference back to the entity, so nothing keeps the key alive.
+ * WeakHashMap} keyed by the owner itself drops the entry as soon as the owner is collected;
+ * a {@link ModelInstance} holds no reference back to it, so nothing keeps the key alive.
  *
  * <p>({@code Entity} overrides {@code equals}/{@code hashCode} to compare by network id — verified in
  * its source. That is fine here: lookups still behave, and two objects sharing an id are the same
@@ -27,19 +30,19 @@ import java.util.WeakHashMap;
  */
 public final class ModelInstanceStore {
 
-    private final Map<Entity, Entry> entries = new WeakHashMap<>();
+    private final Map<Object, Entry> entries = new WeakHashMap<>();
 
-    /** The instance for {@code entity}, rebuilt if {@code definition} is not what it was built from. Null when there is no model to build from. */
-    public ModelInstance instanceFor(Entity entity, ModelDefinition definition) {
+    /** The instance for {@code owner}, rebuilt if {@code definition} is not what it was built from. Null when there is no model to build from. */
+    public ModelInstance instanceFor(Object owner, ModelDefinition definition) {
         if (definition == null) {
-            discard(entries.remove(entity));
+            discard(entries.remove(owner));
             return null;
         }
-        Entry entry = entries.get(entity);
+        Entry entry = entries.get(owner);
         if (entry == null || entry.builtFor != definition) {
             discard(entry);
             entry = new Entry(new ModelInstance(definition), definition);
-            entries.put(entity, entry);
+            entries.put(owner, entry);
         }
         return entry.instance;
     }
@@ -47,7 +50,7 @@ public final class ModelInstanceStore {
     /**
      * Frees a discarded instance's GPU skinning buffers. Only reached when this store itself
      * replaces an entry (model reload, or the entity's model changed) — an entry dropped by the
-     * {@link WeakHashMap} because the entity was garbage collected leaks its GL objects instead.
+     * {@link WeakHashMap} because the owner was garbage collected leaks its GL objects instead.
      * Worth knowing, not solved here: there is no hook this store can act on when a key silently
      * vanishes from a {@code WeakHashMap}, so that path still needs a real fix (e.g. a reference
      * queue) if it turns out to matter in practice.
@@ -70,8 +73,8 @@ public final class ModelInstanceStore {
      * <p>Still clamped, for the same reason as before: an entity that left and re-entered view (or a
      * lag spike) shouldn't jump its animation forward by however many ticks it missed in one step.
      */
-    public float deltaSeconds(Entity entity, float ageInTicks) {
-        Entry entry = entries.get(entity);
+    public float deltaSeconds(Object owner, float ageInTicks) {
+        Entry entry = entries.get(owner);
         if (entry == null) {
             return 0f;
         }

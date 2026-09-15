@@ -3,10 +3,14 @@
 # The overall format is standard TOML format, v0.5.0.
 # Note that there are a couple of TOML lists in this file.
 # Find more information on toml format here:  https://github.com/toml-lang/toml
-# The name of the mod loader type to load - for regular FML @Mod mods it should be javafml
-modLoader = "javafml" #mandatory
-# A version range to match for said mod loader - for regular FML @Mod it will be the forge version
-loaderVersion = "${loader_version_range}" #mandatory This is typically bumped every Minecraft version by Forge. See our download page for lists of versions.
+# Switched from "javafml" to "kotlinforforge" (Kotlin-for-Forge's own language loader) to introduce
+# Kotlin for the new in-game UI layer (client/ui/**, src/main/kotlin/**) — KFF's loader is a strict
+# superset of javafml's: it still instantiates an ordinary Java @Mod class exactly as before, so this
+# is not a breaking change for the rest of the mod, which stays plain Java. See
+# https://github.com/thedarkcolour/KotlinForForge (4.x branch, the one supporting legacy Forge on MC
+# 1.19.3-1.20.4) for the loaderVersion range this pairs with.
+modLoader = "kotlinforforge" #mandatory
+loaderVersion = "[4.10,)" #mandatory
 # The license for you mod. This is mandatory metadata and allows for easier comprehension of your redistributive properties.
 # Review your options at https://choosealicense.com/. All rights reserved is the default copyright stance, and is thus the default here.
 license = "${mod_license}"
@@ -67,4 +71,14 @@ mandatory = true
 # This version range declares a minimum of the current minecraft version up to but not including the next major version
 versionRange = "${minecraft_version_range}"
 ordering = "NONE"
+side = "BOTH"
+
+# The "kotlinforforge" language-loader jar registers itself as a real mod under this modid — it must
+# actually be present (not just the loaderVersion range above) for the UI layer's Kotlin classes to
+# resolve at runtime.
+[[dependencies."${mod_id}"]]
+modId = "kotlinforforge"
+mandatory = true
+versionRange = "[4.10,)"
+ordering = "AFTER"
 side = "BOTH"

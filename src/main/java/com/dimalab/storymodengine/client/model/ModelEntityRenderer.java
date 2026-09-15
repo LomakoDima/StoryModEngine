@@ -9,8 +9,6 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 
@@ -27,8 +25,7 @@ public class ModelEntityRenderer extends EntityRenderer<ModelEntity> {
 
     private final ModelRenderer renderer = new ModelRenderer();
     private final ModelInstanceStore instances = new ModelInstanceStore();
-    // Reused instead of `new Quaternionf()`/`new Vector3f()` per entity per frame.
-    private final Quaternionf yawRotationScratch = new Quaternionf();
+    // Reused instead of `new Vector3f()` per entity per frame.
     private final Vector3f centerScratch = new Vector3f();
 
     public ModelEntityRenderer(EntityRendererProvider.Context context) {
@@ -56,9 +53,12 @@ public class ModelEntityRenderer extends EntityRenderer<ModelEntity> {
         Vector3f center = bounds.center(centerScratch);
 
         poseStack.pushPose();
-        poseStack.mulPose(yawRotationScratch.identity().rotateY((float) Math.toRadians(-Mth.wrapDegrees(entityYaw))));
-        // Model space -> entity space: drop to the feet and centre horizontally, the same fit the
-        // hitbox uses, so the drawn model and its collision box line up.
+        // The prop's own rotation and scale, about its pivot — the bottom-centre of the model's extent, which the translate
+        // below puts at the entity position. ModelEntity#transformedBox builds the collision box around the same pivot, so
+        // the drawn model and its box line up however the prop is turned or scaled.
+        poseStack.mulPose(entity.modelRotation());
+        Vector3f scale = entity.modelScale();
+        poseStack.scale(scale.x, scale.y, scale.z);
         poseStack.translate(-center.x, -bounds.min().y, -center.z);
         renderer.render(instance, poseStack, bufferSource, packedLight, OverlayTexture.NO_OVERLAY, "", java.util.Map.of());
         poseStack.popPose();

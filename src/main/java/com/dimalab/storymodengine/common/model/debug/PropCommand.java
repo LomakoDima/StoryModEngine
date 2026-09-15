@@ -77,6 +77,7 @@ public final class PropCommand {
         Vec3 position = player.position().add(player.getLookAngle().multiply(3, 0, 3));
         prop.moveTo(position.x, position.y, position.z, player.getYRot() + 180f, 0f);
         prop.setModelName(name);
+        prop.setModelRotation(ModelEntity.yawRotation(player.getYRot() + 180f));
         level.addFreshEntity(prop);
 
         ModelBounds bounds = ModelPhysics.bounds(name);

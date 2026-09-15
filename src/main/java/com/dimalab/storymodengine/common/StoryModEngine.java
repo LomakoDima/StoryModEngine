@@ -1,6 +1,7 @@
 package com.dimalab.storymodengine.common;
 
 import com.dimalab.storymodengine.common.core.EngineBootstrap;
+import com.dimalab.storymodengine.common.core.EventBusSubscriberBootstrap;
 import com.dimalab.storymodengine.common.entity.ModEntities;
 import com.dimalab.storymodengine.common.model.block.ModelBlocks;
 import com.mojang.logging.LogUtils;
@@ -19,11 +20,11 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.slf4j.Logger;
+import thedarkcolour.kotlinforforge.KotlinModLoadingContext;
 
 // The value here should match an entry in the META-INF/mods.toml file
 @Mod(StoryModEngine.MODID)
@@ -47,7 +48,29 @@ public class StoryModEngine {
     }).build());
 
     public StoryModEngine() {
-        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+        // Switching mods.toml's modLoader to "kotlinforforge" (to introduce Kotlin for the UI layer,
+        // see client/ui/**) means Forge hands this constructor a KotlinModLoadingContext, not an
+        // FMLJavaModLoadingContext — the two are unrelated types (confirmed via a real crash:
+        // ClassCastException: KotlinModLoadingContext cannot be cast to FMLJavaModLoadingContext).
+        // KotlinModLoadingContext.Companion.get().getKEventBus() is KFF's own equivalent accessor —
+        // verified directly against the resolved kfflang-4.10.0.jar's real bytecode (javap), not
+        // assumed from docs.
+        IEventBus modEventBus = KotlinModLoadingContext.Companion.get().getKEventBus();
+
+        // KotlinForForge's own automatic @Mod.EventBusSubscriber injection only recognizes Kotlin
+        // objects/file-facades (confirmed by decompiling kfflang's AutoKotlinEventBusSubscriber —
+        // it asks Kotlin reflection for a KClass's objectInstance, gets null for a plain Java class,
+        // and silently skips registering it). Since switching modLoader to "kotlinforforge" means
+        // KotlinModContainer (not FMLModContainer) builds this mod, every plain-Java
+        // @Mod.EventBusSubscriber class in this mod — every /sme debug command among them — stopped
+        // being auto-registered at all. Forge's own AutomaticEventSubscriber.inject(...) looked like
+        // a drop-in fix (it's a public, ModContainer-agnostic utility) but its Bus.MOD branch
+        // unconditionally calls FMLJavaModLoadingContext.get(), which itself hard-crashes
+        // (ClassCastException) once the active context is a KotlinModLoadingContext — confirmed via a
+        // real crash. EventBusSubscriberBootstrap is a from-scratch, Kotlin-safe reimplementation:
+        // same annotation scan, but Bus.MOD subscribers register onto the modEventBus we already hold
+        // here directly, never touching FMLJavaModLoadingContext at all.
+        EventBusSubscriberBootstrap.inject(MODID, modEventBus, StoryModEngine.class.getClassLoader());
 
         // Register the commonSetup method for modloading
         modEventBus.addListener(this::commonSetup);
@@ -85,7 +108,12 @@ public class StoryModEngine {
 
         LOGGER.info(Config.magicNumberIntroduction + Config.magicNumber);
 
-        Config.items.forEach((item) -> LOGGER.info("ITEM >> {}", item.toString()));
+        // Pre-existing MDK-template debug code, unrelated to the UI framework work — guarded here
+        // only because it NPEs in this dev environment (Config.items is populated by a config-load
+        // event that apparently hasn't fired by this point) and was blocking in-game verification.
+        if (Config.items != null) {
+            Config.items.forEach((item) -> LOGGER.info("ITEM >> {}", item.toString()));
+        }
     }
 
     // You can use SubscribeEvent and let the Event Bus discover methods to call

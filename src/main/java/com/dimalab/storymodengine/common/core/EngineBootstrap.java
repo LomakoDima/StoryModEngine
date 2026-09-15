@@ -15,6 +15,8 @@ import com.dimalab.storymodengine.common.quest.QuestBootstrap;
 import com.dimalab.storymodengine.common.resource.ResourcePacks;
 import com.dimalab.storymodengine.common.scripting.ScriptingBootstrap;
 import com.dimalab.storymodengine.common.trigger.TriggerBootstrap;
+import com.dimalab.storymodengine.common.ui.screens.ConfirmDialogHandlers;
+import com.dimalab.storymodengine.client.ui.UiScreenDiscovery;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModLoadingContext;
@@ -114,10 +116,15 @@ public final class EngineBootstrap {
         // SME (the .sme story-scripting authoring layer) compiles onto every subsystem above —
         // Flow, Dialogue, Quest, Trigger, Cinematic, Capabilities, Command — so it goes last of all.
         ScriptingBootstrap.init();
+        // The UI framework's server-side session handlers (UiSessionHandlerRegistry) are plain
+        // common-side Java, exactly like ShopDefinitionRegistry — no Dist gate needed. Its client-side
+        // half (@UiScreen discovery) is below, alongside AutoParticleRegistration.
+        ConfirmDialogHandlers.registerAll();
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
             String modId = ModLoadingContext.get().getContainer().getModId();
             AutoParticleRegistration.register(modEventBus, modId);
+            UiScreenDiscovery.run(modId);
         }
     }
 }

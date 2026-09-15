@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.cinematic;
 
+import com.dimalab.storymodengine.client.ui.hud.builtin.ClientCinematicHud;
 import com.dimalab.storymodengine.common.StoryModEngine;
 import com.dimalab.storymodengine.common.cinematic.CutsceneContext;
 import com.dimalab.storymodengine.common.cinematic.CutsceneDefinition;
@@ -47,6 +48,8 @@ import java.util.Optional;
  * per render *frame* and is the only place camera position/rotation/roll/FOV get sampled at
  * partial-tick resolution, via {@link CameraRig} — otherwise the camera would visibly step at 20Hz
  * instead of the render framerate.
+ *
+ * <p>Subtitles and fades go to the cinematic HUD ({@code ClientCinematicHud}), which draws them.
  *
  * <p>Playback control ({@link #pause}/{@link #resume}/{@link #seek}/{@link #jumpTo}/{@link
  * #setSpeed}/{@link #skip}) is exposed here as the one place client-only cutscene state actually
@@ -109,8 +112,8 @@ public final class ClientCutscenePlayer {
     private static void stopInternal() {
         runtime.stop();
         CAMERA.stop();
-        SubtitleOverlay.clear();
-        FadeOverlay.clear();
+        ClientCinematicHud.clearSubtitle();
+        ClientCinematicHud.clearFade();
         lastSubtitle = null;
         currentShot = null;
         enteringFromShot = null;
@@ -223,17 +226,17 @@ public final class ClientCutscenePlayer {
 
         Subtitle subtitle = timeline.subtitles().evaluate(tick, 0f).orElse(null);
         if (subtitle != null) {
-            SubtitleOverlay.show(subtitle, subtitle.opacityAt(tick));
+            ClientCinematicHud.showSubtitle(subtitle, subtitle.opacityAt(tick));
         } else if (lastSubtitle != null) {
-            SubtitleOverlay.clear();
+            ClientCinematicHud.clearSubtitle();
         }
         lastSubtitle = subtitle;
 
         Optional<FadeState> authoredFade = timeline.fades().evaluate(tick, 0f);
         if (authoredFade.isPresent()) {
-            FadeOverlay.show(authoredFade.get());
+            ClientCinematicHud.showFade(authoredFade.get());
         } else if (!transitionFadeActive) {
-            FadeOverlay.clear();
+            ClientCinematicHud.clearFade();
         }
 
         // Speed can advance more than one tick per call — scan every tick crossed (not just the
@@ -285,7 +288,7 @@ public final class ClientCutscenePlayer {
         if (inTransition && shot.transition() == Shot.Transition.FADE) {
             float half = shot.transitionTicks() / 2f;
             float opacity = Mth.clamp(1f - Math.abs((sinceStart + 1f) - half) / half, 0f, 1f);
-            FadeOverlay.show(new FadeState(0x000000, opacity));
+            ClientCinematicHud.showFade(new FadeState(0x000000, opacity));
             transitionFadeActive = true;
         }
         return transitionFadeActive;
