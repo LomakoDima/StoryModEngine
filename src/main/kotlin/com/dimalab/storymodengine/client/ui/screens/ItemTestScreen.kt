@@ -39,15 +39,6 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraftforge.registries.ForgeRegistries
 
-/**
- * Example/reference content, not part of the framework — items, entities and scrolling together, the way a shop or
- * inventory screen would use them.
- *
- * Left: a scrolling `Grid` of slots (wheel, or drag / click the bar) with vanilla tooltips and click-to-select, and below
- * it the same kind of list scrolling sideways inside a box that is scaled and slightly rotated — the case where a clipped
- * layer used to be transformed twice. Right: the selected item large and at half opacity, and the local player in each of
- * the three rotation modes.
- */
 @UiScreen("item_test")
 fun defineItemTest(): UiScreenDefinition = UiScreenDefinition(
     id = "item_test",
@@ -126,7 +117,6 @@ fun defineItemTest(): UiScreenDefinition = UiScreenDefinition(
     },
 )
 
-/** Every seventh registered item, so the list mixes blocks, flat items and tools; some stacked, damageable ones worn. */
 private fun sampleStacks(): List<ItemStack> =
     ForgeRegistries.ITEMS.values
         .filter { it != Items.AIR }

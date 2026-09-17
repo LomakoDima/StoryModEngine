@@ -12,13 +12,6 @@ import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30
 import java.nio.FloatBuffer
 
-/**
- * Draws an off-screen texture back into whatever the UI is currently rendering into, masked to a
- * node's rounded rect and faded by its opacity: finished layers, and blurred backdrops.
- *
- * One quad per call, so this submits immediately rather than batching — anything that reaches here
- * has already cost a render-target switch, and there are few of them per frame.
- */
 object UiLayerCompositor {
 
     private const val FLOATS_PER_VERTEX = 15
@@ -27,8 +20,6 @@ object UiLayerCompositor {
 
     private val CORNER_X = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f)
     private val CORNER_Y = floatArrayOf(-1f, 1f, 1f, -1f, 1f, -1f)
-    // A framebuffer's rows run bottom-up while the UI's Y axis runs top-down, so V is flipped here
-    // rather than by rendering the layer upside down.
     private val CORNER_U = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f)
     private val CORNER_V = floatArrayOf(1f, 0f, 0f, 1f, 0f, 1f)
 
@@ -36,24 +27,14 @@ object UiLayerCompositor {
     private var vertexBuffer = 0
     private val floats: FloatBuffer = BufferUtils.createFloatBuffer(VERTICES * FLOATS_PER_VERTEX)
 
-    /**
-     * The pixel rectangle of the current render target that a captured texture was copied from, top-left
-     * origin. Lets each corner's texture coordinate be derived from where that corner actually lands,
-     * which keeps a backdrop registered with what is behind it even under a rotate or scale.
-     */
     class CaptureRegion(val leftPx: Int, val topPx: Int, val widthPx: Int, val heightPx: Int, val guiScale: Float)
 
     fun isAvailable(): Boolean = UiLayerShader.get() != null
 
-    /** Composites a whole layer texture over the node's rect. */
     fun draw(pose: Matrix4f, x: Float, y: Float, width: Float, height: Float, textureId: Int, opacity: Float, cornerRadius: Float) {
         submit(pose, x, y, width, height, textureId, opacity, cornerRadius, capture = null, opaqueSource = false)
     }
 
-    /**
-     * Composites a texture captured from [capture] — typically a blurred copy of what was behind the
-     * node — back over exactly the pixels it came from.
-     */
     fun drawCaptured(
         pose: Matrix4f, x: Float, y: Float, width: Float, height: Float,
         textureId: Int, opacity: Float, cornerRadius: Float,
@@ -122,9 +103,7 @@ object UiLayerCompositor {
         shader.MODEL_VIEW_MATRIX?.set(RenderSystem.getModelViewMatrix())
         shader.PROJECTION_MATRIX?.set(RenderSystem.getProjectionMatrix())
         shader.apply()
-        // Premultiplied "over": a layer and a blurred backdrop are both premultiplied by now. Set after
-        // apply(), which replays the JSON's vanilla blend node — see UiBlurShader for why that node must
-        // stay vanilla's.
+        RenderSystem.enableBlend()
         RenderSystem.blendFuncSeparate(
             GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
             GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,

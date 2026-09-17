@@ -10,24 +10,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Hand-written recursive-descent parser — one method per grammar production in the design doc.
- * Like {@code SmeLexer}, this never throws on malformed input in normal operation: a syntax error is
- * recorded as an {@code SME1xx} diagnostic and the parser performs panic-mode recovery (skip to the
- * next token that plausibly starts a new declaration/statement, or the enclosing {@code }}), so one
- * broken dialogue doesn't prevent every other declaration in the same file from being parsed and
- * reported on independently.
- *
- * <p><b>{@code dialogue} body shape</b>: bare entries (no {@code node} label) accumulate into an
- * implicit {@code "start"} node; a bare {@code node <id>} label (no braces — a switch marker, not
- * {@code node <id> { ... }}) starts a new named node that subsequent entries accumulate into, until
- * the next label or the closing brace. This lets one dialogue mix a short unlabeled opening with
- * labeled continuation nodes reached via {@code jump}, exactly the shape the design doc's own
- * {@code prologue.sme} example uses.
- */
 public final class SmeParser {
 
-    private static final Set<String> TOP_DECL_KEYWORDS = Set.of("var", "dialogue", "quest", "trigger", "sequence", "include", "play", "npc", "shop");
+    private static final Set<String> TOP_DECL_KEYWORDS = Set.of("var", "dialogue", "quest", "trigger", "sequence", "include", "play", "npc", "shop", "container", "trade");
     private static final Set<String> STMT_KEYWORDS = Set.of(
             "set", "var", "if", "raycast", "wait", "jump", "call", "return", "end",
             "start", "play", "dialogue", "cinematic");
@@ -57,11 +42,9 @@ public final class SmeParser {
         return new ParseResult(stories, parser.diagnostics);
     }
 
-    // ---------- story / top-level ----------
-
     private StoryNode parseStory(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
-        advance(); // "story"
+        advance();
         String id = expectAnyIdent("story id");
         expect(TokenType.LBRACE, "'{'");
         List<SmeNode> decls = new ArrayList<>();
@@ -87,7 +70,6 @@ public final class SmeParser {
                 if (!check(TokenType.RPAREN)) {
                     args.add(parseMetaArg());
                     while (match(TokenType.COLON) || false) {
-                        // metadata args are simply space/nothing-separated literals; no separator token
                         break;
                     }
                     while (!check(TokenType.RPAREN) && !check(TokenType.EOF)) {
@@ -132,8 +114,10 @@ public final class SmeParser {
             case "include" -> parseIncludeDecl();
             case "npc" -> parseNpcDecl(tags);
             case "shop" -> parseShopDecl(tags);
+            case "container" -> parseContainerDecl(tags);
+            case "trade" -> parseTradeDecl(tags);
             default -> {
-                error(t, "SME102", "Expected a declaration (var/dialogue/quest/trigger/sequence/include/npc/shop), found '" + t.text() + "'");
+                error(t, "SME102", "Expected a declaration (var/dialogue/quest/trigger/sequence/include/npc/shop/container/trade), found '" + t.text() + "'");
                 panicRecover(TOP_DECL_KEYWORDS);
                 yield null;
             }
@@ -142,16 +126,14 @@ public final class SmeParser {
 
     private IncludeNode parseIncludeDecl() {
         SourcePos pos = peekPos();
-        advance(); // "include"
+        advance();
         String path = expectString("include path");
         return new IncludeNode(pos, path);
     }
 
-    // ---------- variables ----------
-
     private VarDeclNode parseVarDecl() {
         SourcePos pos = peekPos();
-        advance(); // "var"
+        advance();
         String name = expectAnyIdent("variable name");
         expect(TokenType.EQ, "'='");
         LiteralExprNode initial = parseLiteral();
@@ -181,16 +163,9 @@ public final class SmeParser {
         };
     }
 
-    /**
-     * {@code '-' (INT | DOUBLE)} — a signed numeric literal, not a general unary-minus operator: the
-     * grammar has no binary arithmetic at all (no {@code +}/{@code -} outside {@code +=}/{@code -=}),
-     * so there is nothing for a standalone minus to disambiguate against. Negating at parse time
-     * (rather than introducing a runtime {@code UnaryOp.NEG}) keeps every downstream consumer of
-     * {@link LiteralExprNode} — compiler, coercion, self-tests — unaware anything changed.
-     */
     private LiteralExprNode parseSignedNumberLiteral() {
         SourcePos pos = peekPos();
-        advance(); // '-'
+        advance();
         Token t = peek();
         if (t.type() == TokenType.INT) {
             advance();
@@ -203,8 +178,6 @@ public final class SmeParser {
         error(t, "SME103", "Expected a number after '-'");
         return new LiteralExprNode(pos, SmeValueType.BOOL, Boolean.FALSE);
     }
-
-    // ---------- expressions ----------
 
     private ExprNode parseExpr() {
         return parseOr();
@@ -286,8 +259,6 @@ public final class SmeParser {
         return new LiteralExprNode(t.pos(), SmeValueType.BOOL, Boolean.FALSE);
     }
 
-    // ---------- blocks / statements ----------
-
     private List<StmtNode> parseBlock() {
         expect(TokenType.LBRACE, "'{'");
         List<StmtNode> stmts = new ArrayList<>();
@@ -328,7 +299,7 @@ public final class SmeParser {
 
     private SetStmtNode parseSetStmt() {
         SourcePos pos = peekPos();
-        advance(); // "set"
+        advance();
         String varName = expectAnyIdent("variable name");
         SetOp op = switch (peek().type()) {
             case EQ -> SetOp.ASSIGN;
@@ -348,7 +319,7 @@ public final class SmeParser {
 
     private IfStmtNode parseIfStmt() {
         SourcePos pos = peekPos();
-        advance(); // "if"
+        advance();
         expect(TokenType.LPAREN, "'('");
         ExprNode cond = parseExpr();
         expect(TokenType.RPAREN, "')'");
@@ -371,7 +342,7 @@ public final class SmeParser {
 
     private WaitStmtNode parseWaitStmt() {
         SourcePos pos = peekPos();
-        advance(); // "wait"
+        advance();
         Token t = peek();
         int ticks;
         if (t.type() == TokenType.DURATION) {
@@ -389,14 +360,14 @@ public final class SmeParser {
 
     private WaitEventStmtNode parseWaitEventStmt() {
         SourcePos pos = peekPos();
-        advance(); // "wait"
-        advance(); // "event"
+        advance();
+        advance();
         return new WaitEventStmtNode(pos, expectAnyIdent("event name"));
     }
 
     private CallStmtNode parseCallStmt() {
         SourcePos pos = peekPos();
-        advance(); // "call"
+        advance();
         String id = expectAnyIdent("sequence id");
         List<ExprNode> args = parseArgListOptional();
         return new CallStmtNode(pos, id, args);
@@ -404,7 +375,7 @@ public final class SmeParser {
 
     private StmtNode parseStartStmt() {
         SourcePos pos = peekPos();
-        advance(); // "start"
+        advance();
         if (checkIdent("quest")) {
             advance();
             return new StartQuestStmtNode(pos, expectAnyIdent("quest id"));
@@ -420,7 +391,7 @@ public final class SmeParser {
 
     private StmtNode parsePlayStmt() {
         SourcePos pos = peekPos();
-        advance(); // "play"
+        advance();
         if (checkIdent("cinematic")) {
             advance();
             return new PlayCinematicStmtNode(pos, expectAnyIdent("cutscene id"));
@@ -433,8 +404,6 @@ public final class SmeParser {
     private ActionCallStmtNode parseActionCallStmt() {
         SourcePos pos = peekPos();
         String name = expectAnyIdent("command name");
-        // A bare 'player' argument immediately after the command name is the implicit self-target
-        // sentinel — dropped here rather than carried as an argument (see ActionCallCompiler).
         if (checkIdent("player")) {
             advance();
         }
@@ -442,16 +411,6 @@ public final class SmeParser {
         return new ActionCallStmtNode(pos, name, args);
     }
 
-    /**
-     * There is no explicit argument-list terminator or statement separator in this grammar — {@code
-     * isArgStart} alone can't tell "one more argument to this call" from "the next statement," since
-     * an unreserved bareword (an item id, a clip name, or another command's own name) is exactly the
-     * same shape either way. Every real {@code .sme} file already puts one statement per line (see
-     * {@code prologue.sme}), so a source-line boundary is the one signal available that isn't itself
-     * ambiguous: stop the list once the next token starts a new line. Found by two consecutive plain
-     * commands on their own lines being silently merged into one call with a wildly wrong argument
-     * count (a fresh command's own name and args swallowed as if they belonged to the previous call).
-     */
     private List<ExprNode> parseArgListOptional() {
         List<ExprNode> args = new ArrayList<>();
         while (isArgStart(peek()) && sameLineAsPreviousToken()) {
@@ -485,16 +444,10 @@ public final class SmeParser {
         return new RefExprNode(t.pos(), t.text());
     }
 
-    /**
-     * {@code if raycast.entity { } else { }} — the lexer already folds {@code raycast.entity} into
-     * one {@code IDENT} token (a dot immediately followed by a letter always continues the same
-     * identifier, see {@code SmeLexer#lexIdent}), so this reads as a single token, not "raycast"
-     * plus a separate "." plus "entity".
-     */
     private RaycastIfStmtNode parseRaycastSugar() {
         SourcePos pos = peekPos();
-        advance(); // "if"
-        Token raycastToken = advance(); // "raycast.<target>"
+        advance();
+        Token raycastToken = advance();
         RaycastTarget target = targetFromSuffix(raycastToken.text());
         List<StmtNode> thenBlock = parseBlock();
         List<StmtNode> elseBlock = List.of();
@@ -517,7 +470,7 @@ public final class SmeParser {
 
     private RaycastIfStmtNode parseRaycastBlock() {
         SourcePos pos = peekPos();
-        advance(); // "raycast"
+        advance();
         expect(TokenType.LBRACE, "'{'");
         int distance = 20;
         RaycastTarget target = RaycastTarget.ANY;
@@ -553,11 +506,9 @@ public final class SmeParser {
         return new RaycastIfStmtNode(pos, target, distance, living, thenBlock, elseBlock);
     }
 
-    // ---------- dialogue ----------
-
     private DialogueDeclNode parseDialogueDecl(List<MetadataTag> tags) {
         SourcePos declPos = peekPos();
-        advance(); // "dialogue"
+        advance();
         String id = expectAnyIdent("dialogue id");
         expect(TokenType.LBRACE, "'{'");
 
@@ -610,10 +561,9 @@ public final class SmeParser {
             case "jump" -> { advance(); yield new JumpEntryNode(t.pos(), expectAnyIdent("jump target")); }
             case "end" -> { advance(); yield new EndEntryNode(t.pos()); }
             default -> {
-                // A bare "Speaker: text" line.
                 if (peekIs(1, TokenType.COLON)) {
-                    advance(); // speaker
-                    advance(); // ':'
+                    advance();
+                    advance();
                     yield new LineEntryNode(t.pos(), t.text(), expectString("line text"));
                 }
                 error(t, "SME112", "Expected a dialogue line ('Speaker: \"text\"'), choice, gate, jump, or end");
@@ -625,7 +575,7 @@ public final class SmeParser {
 
     private ChoiceGroupNode parseChoiceGroup() {
         SourcePos pos = peekPos();
-        advance(); // "choice"
+        advance();
         expect(TokenType.LBRACE, "'{'");
         List<ChoiceNode> options = new ArrayList<>();
         while (!check(TokenType.RBRACE) && !check(TokenType.EOF)) {
@@ -649,13 +599,11 @@ public final class SmeParser {
         return new ChoiceNode(pos, text, condition, body);
     }
 
-    // ---------- npc ----------
-
     private static final Set<String> NPC_BEHAVIOR_KEYWORDS = Set.of("passive", "hostile", "stationary");
 
     private NpcDeclNode parseNpcDecl(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
-        advance(); // "npc"
+        advance();
         String name = expectString("npc name");
         expect(TokenType.LBRACE, "'{'");
 
@@ -668,9 +616,16 @@ public final class SmeParser {
         boolean sawPos = false;
         List<StmtNode> onInteract = List.of();
         List<StmtNode> onShiftInteract = List.of();
+        int inventorySize = 0;
 
         while (!check(TokenType.RBRACE) && !check(TokenType.EOF)) {
-            if (checkIdent("model")) {
+            if (checkIdent("inventory")) {
+                advance();
+                inventorySize = (int) (long) (Long) expect(TokenType.INT, "npc inventory size").value();
+                if (inventorySize < 0 || inventorySize > 54) {
+                    error(pos, "SME127", "npc '" + name + "' inventory must be 0..54 slots");
+                }
+            } else if (checkIdent("model")) {
                 advance();
                 model = expectString("npc model");
             } else if (checkIdent("skin")) {
@@ -703,7 +658,7 @@ public final class SmeParser {
                 advance();
                 onShiftInteract = parseBlock();
             } else {
-                error(peek(), "SME123", "Expected model/skin/behavior/displayName/attribute/pos/onInteract/onShiftInteract");
+                error(peek(), "SME123", "Expected model/skin/behavior/displayName/attribute/inventory/pos/onInteract/onShiftInteract");
                 panicRecoverStmt();
             }
         }
@@ -714,16 +669,12 @@ public final class SmeParser {
         if (!sawPos) {
             error(pos, "SME124", "npc '" + name + "' has no 'pos'");
         }
-        return new NpcDeclNode(pos, name, tags, model, skin, behavior, displayName, attributes, x, y, z, onInteract, onShiftInteract);
+        return new NpcDeclNode(pos, name, tags, model, skin, behavior, displayName, attributes, x, y, z, onInteract, onShiftInteract, inventorySize);
     }
 
-    /**
-     * {@code shop "<name>" { currency "<itemId>" item "<itemId>" price <n> [count <n>] ... }} — flat
-     * repeated-field body, same shape {@code parseNpcDecl}'s {@code attribute} lines already use.
-     */
     private ShopDeclNode parseShopDecl(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
-        advance(); // "shop"
+        advance();
         String name = expectString("shop name");
         expect(TokenType.LBRACE, "'{'");
 
@@ -745,11 +696,19 @@ public final class SmeParser {
                 advance();
                 int price = (int) (long) (Long) expect(TokenType.INT, "shop item price").value();
                 int count = 1;
-                if (checkIdent("count")) {
-                    advance();
-                    count = (int) (long) (Long) expect(TokenType.INT, "shop item count").value();
+                String category = null;
+                while (true) {
+                    if (checkIdent("count")) {
+                        advance();
+                        count = (int) (long) (Long) expect(TokenType.INT, "shop item count").value();
+                    } else if (checkIdent("category")) {
+                        advance();
+                        category = expectString("shop item category");
+                    } else {
+                        break;
+                    }
                 }
-                items.add(new ShopItemSpec(itemId, price, count));
+                items.add(new ShopItemSpec(itemId, price, count, category));
             } else {
                 error(peek(), "SME125", "Expected currency/item");
                 panicRecoverStmt();
@@ -762,7 +721,93 @@ public final class SmeParser {
         return new ShopDeclNode(pos, name, tags, currencyItemId, items);
     }
 
-    /** {@code ('-')? (INT | DOUBLE)} as a raw {@code double} — for a declaration's plain numeric fields (not an {@link ExprNode}). */
+    private ContainerDeclNode parseContainerDecl(List<MetadataTag> tags) {
+        SourcePos pos = peekPos();
+        advance();
+        String name = expectString("container name");
+        expect(TokenType.LBRACE, "'{'");
+        String title = null;
+        int rows = 3;
+        boolean perPlayer = false;
+        while (!check(TokenType.RBRACE) && !check(TokenType.EOF)) {
+            if (checkIdent("title")) {
+                advance();
+                title = expectString("container title");
+            } else if (checkIdent("rows")) {
+                advance();
+                rows = (int) (long) (Long) expect(TokenType.INT, "container rows").value();
+                if (rows < 1 || rows > 6) {
+                    error(pos, "SME128", "container '" + name + "' rows must be 1..6");
+                    rows = Math.max(1, Math.min(rows, 6));
+                }
+            } else if (checkIdent("shared")) {
+                advance();
+                perPlayer = false;
+            } else if (checkIdent("per_player")) {
+                advance();
+                perPlayer = true;
+            } else {
+                error(peek(), "SME129", "Expected title/rows/shared/per_player");
+                panicRecoverStmt();
+            }
+        }
+        expect(TokenType.RBRACE, "'}'");
+        return new ContainerDeclNode(pos, name, tags, title, rows, perPlayer);
+    }
+
+    private TradeDeclNode parseTradeDecl(List<MetadataTag> tags) {
+        SourcePos pos = peekPos();
+        advance();
+        String name = expectString("trade name");
+        expect(TokenType.LBRACE, "'{'");
+        List<TradeOfferSpec> offers = new ArrayList<>();
+        while (!check(TokenType.RBRACE) && !check(TokenType.EOF)) {
+            if (!checkIdent("offer")) {
+                error(peek(), "SME130", "Expected offer");
+                panicRecoverStmt();
+                continue;
+            }
+            advance();
+            String costItem = expectString("offer cost item id");
+            int costCount = (int) (long) (Long) expect(TokenType.INT, "offer cost count").value();
+            String secondItem = null;
+            int secondCount = 0;
+            if (checkIdent("and")) {
+                advance();
+                secondItem = expectString("offer second cost item id");
+                secondCount = (int) (long) (Long) expect(TokenType.INT, "offer second cost count").value();
+            }
+            if (!checkIdent("gives")) {
+                error(peek(), "SME131", "offer '" + costItem + "' has no 'gives'");
+                panicRecoverStmt();
+                continue;
+            }
+            advance();
+            String resultItem = expectString("offer result item id");
+            int resultCount = 1;
+            int maxUses = Integer.MAX_VALUE;
+            while (true) {
+                if (check(TokenType.INT)) {
+                    resultCount = (int) (long) (Long) advance().value();
+                } else if (checkIdent("count")) {
+                    advance();
+                    resultCount = (int) (long) (Long) expect(TokenType.INT, "offer result count").value();
+                } else if (checkIdent("uses")) {
+                    advance();
+                    maxUses = (int) (long) (Long) expect(TokenType.INT, "offer uses").value();
+                } else {
+                    break;
+                }
+            }
+            if (costCount < 1 || resultCount < 1 || (secondItem != null && secondCount < 1) || maxUses < 1) {
+                error(pos, "SME132", "trade '" + name + "': counts and uses must be at least 1");
+            }
+            offers.add(new TradeOfferSpec(costItem, costCount, secondItem, secondCount, resultItem, resultCount, maxUses));
+        }
+        expect(TokenType.RBRACE, "'}'");
+        return new TradeDeclNode(pos, name, tags, offers);
+    }
+
     private double expectSignedNumber(String what) {
         boolean negative = match(TokenType.MINUS);
         Token t = peek();
@@ -780,11 +825,9 @@ public final class SmeParser {
         return negative ? -value : value;
     }
 
-    // ---------- quest ----------
-
     private QuestDeclNode parseQuestDecl(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
-        advance(); // "quest"
+        advance();
         String id = expectAnyIdent("quest id");
         expect(TokenType.LBRACE, "'{'");
 
@@ -830,7 +873,7 @@ public final class SmeParser {
 
     private ObjectiveNode parseObjective() {
         SourcePos pos = peekPos();
-        advance(); // "objective"
+        advance();
         String kind = expectAnyIdent("objective kind (kill/collect/talk_to/interact/dialogue/quest/find_entity)");
         if (!OBJECTIVE_KINDS.contains(kind)) {
             error(pos, "SME114", "Unknown objective kind '" + kind + "'");
@@ -879,11 +922,9 @@ public final class SmeParser {
         };
     }
 
-    // ---------- trigger ----------
-
     private TriggerDeclNode parseTriggerDecl(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
-        advance(); // "trigger"
+        advance();
         String id = expectAnyIdent("trigger id");
         expect(TokenType.LBRACE, "'{'");
 
@@ -932,19 +973,15 @@ public final class SmeParser {
         return new WhenTimeNode(t.pos(), 0);
     }
 
-    // ---------- sequence ----------
-
     private SequenceDeclNode parseSequenceDecl(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
-        advance(); // "sequence"
+        advance();
         String id = null;
         if (check(TokenType.IDENT)) {
             id = expectAnyIdent("sequence id");
         }
         return new SequenceDeclNode(pos, id, tags, parseBlock());
     }
-
-    // ---------- token helpers ----------
 
     private Token peek() {
         return tokens.get(idx);
@@ -1034,7 +1071,6 @@ public final class SmeParser {
         diagnostics.add(new SmeDiagnostic(Severity.ERROR, at, code, message));
     }
 
-    /** Skips tokens until one of {@code keywords} is found at the current brace depth, or the enclosing {@code '}'}/EOF. */
     private void panicRecover(Set<String> keywords) {
         int depth = 0;
         while (!check(TokenType.EOF)) {

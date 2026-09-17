@@ -3,11 +3,6 @@ package com.dimalab.storymodengine.client.model.animator.expr;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Hand-written scanner for the animation expression grammar — small and fixed enough (no
- * user-defined operators, 4 precedence levels) that a generated or table-driven lexer would be
- * overhead rather than clarity.
- */
 final class Lexer {
 
     enum TokenType {

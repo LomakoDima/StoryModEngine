@@ -13,14 +13,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/**
- * The mandatory {@code voxel} package demo: a "machine" block whose model has two cuboids (a base
- * plus an offset vent, see {@code assets/storymodengine/models/block/example_machine.json}) instead
- * of a plain cube, so its rotated outline is visibly asymmetric. {@link #getShape} is the whole
- * point — one call to {@link ModelShapes}, no hand-written {@code SHAPE_NORTH}/{@code SHAPE_EAST}/
- * {@code SHAPE_SOUTH}/{@code SHAPE_WEST} constants. {@code FACING} is inherited straight from
- * {@link HorizontalDirectionalBlock}, not redeclared.
- */
 public final class ExampleMachineBlock extends HorizontalDirectionalBlock {
 
     private static final ResourceLocation MODEL_ID = new ResourceLocation("storymodengine", "block/example_machine");

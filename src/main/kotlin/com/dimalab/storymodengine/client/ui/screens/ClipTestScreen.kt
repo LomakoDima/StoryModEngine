@@ -21,15 +21,6 @@ import com.dimalab.storymodengine.client.ui.padding
 import com.dimalab.storymodengine.client.ui.position
 import com.dimalab.storymodengine.client.ui.size
 
-/**
- * Example/reference content, not part of the framework — a side-by-side check of what layered
- * clipping does, since it is the half of the layer system that cannot be seen from an ordinary screen.
- *
- * Both panels hold the same deliberately-overflowing content; only the left one clips. What the left
- * one proves is exactly what a rectangular scissor could not do: the overflow is cut along a *rounded*
- * edge, and the blue square is cut twice — once by the gradient tile it hangs out of, and again by the
- * outer panel — which is clipping that composes through nesting rather than replacing the region.
- */
 @UiScreen("clip_test")
 fun defineClipTest(): UiScreenDefinition = UiScreenDefinition(
     id = "clip_test",

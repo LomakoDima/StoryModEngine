@@ -7,10 +7,6 @@ import com.dimalab.storymodengine.common.cinematic.state.FadeState
 import com.dimalab.storymodengine.common.cinematic.state.Subtitle
 import com.dimalab.storymodengine.common.cinematic.state.TitleCardState
 
-/**
- * What the cinematic HUD shows, as Compose state — the current title card, fade and subtitle, set each tick by
- * `ClientTitleCardPlayer` and `ClientCutscenePlayer` and drawn by [CinematicHud]. Plain data in, nothing decided here.
- */
 object ClientCinematicHud {
 
     var titleCard: TitleCardState? by mutableStateOf(null)

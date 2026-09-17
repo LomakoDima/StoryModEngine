@@ -19,27 +19,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static java.nio.file.StandardWatchEventKinds.*;
 
-/**
- * Watches every {@code data/<ns>/storymodengine/stories/} directory this mod's own dev build knows
- * about and triggers a full {@code MinecraftServer#reloadResources} — the exact call {@code /reload}
- * itself makes — the moment a {@code .sme} file changes on disk, no command needed. Reuses the
- * existing reload pipeline entirely: {@link SmeReloadListener} runs exactly as it does for a manual
- * {@code /reload}, so this file adds no second reload mechanism, only the trigger.
- *
- * <p><b>Dev environment only</b> ({@code FMLEnvironment.production == false}) — a shipped, packaged
- * mod never spins up a filesystem watcher a player didn't ask for; this is purely a development-loop
- * convenience, the same spirit as this project's own live-testing workflow.
- *
- * <p>Watches two roots when both exist: {@code src/main/resources/...} (what you actually edit) and
- * {@code build/resources/main/...} (what the running game's {@code ResourceManager} actually reads,
- * via the mod's own classpath entry). A change under {@code src} is copied to the matching path under
- * {@code build} before the reload fires, so this works correctly whether or not Gradle's own {@code
- * processResources} has re-synced the file yet — no dependency on an IDE's "build on save" setting.
- *
- * <p>Registered via the same {@code AtomicBoolean REGISTERED} + {@code
- * MinecraftForge.EVENT_BUS.register(Class)} idiom {@code concurrent.integration.AsyncLifecycle}
- * already uses — not {@code @Mod.EventBusSubscriber}, since engine code isn't tied to one modid.
- */
 public final class SmeHotReloadWatcher {
 
     private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);
@@ -112,7 +91,6 @@ public final class SmeHotReloadWatcher {
             try {
                 service.close();
             } catch (IOException ignored) {
-                // Best-effort — the daemon thread will exit on its own ClosedWatchServiceException.
             }
         }
         watcherThread = null;
@@ -159,7 +137,6 @@ public final class SmeHotReloadWatcher {
         }
     }
 
-    /** Drains any further watch events for ~{@link #DEBOUNCE_MILLIS} so one editor save (often several rapid filesystem events) triggers exactly one reload. */
     private static void debounceRemainingEvents() {
         try {
             Thread.sleep(DEBOUNCE_MILLIS);
@@ -176,7 +153,7 @@ public final class SmeHotReloadWatcher {
 
     private static void mirrorSourceToBuildIfNeeded(WatchRoots roots, Path changedDir, Path changedName) {
         if (roots.srcResourcesMain() == null || !changedDir.startsWith(roots.srcResourcesMain())) {
-            return; // the change was already under build/resources/main — nothing to mirror
+            return;
         }
         if (roots.buildResourcesMain() == null) {
             return;
@@ -234,10 +211,6 @@ public final class SmeHotReloadWatcher {
         Path srcResourcesMain = null;
         try {
             Path codeSource = Paths.get(SmeHotReloadWatcher.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            // Dev environment layout: .../build/classes/java/main/... — walk up looking for a
-            // directory literally named "build", rather than assuming a fixed nesting depth (which
-            // varies across Gradle/ForgeGradle versions and run tasks and previously crashed with an
-            // NPE when the actual code source turned out shallower than assumed).
             Path buildDir = findAncestorNamed(codeSource, "build");
             if (buildDir != null) {
                 buildResourcesMain = buildDir.resolve("resources").resolve("main");
@@ -255,7 +228,6 @@ public final class SmeHotReloadWatcher {
         return new WatchRoots(buildResourcesMain, srcResourcesMain);
     }
 
-    /** Walks {@code start}'s ancestors (starting at itself) looking for one whose file name is exactly {@code name} — {@code null} if none is found before reaching the filesystem root. */
     private static Path findAncestorNamed(Path start, String name) {
         for (Path current = start; current != null; current = current.getParent()) {
             Path fileName = current.getFileName();

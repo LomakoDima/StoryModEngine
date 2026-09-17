@@ -22,17 +22,6 @@ import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * Runtime playback controls for whichever cutscene is currently active — {@code /sme
- * cutscene pause|resume|seek|jumpto|speed|skip}. Registered client-side ({@link
- * RegisterClientCommandsEvent}, since only the client knows "is a cutscene currently playing" at
- * all), but every action is now a *request* sent to the server (@code RequestCutsceneControlPacket})
- * rather than a direct local mutation — {@code CinematicManager} is the one that actually decides
- * (and can refuse, e.g. a forward seek on a {@code NON_SKIPPABLE} cutscene), replying with the
- * authoritative state via {@code SyncCutscenePlaybackPacket}, which {@code ClientCutscenePlayer}
- * applies. See {@code ARCHITECTURE.md} for why this replaced the earlier, purely client-local
- * version of these commands.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class CutsceneControlCommands {
 

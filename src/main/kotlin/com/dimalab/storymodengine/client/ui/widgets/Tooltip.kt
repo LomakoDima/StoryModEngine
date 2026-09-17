@@ -9,10 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.isActive
 
-/**
- * Shows [text] next to [content] once the pointer has rested over it for [delayMillis]. The tooltip never takes the
- * pointer itself, so it cannot get in the way of what it describes.
- */
 @Composable
 fun Tooltip(
     text: String,
@@ -30,11 +26,9 @@ fun Tooltip(
             shown = false
             return@LaunchedEffect
         }
-        // Counted in frames: the composition runs on an unconfined dispatcher, where delay() would resume off the client thread.
         val start = withFrameNanos { it }
         val delayNanos = delayMillis * 1_000_000L
         while (isActive && withFrameNanos { it } - start < delayNanos) {
-            // Waiting out the delay.
         }
         shown = true
     }
@@ -53,6 +47,7 @@ fun Tooltip(
                         .padding(6f, 3f)
                         .background(colors.tooltip)
                         .border(1f, colors.border, 3f)
+                        .then(LocalUiTheme.current.elevation(1))
                         .foreground(colors.text),
                 ) {
                     Text(text, modifier = Modifier.textWrap(false))

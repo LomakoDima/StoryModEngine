@@ -20,14 +20,6 @@ import com.dimalab.storymodengine.client.ui.gap
 import com.dimalab.storymodengine.client.ui.padding
 import com.dimalab.storymodengine.client.ui.size
 
-/**
- * Example/reference content, not part of the framework — a side-by-side check of both blurs.
- *
- * The first two cards are identical translucent glass except that the first blurs its backdrop, so the
- * world seen through it should be soft where the second shows it sharp. Nothing sits behind the cards
- * but the world itself: a backdrop blur only ever sees what was drawn before it, so a solid panel
- * underneath would leave it nothing to blur. The third card blurs its own contents, label included.
- */
 @UiScreen("blur_test")
 fun defineBlurTest(): UiScreenDefinition = UiScreenDefinition(
     id = "blur_test",

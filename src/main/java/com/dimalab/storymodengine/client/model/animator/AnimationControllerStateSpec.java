@@ -2,7 +2,6 @@ package com.dimalab.storymodengine.client.model.animator;
 
 import com.dimalab.storymodengine.client.model.animator.expr.AnimationExpression;
 
-/** One state of an {@link AnimationControllerLayerSpec}'s state machine: which clip it plays, and how. */
 public record AnimationControllerStateSpec(String id, String animation, AnimationPlayMode playMode, AnimationExpression speed) {
 
     public static AnimationControllerStateSpec of(String id, String animation) {

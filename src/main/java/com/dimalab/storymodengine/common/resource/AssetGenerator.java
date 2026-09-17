@@ -20,46 +20,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Infers the minimal client resources a discovered piece of content needs — blockstate, block
- * model, item model — purely from its {@link ContentDescriptor}: the same id and type information
- * already used to register it, nothing declared twice. This is the boundary described in
- * {@code ARCHITECTURE.md}: {@link com.dimalab.storymodengine.common.content.ContentDiscovery} produces
- * descriptors (Content Discovery → Registration → Resource Description); this class turns those
- * descriptors into resource-pack bytes (→ Generated Resources). Neither side depends on the
- * mod author declaring anything about resources.
- *
- * <p>Textures are never generated here: they're real files the mod author supplies at the
- * conventional path ({@code assets/<modid>/textures/(item|block)/<id>.png}) — this only emits the
- * JSON that points at that path. If the file isn't there, Minecraft falls back to its normal
- * missing-texture placeholder, exactly as it would for a hand-authored model with a bad texture
- * reference; that's a content-authoring concern, not something the engine can (or should) invent.
- *
- * <p>{@link LiquidBlock}s are skipped entirely: fluids render from {@code FluidState} via their
- * {@code FluidType}, not from a blockstate/model — see {@code AutoFluidType} in the {@code
- * content} package for how their textures are resolved instead.
- *
- * <p>A {@link ParticleType} gets a {@code particles/<id>.json} listing its single conventional
- * texture ({@code textures/particle/<id>.png}) — the file {@code RegisterParticleProvidersEvent}
- * requires to exist before a sprite-based provider can be registered for it (verified against
- * {@code ParticleDescriptionProvider} source). {@code PaintingVariant} needs no client resource of
- * its own beyond its texture (no model, no lang key in 1.20.1) — see {@code DataGenerator} for the
- * one thing it does need, a server-side tag entry.
- *
- * <p>A single {@code lang/en_us.json} is generated alongside the per-descriptor files, one entry
- * per descriptor whose type has a real Minecraft translation key ({@code Block}, {@code Item},
- * {@code MobEffect}, {@code FluidType} — see {@link #langKey}), the display text inferred by
- * title-casing the id ({@code ruby_block → "Ruby Block"}). A {@code BlockItem} is skipped: its
- * {@code getDescriptionId()} delegates to its block (verified against vanilla source, not
- * assumed), so generating a separate, never-read {@code item.<modid>.<id>} entry for it would be
- * dead weight — the block's own entry already covers what's shown.
- */
 final class AssetGenerator {
 
     private AssetGenerator() {
     }
 
-    /** Generates resource-pack entries for every {@code modId}-namespaced descriptor. */
     static Map<ResourceLocation, byte[]> generate(String modId, List<ContentDescriptor<?>> discovered) {
         Set<ResourceLocation> blockIds = new HashSet<>();
         for (ContentDescriptor<?> descriptor : discovered) {
@@ -145,13 +110,6 @@ final class AssetGenerator {
         return bytes(root);
     }
 
-    /**
-     * A particle description with a single texture at the conventional
-     * {@code textures/particle/<id>.png} — the same one-texture shape
-     * {@code net.minecraftforge.common.data.ParticleDescriptionProvider#sprite} produces (verified
-     * against source), required for any {@code ParticleType} registered for use with {@code
-     * RegisterParticleProvidersEvent#registerSprite}/{@code #registerSpriteSet}.
-     */
     private static byte[] particleJson(String modId, String path) {
         JsonArray textures = new JsonArray();
         textures.add(modId + ":" + path);
@@ -160,14 +118,6 @@ final class AssetGenerator {
         return bytes(root);
     }
 
-    /**
-     * The vanilla translation key {@code contentType} actually reads via its own
-     * {@code getDescriptionId()} — {@code "block."}/{@code "item."}/{@code "effect."}/
-     * {@code "fluid_type."} + {@code modId} + {@code "."} + {@code path}, matching
-     * {@code Util.makeDescriptionId} exactly — or {@code null} for a type with no translation key
-     * of its own (a raw {@code Fluid}, whose name comes from its {@code FluidType} instead) or one
-     * already covered by a sibling descriptor ({@code BlockItem}, covered by its {@code Block}).
-     */
     private static String langKey(Class<?> contentType, String modId, String path) {
         if (BlockItem.class.isAssignableFrom(contentType)) {
             return null;
@@ -187,7 +137,6 @@ final class AssetGenerator {
         return prefix + "." + modId + "." + path;
     }
 
-    /** {@code ruby_block -> "Ruby Block"} — the same word-by-word title-casing datagen language providers typically start from before manual overrides. */
     private static String titleCase(String path) {
         String[] words = path.split("_");
         StringBuilder result = new StringBuilder();

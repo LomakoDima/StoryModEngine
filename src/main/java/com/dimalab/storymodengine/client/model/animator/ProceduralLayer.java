@@ -10,12 +10,6 @@ import org.joml.Vector3f;
 
 import java.util.Set;
 
-/**
- * Poses named bones straight from expressions, with no clip behind them — additive infrastructure
- * alongside {@code HumanoidPoser} (SME's existing hand-written Java procedural poser), not a
- * replacement for it. {@code HumanoidPoser} keeps running exactly as before, via {@code
- * ModelInstance.poseWith}'s own callback.
- */
 public final class ProceduralLayer extends SpecLayer {
 
     public ProceduralLayer(ProceduralLayerSpec spec) {
@@ -47,8 +41,6 @@ public final class ProceduralLayer extends SpecLayer {
             }
             if (transform.rotation() != null) {
                 Vector3f euler = AnimExpr.evalVector(transform.rotation(), context);
-                // Rz * Ry * Rx, composed via JOML's post-multiply fluent rotate* calls from identity —
-                // matches HollowEngine's own procedural-layer rotation composition order.
                 bone.rotation = new Quaternionf()
                         .rotateZ((float) Math.toRadians(euler.z))
                         .rotateY((float) Math.toRadians(euler.y))

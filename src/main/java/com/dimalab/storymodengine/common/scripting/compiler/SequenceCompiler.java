@@ -39,15 +39,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/**
- * {@code List<StmtNode>} → {@link Flow}, reused verbatim for a top-level {@code sequence <id> {}}
- * declaration, a {@code trigger { run {} }} body, and (indirectly, via {@link EffectCompiler}'s
- * {@code dctx.flowContext()} bridge) a dialogue action/choice body's non-suspending statements.
- * Every statement lowers to exactly one {@link Flow} step, joined with {@code Flow.sequence(...)}
- * (verified, {@code Flow.java:92}); {@code wait}/{@code wait event}/{@code call} are the only
- * statements that need a real suspending {@code Flow} primitive rather than a plain {@code
- * Flow.action} wrapping a synchronous effect.
- */
 public final class SequenceCompiler {
 
     private final ExprCompiler exprCompiler;
@@ -102,24 +93,11 @@ public final class SequenceCompiler {
             if (special != null) {
                 return special;
             }
-            // Every special form below falls through here only when its own @StoryCommand wasn't
-            // registered (should never happen once ScriptingBootstrap has run) — reproduces the same
-            // "unknown command" error ActionCallCompiler.compile logs, exactly like npc_move_to did.
         }
-        // Set/VarDecl/StartQuest/StartDialogue/PlayCinematic/ActionCall — a plain synchronous
-        // effect, reusing EffectCompiler rather than a second implementation of the same mapping.
         Consumer<FlowContext> effect = effectCompiler.compile(List.of(stmt));
         return Flow.action(effect::accept);
     }
 
-    /**
-     * Every statement that needs to bind a result into a script variable (something a plain {@code
-     * void @StoryCommand} can't do on its own) or suspend on a {@link com.dimalab.storymodengine.common.flow.Task}
-     * gets special-cased here, one {@code if} per command name — the same shape {@code
-     * compileAwaitableMoveTo} already established for {@code npc_move_to}. Returns {@code null} only
-     * if the command name doesn't match any special form <b>or</b> its backing {@code @StoryCommand}
-     * wasn't registered; the caller falls through to the generic {@code ActionCall} path either way.
-     */
     private Flow compileSpecialForm(ActionCallStmtNode call) {
         return switch (call.commandName()) {
             case "npc_move_to" -> compileAwaitableMoveTo(call);
@@ -134,7 +112,6 @@ public final class SequenceCompiler {
         };
     }
 
-    /** {@code find_nearest_entity <resultVar> <entityTypeId> <radius>} — a synchronous radius scan centered on the triggering player, binding a UUID string (or "" for no match) since that's the only carrier a plain script STRING variable offers. */
     private Flow compileFindNearestEntity(ActionCallStmtNode call) {
         var handle = StoryCommandRegistry.get(call.commandName());
         if (handle == null) {
@@ -153,7 +130,6 @@ public final class SequenceCompiler {
         });
     }
 
-    /** {@code await_entity <targetVar> <timeoutTicks>} — suspends until the UUID currently held by {@code targetVar} resolves to a loaded, alive entity, or the timeout elapses. See {@link AwaitEntityTask}. */
     private Flow compileAwaitEntity(ActionCallStmtNode call) {
         var handle = StoryCommandRegistry.get(call.commandName());
         if (handle == null) {
@@ -165,7 +141,6 @@ public final class SequenceCompiler {
         return Flow.task(() -> new AwaitEntityTask(targetVar, timeoutTicks));
     }
 
-    /** {@code entity_get_data_string/int <resultVar> <target> <key>} — a synchronous read across all three {@code entity.data} sync tiers (see {@code EntityDataAccess.tagContaining}). */
     private Flow compileEntityGetData(ActionCallStmtNode call, boolean asString) {
         var handle = StoryCommandRegistry.get(call.commandName());
         if (handle == null) {
@@ -186,7 +161,6 @@ public final class SequenceCompiler {
         });
     }
 
-    /** {@code entity_get_or_set_data_string <resultVar> <target> <key> <defaultValue>} — SME's scoped stand-in for HollowEngine's {@code remember} (no closures in this grammar, so only a fixed default, not arbitrary computation). */
     private Flow compileEntityGetOrSetData(ActionCallStmtNode call) {
         var handle = StoryCommandRegistry.get(call.commandName());
         if (handle == null) {
@@ -214,7 +188,6 @@ public final class SequenceCompiler {
         });
     }
 
-    /** {@code wait_persistent <name> <ticks>} — see {@link PersistentWaitTask}. */
     private Flow compileWaitPersistent(ActionCallStmtNode call) {
         var handle = StoryCommandRegistry.get(call.commandName());
         if (handle == null) {
@@ -226,29 +199,10 @@ public final class SequenceCompiler {
         return Flow.task(() -> new PersistentWaitTask(name, ticks));
     }
 
-    /** Same "bare id defaults to minecraft:" convention {@code BuiltinStoryCommands}/{@code NpcScriptCommands} already use for item/dimension ids. */
     private static ResourceLocation parseId(String raw) {
         return raw.contains(":") ? new ResourceLocation(raw) : new ResourceLocation("minecraft", raw);
     }
 
-    /**
-     * {@code npc_move_to} called from a sequence/trigger body (not a dialogue action/choice body —
-     * those go through {@code EffectCompiler} instead, which never reaches {@code compileOne} at all,
-     * so they keep the plain fire-and-forget behavior unchanged) compiles to two steps instead of one
-     * bare {@code Flow.action}: run the command exactly as {@link ActionCallCompiler#compile} would,
-     * then suspend on {@link NpcMoveToTask} until the NPC arrives, gets stuck, or is superseded by a
-     * newer MOVEMENT-channel command (see {@code NpcEntity#beginMovementChannel}).
-     *
-     * <p>The captured movement generation has to travel through the flow instance's own {@code
-     * Blackboard} ({@link Scope#INSTANCE}), not a captured Java variable — a {@link Flow} is an
-     * immutable recipe that can be {@code instantiate()}d concurrently (two triggers moving the same
-     * or different NPCs at once), so anything that varies per run must live in per-instance {@code
-     * FlowContext} state, not a closure shared across every instantiation. {@code npcName}/{@code
-     * target}, by contrast, are compile-time constants straight from the script's own literal
-     * arguments (this grammar allows no other kind — see {@link ActionCallCompiler}'s own doc) and are
-     * safe to capture directly, the same way {@code ActionCallCompiler.compile} already captures its
-     * own {@code coerced} list.
-     */
     private Flow compileAwaitableMoveTo(ActionCallStmtNode call) {
         var handle = StoryCommandRegistry.get(call.commandName());
         if (handle == null) {
@@ -267,13 +221,6 @@ public final class SequenceCompiler {
         return Flow.sequence(start, Flow.task(() -> new NpcMoveToTask(npcName, target)));
     }
 
-    /**
-     * {@code npc_break_block} called from a sequence/trigger body — same two-step shape as {@link
-     * #compileAwaitableMoveTo}: run the command (which itself calls {@code beginMovementChannel()} and
-     * bumps {@code movementGeneration}), capture that generation under {@link NpcMoveToTask#GENERATION_KEY}
-     * (the two commands share one "movement channel," so either superseding the other should cancel this
-     * wait the same way), then await {@link NpcDestroyBlockTask} until the goal clears the target.
-     */
     private Flow compileAwaitableBreakBlock(ActionCallStmtNode call) {
         var handle = StoryCommandRegistry.get(call.commandName());
         if (handle == null) {
@@ -315,7 +262,6 @@ public final class SequenceCompiler {
         });
     }
 
-    /** {@code jump <id>} at sequence/trigger scope — resolves against dialogue → quest → cutscene → sequence, first match wins (pinned at compile time by {@code validation.ReferenceResolutionPass}, so this is never ambiguous by the time it runs). */
     private static void startById(FlowContext fc, String id) {
         var dialogue = ScriptingRegistryFacade.dialogue(id);
         if (dialogue != null) {

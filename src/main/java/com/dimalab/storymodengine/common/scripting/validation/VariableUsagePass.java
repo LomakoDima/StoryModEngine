@@ -4,16 +4,12 @@ import com.dimalab.storymodengine.common.scripting.ast.*;
 
 import java.util.List;
 
-/** Every {@code var}/{@code set}/variable-read in a file, checked against one flat same-file symbol table (cross-file variable checking is out of MVP scope — a variable is a runtime capability key, not a compiled reference, so an undeclared cross-file read fails soft at runtime rather than needing a hard compile-time guarantee). */
 public final class VariableUsagePass {
 
     private VariableUsagePass() {
     }
 
     public static void run(ValidationContext ctx) {
-        // Pass 1: collect every var declared anywhere in this file (top-level and nested) first, so
-        // a read/set earlier in file order than its declaration still resolves — matches how a
-        // dialogue's own forward jumps already work.
         collectDecls(ctx, ctx.story().declarations());
 
         for (SmeNode decl : ctx.story().declarations()) {

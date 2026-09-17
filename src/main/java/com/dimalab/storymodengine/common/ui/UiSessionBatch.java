@@ -10,7 +10,6 @@ import net.minecraft.nbt.Tag;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The mutation surface handed to a {@link UiSession#edit} block — see that method for why batching exists. */
 public final class UiSessionBatch {
 
     private final CompoundTag patch = new CompoundTag();

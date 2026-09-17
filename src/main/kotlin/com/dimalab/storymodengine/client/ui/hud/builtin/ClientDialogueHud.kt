@@ -11,14 +11,12 @@ import com.dimalab.storymodengine.common.dialogue.DialogueLine
 import com.dimalab.storymodengine.common.dialogue.network.DialogueChoicePacket
 import com.dimalab.storymodengine.common.network.Network
 import net.minecraft.resources.ResourceLocation
-import kotlin.math.min
+import com.dimalab.storymodengine.client.ui.UiTypewriter
+import com.dimalab.storymodengine.common.dialogue.DialogueSpeakerRegistry
+import net.minecraft.client.Minecraft
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
+import net.minecraft.sounds.SoundEvent
 
-/**
- * What the dialogue HUD shows, as Compose state: the current line and its style, how much of it the typewriter has
- * revealed, and the choices on offer. `ClientDialoguePlayer` drives it from dialogue packets; [DialogueHud] draws it.
- *
- * The line stays set after [hide], so its exit animation still has something to show; [visible] is what turns it off.
- */
 object ClientDialogueHud {
 
     class Choice(val id: String, val text: String)
@@ -29,15 +27,21 @@ object ClientDialogueHud {
         private set
     var style: DialogueStyle by mutableStateOf(DialogueStyle.DEFAULT)
         private set
-    var revealed: Int by mutableStateOf(0)
-        private set
+
+    val typewriter = UiTypewriter()
     var visible: Boolean by mutableStateOf(false)
         private set
     var choices: List<Choice> by mutableStateOf(emptyList())
         private set
 
-    /** The choice under the pointer or picked out with the arrow keys. */
     var highlight: Int by mutableStateOf(0)
+
+    private var lettersSinceSound = 0
+    private val random = java.util.Random()
+
+    init {
+        typewriter.onReveal = { _, codePoint -> onLetter(codePoint) }
+    }
 
     private var continueWasDown = false
     private var choiceSent = false
@@ -50,18 +54,19 @@ object ClientDialogueHud {
         choices = emptyList()
         choiceSent = false
         val mode = line.revealMode() ?: style.revealMode()
-        revealed = if (mode == TextRevealMode.INSTANT) line.text().length else 0
+        typewriter.charactersPerSecond = (line.charactersPerTick() ?: style.charactersPerTick()).coerceAtLeast(1) * TICKS_PER_SECOND
+        lettersSinceSound = 0
+        typewriter.start(line.text(), instant = mode == TextRevealMode.INSTANT)
         visible = true
     }
 
-    /** Offers [options]; the line before them stays up above the choices. */
     @JvmStatic
     fun showChoices(dialogueId: ResourceLocation, options: List<DialogueChoice>) {
         this.dialogueId = dialogueId
         choices = options.map { Choice(it.id(), it.text()) }
         highlight = 0
         choiceSent = false
-        line?.let { revealed = it.text().length }
+        typewriter.skip()
         visible = true
     }
 
@@ -79,7 +84,6 @@ object ClientDialogueHud {
         dialogueId = null
     }
 
-    /** Sends choice [index]; later presses are ignored until the server's next step arrives. */
     fun choose(index: Int) {
         val id = dialogueId ?: return
         val choice = choices.getOrNull(index) ?: return
@@ -90,7 +94,21 @@ object ClientDialogueHud {
         Network.sendToServer(DialogueChoicePacket(id, choice.id))
     }
 
-    /** Each client tick: the typewriter advances, and the continue key reveals the rest of a line or moves past it. */
+    private fun onLetter(codePoint: Int) {
+        if (codePoint == ' '.code) {
+            return
+        }
+        val speaker = line?.speaker()?.let { DialogueSpeakerRegistry.get(it) }
+        val sound = speaker?.typingSound() ?: style.typingSound() ?: return
+        if (lettersSinceSound++ % style.typingSoundEvery().coerceAtLeast(1) != 0) {
+            return
+        }
+        val pitch = (speaker?.typingPitch() ?: 1f) * (0.92f + random.nextFloat() * 0.16f)
+        Minecraft.getInstance().soundManager.play(
+            SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(sound), pitch, TYPING_VOLUME),
+        )
+    }
+
     @JvmStatic
     fun onClientTick() {
         val current = line
@@ -98,19 +116,17 @@ object ClientDialogueHud {
             continueWasDown = false
             return
         }
-        val length = current.text().length
-        if (revealed < length) {
-            val perTick = (current.charactersPerTick() ?: style.charactersPerTick()).coerceAtLeast(1)
-            revealed = min(length, revealed + perTick)
-        }
         val down = DialogueContinueKeyMapping.CONTINUE.isDown
         if (down && !continueWasDown && choices.isEmpty()) {
-            if (revealed < length) {
-                revealed = length
+            if (!typewriter.isComplete) {
+                typewriter.skip()
             } else {
                 dialogueId?.let { Network.sendToServer(DialogueChoicePacket(it, "continue")) }
             }
         }
         continueWasDown = down
     }
+
+    private const val TICKS_PER_SECOND = 20f
+    private const val TYPING_VOLUME = 0.3f
 }

@@ -4,19 +4,6 @@ import com.dimalab.storymodengine.api.math.interp.Interpolator;
 
 import java.util.List;
 
-/**
- * A Bezier curve of any degree (2 control points = linear, 3 = quadratic, 4 = cubic, and so on),
- * evaluated by de Casteljau's algorithm — repeated {@link Interpolator#interpolate} calls blending
- * adjacent points, one fewer each pass, until a single point remains. De Casteljau never needs
- * anything but pairwise blending, which is exactly why this works unchanged for
- * {@code Curve<Vector3f>}, {@code Curve<Quaternionf>} (each blend a proper slerp, not a lerp of
- * components), {@code Curve<Integer>} (ARGB colors), or any other type with a registered
- * {@link Interpolator}.
- *
- * <p>Every {@link #sample} allocates a small scratch list — cheap for the handful of control
- * points a curve normally has, but not zero-allocation; a hot per-frame path sampling the same
- * curve repeatedly should cache results rather than re-run de Casteljau every frame.
- */
 public final class BezierCurve<T> implements Curve<T> {
 
     private final List<T> controlPoints;

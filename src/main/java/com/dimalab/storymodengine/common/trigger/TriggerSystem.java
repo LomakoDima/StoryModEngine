@@ -13,20 +13,6 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * The runtime — arms a {@link Trigger}'s detector and, once it fires, starts the trigger's {@code
- * Flow} through the existing {@code FlowManager}. No Trigger-specific execution engine exists here:
- * {@link #fireForPlayer}/{@link #fireGlobal} do nothing but an eligibility check followed by one
- * {@code FlowManager.start(flowId, player)} call, the same "cache the Flow under a derived id,
- * re-register into {@code FlowRegistry} on every use" pattern {@code QuestSystem} already
- * established for its own compiled flows.
- *
- * <p>{@code LOCATION}/{@code TIME} triggers need no explicit arming: {@code
- * integration.TriggerTickBridge} walks {@link TriggerRegistry#all()} itself every poll, filtering by
- * {@link TriggerKind}, so there's no separate "armed list" to keep in sync with the registry. Only
- * {@code EVENT} triggers need a one-time {@link #arm} call, to subscribe on the existing {@code
- * EventBus}.
- */
 public final class TriggerSystem {
 
     private static final Map<ResourceLocation, ResourceLocation> COMPILED_FLOW_IDS = new ConcurrentHashMap<>();
@@ -34,7 +20,6 @@ public final class TriggerSystem {
     private TriggerSystem() {
     }
 
-    /** Called once per discovered/registered trigger. A no-op for {@code LOCATION}/{@code TIME} — see the class doc. */
     public static void arm(Trigger trigger) {
         if (trigger.kind() != TriggerKind.EVENT) {
             return;
@@ -59,7 +44,6 @@ public final class TriggerSystem {
         }
     }
 
-    /** Fires for one specific player — {@code LOCATION}, per-player {@code EVENT}, and manual {@code /trigger fire} all route through here. */
     public static void fireForPlayer(Trigger trigger, ServerPlayer player) {
         if (!trigger.enabled()) {
             return;
@@ -71,7 +55,6 @@ public final class TriggerSystem {
         FlowManager.start(compiledFlowId(trigger), player);
     }
 
-    /** Fires independently for every currently-online player — {@code TIME} triggers, and any {@code EVENT} trigger whose player couldn't be identified. */
     public static void fireGlobal(Trigger trigger) {
         if (!trigger.enabled()) {
             return;

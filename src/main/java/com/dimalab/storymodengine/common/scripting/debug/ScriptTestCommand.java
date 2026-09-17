@@ -43,16 +43,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * {@code /sme script test} — this project has no JUnit setup, so this is the same
- * in-game, assert-and-report substitute every other subsystem's own {@code test}/{@code selftest}
- * command uses (see {@code quest.debug.QuestCompilerTestCommand}). Two independent tiers: {@link
- * #testPipeline} (pure JVM — lexer/parser/validator against hand-authored snippets, no player
- * needed) and {@link #testIntegration} (needs the invoking player — proves the shipped {@code
- * prologue.sme} actually registered real content and that its dialogue/choice/variable/quest wiring
- * behaves correctly at runtime; it deliberately does not re-test Dialogue/Quest/Flow's own internals,
- * which already have their own coverage elsewhere).
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class ScriptTestCommand {
 
@@ -85,16 +75,6 @@ public final class ScriptTestCommand {
         return failures.isEmpty() ? 1 : 0;
     }
 
-    // ---------- Tier 1: pure JVM (lexer/parser/validator) ----------
-
-    /**
-     * {@link SmeSourceRegistry} is a live, process-global singleton — the same instance the running
-     * server's real {@code .sme} reloads already populated (with {@code prologue.sme}'s ids, under
-     * that file's own real identity string). Re-validating hand-authored snippets directly against
-     * that live state would misreport every id as a duplicate "already declared" by a different file
-     * (see that registry's own class doc). Snapshot, clear, run the pure-JVM checks against a clean
-     * slate, then restore — the live server's actual registry is untouched by the time this returns.
-     */
     private static void runPipelineTestsIsolated(List<String> failures) {
         var snapshot = SmeSourceRegistry.snapshot();
         SmeSourceRegistry.reset();
@@ -129,13 +109,6 @@ public final class ScriptTestCommand {
                 }
                 """);
 
-        // Regression: two plain action-call statements, each on its own line, with nothing between
-        // them (no 'wait', no keyword statement). There is no statement separator in this grammar, so
-        // an earlier version's argument-list loop kept consuming tokens past the end of the first
-        // call — swallowing the second call's own name and arguments as if they belonged to the
-        // first — until it happened to hit a reserved keyword. Caught for real the first time a real
-        // .sme file chained two non-built-in commands with no 'wait' between them (see
-        // SmeParser#sameLineAsPreviousToken).
         checkValid(failures, "two consecutive action-call statements with no separator", """
                 story t_consecutive_actions {
                     sequence s1 {
@@ -178,15 +151,6 @@ public final class ScriptTestCommand {
         testNpcDeclarationCompiles(failures);
     }
 
-    /**
-     * Exercises the whole {@code npc { }} pipeline end to end — lex, parse, validate, compile,
-     * registered — the same real path {@code SmeReloadListener} uses, not a shortcut. Registers into
-     * the live, process-global {@code NpcDefinitionRegistry}/{@code FlowRegistry} under a name no real
-     * content would plausibly use; unlike the pure-JVM tier's other checks this isn't snapshotted and
-     * restored (that machinery exists specifically for id-uniqueness diagnostics, which {@code
-     * NpcDefinitionRegistry} doesn't have — a same-named redeclare just warns and overwrites), so a
-     * server restart is what clears this, same as any other test data a debug command might leave.
-     */
     private static void testNpcDeclarationCompiles(List<String> failures) {
         String source = """
                 story t_npc_selftest {
@@ -293,8 +257,6 @@ public final class ScriptTestCommand {
         ParseResult parsed = SmeParser.parse(label, lex.tokens());
         List<SmeDiagnostic> all = new ArrayList<>(lex.diagnostics());
         all.addAll(parsed.diagnostics());
-        // Mirrors SmeReloadListener's own claim-before-validate protocol for this one snippet, since
-        // ReferenceResolutionPass/DuplicateIdPass both read SmeSourceRegistry rather than the raw AST.
         for (var story : parsed.stories()) {
             SmeSourceRegistry.claimAll(label, story);
         }
@@ -303,8 +265,6 @@ public final class ScriptTestCommand {
         }
         return new CompileCheckResult(parsed.stories(), all);
     }
-
-    // ---------- Tier 2: live integration (needs the invoking player) ----------
 
     private static void testIntegration(ServerPlayer player, List<String> failures) {
         testNpcLookupRoundTrip(player, failures);
@@ -330,9 +290,6 @@ public final class ScriptTestCommand {
 
         var dialogueId = ScriptingRegistryFacade.storyId("guard_intro");
 
-        // Every DialogueLine compiles to show-line + a one-option "continue" Flow.choice (see
-        // DialogueRunner) — the choice group after the opening line only becomes selectable once
-        // that's been acknowledged; selecting "choice_1" before this always returns false.
         boolean continued = DialogueSystem.selectChoice(player, dialogueId, "continue");
         if (!continued) {
             failures.add("guard_intro: selectChoice('continue') past the opening line returned false");
@@ -346,8 +303,6 @@ public final class ScriptTestCommand {
             failures.add("guard_intro: selectChoice('choice_1') returned false");
         }
 
-        // A relative delta, not an absolute value: this is a live, persistent server — a previous
-        // playthrough or a prior run of this same command may have already changed the value.
         long reputationAfter = StoryVariableStore.get(player, "village.reputation", SmeValueType.INT).intVal();
         checkEquals(failures, "village.reputation change after choosing 'I come in peace.'", 1L, reputationAfter - reputationBefore);
 
@@ -356,14 +311,6 @@ public final class ScriptTestCommand {
         checkEquals(failures, "village_trial started (active or already completed) after choice", true, started);
     }
 
-    /**
-     * A throwaway {@code NpcEntity}, spawned and discarded within this one check — {@link
-     * com.dimalab.storymodengine.common.entity.npc.NpcLookup}'s registered-index path and its
-     * self-healing full-level-scan fallback both need a real live entity to resolve against, which
-     * the pure-JVM tier above cannot provide. Also exercises {@code npc_set_pickup} directly, since
-     * it needs no world/render context beyond the entity itself — catching a wrong-signature or
-     * wrong-field mistake mechanically rather than only by testing in-game.
-     */
     private static void testNpcLookupRoundTrip(ServerPlayer player, List<String> failures) {
         net.minecraft.server.level.ServerLevel level = player.serverLevel();
         String name = "SelfTestLookupNpc";
@@ -383,8 +330,6 @@ public final class ScriptTestCommand {
             checkEquals(failures, "npc lookup: resolve() returns the registered entity",
                     npc.getUUID(), resolved == null ? null : resolved.getUUID());
 
-            // Self-healing fallback: drop the index entry, confirm a full-level scan by scriptName
-            // still finds the (still-live) entity and repairs the index — NpcLookup's whole point.
             com.dimalab.storymodengine.common.entity.npc.NpcLookup.unregister(level, name);
             var rescanned = com.dimalab.storymodengine.common.entity.npc.NpcLookup.resolve(level, name);
             checkEquals(failures, "npc lookup: unindexed-but-live scan fallback finds the entity",

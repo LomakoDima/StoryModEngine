@@ -8,15 +8,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * {@code Objective.location(pos, radius)} — no Forge event fires when a player simply walks
- * somewhere, and broadcasting a global "player moved" event every tick for every player (whether or
- * not anyone has an active location objective) would be exactly the "постоянно сканировать мир без
- * необходимости" the task warns against. Instead, this polls only *while this specific objective on
- * this specific quest instance is active*, once per second, via {@link Flow#lazy}/{@link
- * Flow#branch} recursion — existing {@code Flow} primitives only, no new one added (see the design
- * doc §3/§9).
- */
 final class LocationObjective implements Objective {
 
     private static final int CHECK_INTERVAL_TICKS = 20;
@@ -50,7 +41,6 @@ final class LocationObjective implements Objective {
         );
     }
 
-    /** {@code Flow.lazy} defers building the recursive branch until it's actually reached, so this doesn't blow the stack constructing an "infinite" Flow up front. */
     private Flow pollUntilReached() {
         return Flow.lazy(() -> Flow.sequence(
                 Flow.wait(CHECK_INTERVAL_TICKS),

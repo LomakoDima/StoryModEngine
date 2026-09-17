@@ -18,21 +18,10 @@ import org.joml.Vector3f;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Draws a placed {@link ModelBlockEntity}'s model. The block itself renders nothing (its {@code
- * RenderShape} is {@code ENTITYBLOCK_ANIMATED}), so this is the only thing that puts pixels there.
- *
- * <p>Fits the model into its block the same way {@code ModelVoxelizer.forBlock} fits the collision
- * shape — uniform scale to the largest axis, centred horizontally, resting on the block floor — so
- * the drawn mesh and the shape you collide with occupy exactly the same space. Getting these two
- * fits out of step would be invisible in code review and obvious in game as collision that doesn't
- * match what's drawn.
- */
 public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity> {
 
     private final ModelRenderer renderer = new ModelRenderer();
     private final Map<String, ModelInstance> instances = new HashMap<>();
-    // Reused instead of `new Quaternionf()`/`new Vector3f()` per block entity per frame.
     private final Quaternionf yawRotationScratch = new Quaternionf();
     private final Vector3f centerScratch = new Vector3f();
 
@@ -66,8 +55,6 @@ public class ModelBlockRenderer implements BlockEntityRenderer<ModelBlockEntity>
         Direction facing = blockEntity.getBlockState().getValue(ModelBlock.FACING);
 
         poseStack.pushPose();
-        // Rotate about the block's centre, by the angle that matches the collision shape's own
-        // quarter-turn rotation — see ModelBlock.renderYawFor for why this isn't facing.toYRot().
         poseStack.translate(0.5f, 0f, 0.5f);
         poseStack.mulPose(yawRotationScratch.identity().rotateY((float) Math.toRadians(ModelRotation.renderYawFor(facing))));
         poseStack.scale(scale, scale, scale);

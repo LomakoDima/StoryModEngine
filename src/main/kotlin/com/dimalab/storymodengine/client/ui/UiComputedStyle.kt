@@ -3,15 +3,26 @@ package com.dimalab.storymodengine.client.ui
 import com.dimalab.storymodengine.client.ui.motion.UiEasing
 import com.dimalab.storymodengine.client.ui.motion.UiKeyframes
 
-/**
- * One node's fully-resolved style, after folding every [UiStyleModifier] in a node's modifier chain
- * in declaration order — each property is last-write-wins (a later modifier setting the same
- * property overwrites the earlier one), matching HollowEngine's own documented Modifier semantics:
- * style application is declarative and order-independent per property, unlike Jetpack Compose's own
- * positional modifier chaining.
- *
- * A few properties are inherited from the parent's resolved style when a node does not set them — see [inheriting].
- */
+data class UiShadow(
+    val offsetX: Float = 0f,
+    val offsetY: Float = 2f,
+    val blur: Float = 6f,
+    val spread: Float = 0f,
+    val color: Int = 0x59000000,
+    val inset: Boolean = false,
+)
+
+data class UiTextEffects(
+    val outlineWidth: Float = 0f,
+    val outlineColor: Int? = null,
+    val glowRadius: Float = 0f,
+    val glowColor: Int? = null,
+    val shadowX: Float = 0f,
+    val shadowY: Float = 0f,
+    val shadowColor: Int? = null,
+    val shadowSoftness: Float = 0f,
+)
+
 class UiComputedStyle {
     var width: UiLength = UiLength.Fit
     var height: UiLength = UiLength.Fit
@@ -43,27 +54,23 @@ class UiComputedStyle {
 
     var backgroundColor: Int? = null
 
-    /** End colour of a two-stop linear gradient starting at [backgroundColor]; null means a flat fill. */
     var backgroundGradientColor: Int? = null
 
-    /** Gradient ramp direction in degrees, measured clockwise from left-to-right. */
     var backgroundGradientAngle: Float = 0f
 
-    /** Text colour; inherited. */
     var foregroundColor: Int? = null
     var borderColor: Int? = null
     var borderWidth: Float = 0f
     var borderRadius: Float = 0f
     var opacity: Float = 1f
 
-    /** Gaussian standard deviation, in GUI units, applied to this node's own rendered subtree. */
+    var shadows: List<UiShadow> = emptyList()
+
     var blurRadius: Float = 0f
 
-    /** Gaussian standard deviation, in GUI units, applied to whatever is already drawn behind this node. */
     var backdropBlurRadius: Float = 0f
     var tint: Int? = null
 
-    /** How an image fills its box when the two differ in shape. */
     var imageFit: UiImageFit = UiImageFit.FILL
     var clip: Boolean = false
 
@@ -77,57 +84,50 @@ class UiComputedStyle {
     var clickable: Boolean = false
     var draggable: Boolean = false
 
-    /** Pointer shape while this node is under the cursor; inherited. */
     var cursor: UiCursorShape = UiCursorShape.DEFAULT
     var inputTransparent: Boolean = false
 
-    /**
-     * Shuts this node and everything inside it off from input: no handlers, no hover/press/focus styles, no focus. It still
-     * takes the pointer, so a click on it never reaches what lies beneath. Inherited, and a child cannot turn it back off.
-     */
     var disabled: Boolean = false
 
     var focusable: Boolean = false
+
+    var scrollRequest: UiScrollRequest? = null
+
+    var autoFocus: Boolean = false
     var focusScope: Boolean = false
     var modal: Boolean = false
 
     var scrollableVertical: Boolean = false
     var scrollableHorizontal: Boolean = false
 
-    /** Keeps this node scrolled into view inside its nearest scroll container — see `layout/UiScrolling.kt`. */
     var bringIntoView: Boolean = false
 
-    /** Scrollbars are drawn over the content, along the right and bottom edges, only on an axis that can scroll. */
+    var containerSlot: Int = -1
+
+    var containerPanel: Boolean = false
+
     var scrollbarVisible: Boolean = true
     var scrollbarThickness: Float = 4f
     var scrollbarThumbColor: Int = 0xE6C7D6F0.toInt()
     var scrollbarTrackColor: Int = 0x6B000000
 
-    /** Keyframe animation played over this node's style; see `motion/UiMotionState.kt`. */
     var animation: UiAnimationSpec? = null
 
-    /** How changes to animatable properties move to their new value; empty means they jump. */
     var transitions: List<UiTransitionSpec> = emptyList()
 
-    /** Requested line height; inherited. */
     var fontSize: Float? = null
 
-    /** Inherited. */
     var fontFamily: String? = null
 
-    /** Bold and italic text; inherited. */
+    var textEffects: UiTextEffects? = null
+
     var fontBold: Boolean = false
     var fontItalic: Boolean = false
 
-    /** Inherited. */
     var textAlign: UiAlign = UiAlign.START
     var textWrap: Boolean = true
 
     companion object {
-        /**
-         * A fresh style carrying what [parent] passes down — text colour, font size, family and weight, text alignment,
-         * cursor and the disabled state, the same set CSS inherits — ready for a node's own modifiers to be applied over it.
-         */
         fun inheriting(parent: UiComputedStyle?): UiComputedStyle {
             val style = UiComputedStyle()
             if (parent != null) {
@@ -136,6 +136,7 @@ class UiComputedStyle {
                 style.fontFamily = parent.fontFamily
                 style.fontBold = parent.fontBold
                 style.fontItalic = parent.fontItalic
+                style.textEffects = parent.textEffects
                 style.textAlign = parent.textAlign
                 style.cursor = parent.cursor
                 style.disabled = parent.disabled
@@ -145,10 +146,6 @@ class UiComputedStyle {
     }
 }
 
-/**
- * CSS `transition` for one property name or group ("all", "background", "transform", "size", ...; the full
- * list is in `motion/UiMotionProps.kt`).
- */
 data class UiTransitionSpec(
     val property: String,
     val durationMillis: Long,
@@ -156,7 +153,6 @@ data class UiTransitionSpec(
     val delayMillis: Long = 0L,
 )
 
-/** CSS `animation`: [keyframes] played over [durationMillis], [iterationCount] times ([INFINITE] loops forever). */
 data class UiAnimationSpec(
     val keyframes: UiKeyframes,
     val durationMillis: Long,
@@ -171,25 +167,18 @@ data class UiAnimationSpec(
     }
 }
 
-/** CSS `animation-direction`. */
 enum class UiAnimationDirection { NORMAL, REVERSE, ALTERNATE, ALTERNATE_REVERSE }
 
-/** CSS `animation-fill-mode`: whether the first/last keyframe holds before the delay ends / after the last iteration. */
 enum class UiAnimationFillMode { NONE, FORWARDS, BACKWARDS, BOTH }
 
-/** CSS `object-fit`, minus `none`/`scale-down`. [FILL] is the default, as it is in CSS. */
 enum class UiImageFit {
-    /** Stretches the whole texture over the box, ignoring its proportions. */
     FILL,
 
-    /** Scales to fit entirely inside the box, keeping proportions and leaving bars where they differ. */
     CONTAIN,
 
-    /** Scales to cover the whole box, keeping proportions and cropping the overflow equally on both sides. */
     COVER,
 }
 
-/** Every event/behavior modifier accumulates into here — never overwritten, always added (see [UiComputedStyle]'s doc for the contrast). */
 class UiEventHandlers {
     val onClick = mutableListOf<(UiEvent) -> Unit>()
     val onRelease = mutableListOf<(UiEvent) -> Unit>()
@@ -207,5 +196,13 @@ class UiEventHandlers {
     val onUnfocus = mutableListOf<() -> Unit>()
     val onInit = mutableListOf<() -> Unit>()
     val onPlaced = mutableListOf<(UiRect) -> Unit>()
+
+    val onContextMenu = mutableListOf<(UiEvent) -> Boolean>()
+
+    val onScrollChanged = mutableListOf<(UiScrollInfo) -> Unit>()
+
+    var dragSource: UiDragSourceSpec? = null
+
+    var dropTarget: UiDropTargetSpec? = null
     val onResolvedStyle = mutableListOf<(UiComputedStyle) -> Unit>()
 }

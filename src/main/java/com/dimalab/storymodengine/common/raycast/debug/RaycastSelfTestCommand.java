@@ -23,23 +23,6 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * {@code /sme raycast selftest} — this project has no JUnit setup (verified: no {@code
- * src/test}, no test dependency in {@code build.gradle}), so this is the same in-game,
- * assert-and-report substitute {@code quest.debug.QuestCompilerTestCommand} already established.
- * Nearly everything in {@code raycast} needs a real {@code Level} (block/entity clipping, {@code
- * Level#getEntities}), so unlike {@code QuestCompilerTestCommand} there's no pure-JVM half to split
- * out — every check here runs against the invoking player's real, live level.
- *
- * <p>All test rays are built along a fixed direction ({@code +X}, "east") from a point above the
- * player, not the player's actual look vector — deterministic and independent of which way the
- * tester happens to be facing. Temporary {@link ArmorStand}s (invisible, no gravity) stand in for
- * "an entity to hit"; every one spawned here is discarded in a {@code finally} block regardless of
- * pass/fail, so this command never leaves world state behind. The block-hit test relies on there
- * being solid ground somewhere below the player within 300 blocks (true for any normal world/void
- * only near the world's built limit) — its failure message says so explicitly if that assumption
- * doesn't hold in a given test run.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class RaycastSelfTestCommand {
 
@@ -88,7 +71,6 @@ public final class RaycastSelfTestCommand {
         return failures.isEmpty() ? 1 : 0;
     }
 
-    /** §18.1 — a downward cast should hit solid ground somewhere below the player in any normal world. */
     private static void testBlockHit(ServerLevel level, ServerPlayer player, List<String> failures) {
         RaycastResult result = Raycast.from(level, player.position().add(0, 1.0, 0), new Vec3(0, -1, 0))
                 .distance(300).blocks().cast();
@@ -96,13 +78,11 @@ public final class RaycastSelfTestCommand {
                 "expected to hit ground below the player — got " + result.type());
     }
 
-    /** §18.3 — a 1cm cast straight up essentially never has a block immediately at eye level. */
     private static void testMiss(ServerLevel level, Vec3 origin, List<String> failures) {
         RaycastResult result = Raycast.from(level, origin, new Vec3(0, 1, 0)).distance(0.01).blocks().cast();
         checkTrue(failures, "miss: 0.01-block cast", result.missed(), "expected a miss — got " + result.type());
     }
 
-    /** §18.2 — a spawned marker entity directly along the ray should be the nearest (and only) entity hit. */
     private static void testEntityHit(ServerLevel level, Vec3 origin, List<Entity> spawned, List<String> failures) {
         ArmorStand target = spawnMarker(level, origin.add(EAST.scale(5)));
         spawned.add(target);
@@ -111,7 +91,6 @@ public final class RaycastSelfTestCommand {
                 "expected to hit the spawned marker at +5 east — got " + result.type());
     }
 
-    /** §18.4 — excluding the nearer marker should let the cast reach the farther one instead. */
     private static void testEntityExclusion(ServerLevel level, Vec3 origin, List<Entity> spawned, List<String> failures) {
         ArmorStand near = spawnMarker(level, origin.add(EAST.scale(3)));
         ArmorStand far = spawnMarker(level, origin.add(EAST.scale(6)));
@@ -122,14 +101,11 @@ public final class RaycastSelfTestCommand {
                 "expected the excluded near marker to be skipped in favor of the far one — got " + result.type());
     }
 
-    /** §18.5 — a type filter should skip a nearer non-matching entity in favor of a farther matching one. */
     private static void testEntityFiltering(ServerLevel level, Vec3 origin, List<Entity> spawned, List<String> failures) {
         ArmorStand nonLiving = spawnMarker(level, origin.add(EAST.scale(3)));
         ArmorStand livingProxy = spawnMarker(level, origin.add(EAST.scale(6)));
         spawned.add(nonLiving);
         spawned.add(livingProxy);
-        // ArmorStand IS a LivingEntity, so filter against a type neither one is — proves the filter is
-        // actually applied (both should be skipped, ending in a miss) rather than passing vacuously.
         RaycastResult result = Raycast.from(level, origin, EAST).distance(10).entities()
                 .filter(Zombie.class).cast();
         checkTrue(failures, "entity filtering (exclude-all case)", result.missed(),
@@ -141,7 +117,6 @@ public final class RaycastSelfTestCommand {
                 "expected an ArmorStand to pass a LivingEntity filter — got " + included.type());
     }
 
-    /** §18.6 — a block filter should reject the real hit and accept a filter matching it. */
     private static void testBlockFiltering(ServerLevel level, ServerPlayer player, List<String> failures) {
         Vec3 start = player.position().add(0, 1.0, 0);
         RaycastResult plain = Raycast.from(level, start, new Vec3(0, -1, 0)).distance(300).blocks().cast();
@@ -163,7 +138,6 @@ public final class RaycastSelfTestCommand {
                 "expected a mismatched block filter to report a miss — got " + nonMatching.type());
     }
 
-    /** §18.7 — a distance far short of a known-far target should miss purely from the distance cap. */
     private static void testDistanceLimit(ServerLevel level, ServerPlayer player, List<String> failures) {
         Vec3 start = player.position().add(0, 1.0, 0);
         RaycastResult short_ = Raycast.from(level, start, new Vec3(0, -1, 0)).distance(0.01).blocks().cast();
@@ -171,7 +145,6 @@ public final class RaycastSelfTestCommand {
                 "expected a 0.01-block cast to miss regardless of ground below — got " + short_.type());
     }
 
-    /** §18.8 — explicit start/end construction (Raycast.from(level, start).to(end)) computes distance correctly. */
     private static void testStartEndRay(ServerLevel level, Vec3 origin, List<String> failures) {
         Vec3 end = origin.add(EAST.scale(7));
         RaycastResult result = Raycast.from(level, origin).to(end).blocks().cast();
@@ -179,7 +152,6 @@ public final class RaycastSelfTestCommand {
                 "expected .to(end) 7 blocks east to report distance ~7 — got " + result.distance());
     }
 
-    /** §18.9 — a spawned marker with nothing in between should be visible. */
     private static void testLineOfSight(ServerLevel level, ServerPlayer player, List<Entity> spawned, List<String> failures) {
         Vec3 origin = player.position().add(0, 1.0, 0);
         ArmorStand target = spawnMarker(level, origin.add(EAST.scale(4)));
@@ -188,7 +160,6 @@ public final class RaycastSelfTestCommand {
         checkTrue(failures, "line of sight (clear)", visible, "expected a clear line of sight to a marker 4 blocks east");
     }
 
-    /** §18.12 — with two markers on the ray, the nearer one must be the one returned, not just any match. */
     private static void testNearestHit(ServerLevel level, Vec3 origin, List<Entity> spawned, List<String> failures) {
         ArmorStand near = spawnMarker(level, origin.add(EAST.scale(2)));
         ArmorStand far = spawnMarker(level, origin.add(EAST.scale(8)));

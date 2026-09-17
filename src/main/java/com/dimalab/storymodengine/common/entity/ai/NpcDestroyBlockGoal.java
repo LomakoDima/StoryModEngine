@@ -16,36 +16,9 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
-/**
- * {@code npc_break_block} — walks the NPC to a script-chosen block, then breaks it through the real
- * vanilla destroy-progress pipeline: a cached {@link NpcEntity#fakePlayer()} driven through
- * {@code ServerPlayerGameMode.handleBlockBreakAction}, the same mechanism HollowEngine's own
- * {@code startDestroyBlock} uses (verified against its decompiled/Kotlin source this session). Unlike
- * {@code npc_destroy_block} (instant, no tool check, kept unchanged for scripts that want that), this
- * respects real per-tick break speed and, when {@link NpcEntity#destroyBlockRequireTool()} is set,
- * refuses to even start on the wrong tool — a pre-flight gate only, never threaded into the break
- * itself, exactly like HollowEngine's own {@code requireCorrectTool}.
- *
- * <p>Structurally close to {@link NpcCollectItemsGoal}'s shape ({@code canUse()}/{@code
- * canContinueToUse()} both gated on a nullable target field on the NPC), but claims {@code Flag.LOOK}
- * too, not just {@code Flag.MOVE} — without it, {@link NpcLookAtGoal} keeps running concurrently and
- * fights this goal over {@code LookControl.setLookAt} every tick (one call aiming at the block, the
- * other at the nearest player), which is what "the NPC dances/twitches instead of holding still and
- * mining" turned out to be: two goals sharing the head/body with neither one winning consistently.
- */
 public final class NpcDestroyBlockGoal extends Goal {
 
-    /** Vanilla's own default block-interaction reach for a non-creative player. */
     private static final double REACH = 4.5D;
-    /**
-     * Real vanilla mining sound is entirely client-local prediction (verified: no {@code playSound}/
-     * {@code SoundEvent} call anywhere in the decompiled {@code ServerPlayerGameMode}) — a real player
-     * hears their own hit sound, but nobody else does, ever, for anyone's mining. That's fine for a
-     * player at a keyboard; it means a server-driven NPC with no real client attached produces total
-     * silence for its whole multi-second break unless something explicitly broadcasts a sound, which
-     * is what this interval is for — a periodic real {@code level.playSound} using the block's own
-     * {@code SoundType}, not a made-up fixed sound.
-     */
     private static final int HIT_SOUND_INTERVAL_TICKS = 4;
 
     private final NpcEntity npc;
@@ -118,20 +91,9 @@ public final class NpcDestroyBlockGoal extends Goal {
             SoundType soundType = level.getBlockState(pos).getSoundType();
             level.playSound(null, pos, soundType.getHitSound(), SoundSource.BLOCKS, soundType.getVolume() * 0.5F, soundType.getPitch() * 0.8F);
         }
-        // The actual bug behind "one microscopic crack and nothing else": ServerPlayerGameMode's own
-        // completion check (in its STOP_DESTROY_BLOCK branch) compares against ITS OWN internal
-        // gameTicks counter, which normally advances because the server ticks every real ServerPlayer
-        // automatically once per tick (ServerPlayer.doTick() -> gameMode.tick()) — a FakePlayer is
-        // never added to that list, so nothing was ever calling this, gameTicks stayed frozen at
-        // whatever it was when START_DESTROY_BLOCK fired, and STOP_DESTROY_BLOCK's own progress
-        // calculation (destroyProgress * (gameTicks - destroyProgressStart + 1)) was permanently ~1
-        // tick's worth — never enough to actually destroy anything, matching the single crack update
-        // handleBlockBreakAction's START branch itself sends once and then never again. Calling this
-        // manually, exactly once per goal tick, is what HollowEngine's own startDestroyBlock does too.
         fake.gameMode.tick();
         BlockState current = level.getBlockState(pos);
         if (current.isAir()) {
-            // Already gone by some other means (a second command, an explosion, ...) — nothing left to finish.
             breaking = false;
             finish();
             return;
@@ -144,7 +106,6 @@ public final class NpcDestroyBlockGoal extends Goal {
         }
     }
 
-    /** Only sends a real abort packet when a break was actually in flight — an externally-forced stop (another script command taking the movement channel) mid-break, not the normal finish path, which already cleared {@link #breaking} itself. */
     private void abort() {
         if (!breaking) {
             return;

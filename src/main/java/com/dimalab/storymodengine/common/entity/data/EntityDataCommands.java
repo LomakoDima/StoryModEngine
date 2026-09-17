@@ -7,27 +7,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
-/**
- * {@code entity_set_data_*}/{@code entity_get_data_*}/{@code entity_get_or_set_data_string} — a
- * generic per-entity key/value store reachable from {@code .sme}, closing the {@code entity.data}
- * half of the "three levels of persistence" gap (see {@code sme-vs-he.html}). Persistence itself is
- * automatic — {@link EntityDataNever}/{@link EntityDataOwner}/{@link EntityDataTracking} are plain
- * {@code @Capability} data, so every write here survives a save/reload with no extra plumbing, the
- * same way {@code ModelAttachment} already does.
- *
- * <p>{@code target} accepts either an NPC's own script name or a bare UUID string (see
- * {@link EntityTargeting}) — the latter is how a value bound by {@code find_nearest_entity} (a UUID
- * stored in a plain {@code STRING} script variable, since that's the only carrier this engine's
- * closed value-type set offers) flows back in as a target for these commands.
- *
- * <p>The {@code entity_get_data_*}/{@code entity_get_or_set_data_string} methods below only ever run
- * their real logic when compiled inside a {@code sequence}/{@code trigger} body — {@code
- * SequenceCompiler} special-cases these three command names (mirroring {@code npc_move_to}'s own
- * {@code compileAwaitableMoveTo} precedent) because binding a result into a script variable is
- * something a plain {@code void @StoryCommand} cannot do on its own. Called from a dialogue
- * action/choice body instead (which never reaches that special-casing), they just warn — there is no
- * meaningful fire-and-forget version of "read a value into a variable."
- */
 public final class EntityDataCommands {
 
     private EntityDataCommands() {

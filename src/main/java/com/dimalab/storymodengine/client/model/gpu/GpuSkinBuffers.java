@@ -20,29 +20,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
-/**
- * One skinned {@link Primitive}'s GPU-side state, for one {@code ModelInstance} — skin matrices and
- * morph weights differ per entity, so this cannot be shared across instances of the same model the
- * way the {@link Primitive}'s own vertex data is.
- *
- * <p>Two halves, matching the two things that happen every frame:
- * <ul>
- *   <li>{@link #updateAndSkin} runs the transform-feedback pass ({@link GpuSkinProgram}) that turns
- *       this frame's joint matrices (+ morph weights, if any) into skinned position/normal, written
- *       into {@link #outPositionVbo}/{@link #outNormalVbo}.</li>
- *   <li>{@link #draw} issues the actual textured draw — <b>through vanilla's own, real, compiled
- *       entity-cutout shader</b> ({@code GameRenderer.getRendertypeEntityCutoutNoCullShader()}),
- *       not a hand-authored one. Attribute locations are queried from that compiled program by
- *       name at construction time rather than assumed, since a wrong guess there would silently
- *       misrender rather than fail loudly.</li>
- * </ul>
- *
- * <p>Uses vanilla's exact {@code RenderType.setupRenderState()}/{@code clearRenderState()} —
- * verified against {@code LevelRenderer.renderChunkLayer}, which draws a persistent chunk {@code
- * VertexBuffer} through a {@code RenderType} the identical way. Drawing a persistent VBO through an
- * existing {@code RenderType} instead of a fresh {@code BufferBuilder} is exactly what that vanilla
- * code already does for terrain; this is the same technique applied to one skinned mesh.
- */
 public final class GpuSkinBuffers {
 
     private static final int POSITION_LOC = 2;
@@ -89,17 +66,11 @@ public final class GpuSkinBuffers {
     private final int drawUv2Loc;
     private final int drawTangentLoc;
 
-    /** @see #builtForProgramId() */
     private final int builtForProgramId;
 
     private int lastOverlay = Integer.MIN_VALUE;
     private int lastLight = Integer.MIN_VALUE;
 
-    // Reused every frame instead of ByteBuffer.allocateDirect-ing fresh ones — a direct allocation
-    // per call was cheap to miss with a small rig, but a converted UE/Fortnite skin can carry 400+
-    // joints (one real case: 448), and this runs once per skinned primitive every single frame. That
-    // turned into measured, reported lag ("сложная модель начинает лагать") once a model like that
-    // showed up, not just theoretical churn.
     private final FloatBuffer poseScratch = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
     private final FloatBuffer poseNormalScratch = ByteBuffer.allocateDirect(36).order(ByteOrder.nativeOrder()).asFloatBuffer();
     private final FloatBuffer jointMatrixScratch;
@@ -115,7 +86,6 @@ public final class GpuSkinBuffers {
         jointMatrixScratch = ByteBuffer.allocateDirect(skin.jointCount() * 64).order(ByteOrder.nativeOrder()).asFloatBuffer();
         overlayLightScratch = ByteBuffer.allocateDirect(vertexCount * 2 * 2).order(ByteOrder.nativeOrder()).asShortBuffer();
 
-        // ---- the skin/morph transform-feedback source VAO ----
         skinVao = GL33.glGenVertexArrays();
         GL33.glBindVertexArray(skinVao);
 
@@ -145,12 +115,10 @@ public final class GpuSkinBuffers {
 
         GL33.glBindVertexArray(0);
 
-        // ---- transform-feedback outputs ----
         outPositionVbo = allocateOutput(vertexCount * 3L * 4L);
         outNormalVbo = allocateOutput(vertexCount * 3L * 4L);
         outTangentVbo = allocateOutput(vertexCount * 4L * 4L);
 
-        // ---- the real draw, through vanilla's own compiled shader ----
         ShaderInstance entityShader = GameRenderer.getRendertypeEntityCutoutNoCullShader();
         if (entityShader == null) {
             throw new IllegalStateException("vanilla's entity-cutout shader is not loaded yet");
@@ -163,24 +131,7 @@ public final class GpuSkinBuffers {
         drawUv0Loc = GL20.glGetAttribLocation(shaderProgram, "UV0");
         drawUv1Loc = GL20.glGetAttribLocation(shaderProgram, "UV1");
         drawUv2Loc = GL20.glGetAttribLocation(shaderProgram, "UV2");
-        // Purely additive - unlike the names above (a vanilla convention Iris renames), "at_tangent"
-        // only ever exists under Iris's own fixed name (net.irisshaders.iris.gl.shader.ProgramCreator
-        // .create binds it to location 13 for every program Iris links) and resolves to -1, a clean
-        // no-op via bindFloatAttribute's own location<0 check, whenever no pack needs it.
         drawTangentLoc = GL20.glGetAttribLocation(shaderProgram, "at_tangent");
-        // Deliberately NOT fed anywhere, on any path: "mc_midTexCoord" (BSL's own Parallax Occlusion
-        // Mapping option specifically reads it, via parallax.glsl) is a terrain-atlas concept — "the
-        // UV center of the current tile in the shared atlas" — with no honest equivalent for a
-        // standalone, non-atlased model texture. Three different fed values were tried (a recalculated
-        // per-triangle centroid, the same data as UV0, a constant (0.5,0.5)) and none resolved the
-        // artifact; HollowEngine's own skinned/rigged characters (confirmed by reading PipelineRenderer
-        // .kt: supportsInstancing = !isDynamic routes any skinned primitive through the plain, non-
-        // pack-aware renderVAO()/initDynamicBuffers() path, which never binds mc_midTexCoord at all —
-        // only their separate, static-object-only "runtime instanced" binding does) don't feed it
-        // either. Parallax needs real per-texel height data this engine's LabPBR conversion never had a
-        // source for and was never going to synthesize (an explicit non-goal from the original PBR
-        // plan) — it is not part of this engine's PBR material support, just one shaderpack's own
-        // bonus effect on top of it, and is explicitly out of scope here.
         drawVao = GL33.glGenVertexArrays();
         GL33.glBindVertexArray(drawVao);
 
@@ -206,12 +157,6 @@ public final class GpuSkinBuffers {
         GL33.glBindVertexArray(0);
     }
 
-    /**
-     * Runs the skin(+morph) transform-feedback pass, writing this frame's pose into the output VBOs
-     * {@link #draw} reads from. {@code pose}/{@code poseNormal} are the entity's own placement this
-     * frame ({@code PoseStack.Pose}) — applied inside the shader after skinning, the GPU-side
-     * equivalent of the CPU path's {@code poseMatrix.transformPosition(...)} on the final vertex.
-     */
     public void updateAndSkin(Matrix4f[] skinMatrices, float[] morphWeights, Matrix4f pose, Matrix3f poseNormal) {
         updateJointMatrices(skinMatrices);
 
@@ -264,15 +209,9 @@ public final class GpuSkinBuffers {
         GL30.glBindBufferBase(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, 2, 0);
         GL33.glBindVertexArray(0);
         GL20.glUseProgram(0);
-        // Texture unit 0 is the ambient assumption the rest of Minecraft's rendering makes between
-        // draws — RenderType.setupRenderState() (called right after this, for the actual textured
-        // draw) binds the material texture without necessarily re-selecting a unit first. Leaving
-        // GL_TEXTURE2 (or 1) active here, as the morph branch above does, would make that bind land
-        // on the wrong unit and leave Sampler0 pointing at our joint-matrix buffer instead.
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
     }
 
-    /** The actual textured draw, through {@code renderType}'s own (vanilla) shader/texture/blend state. Caller has already called {@code renderType.setupRenderState()}. */
     public void draw(RenderType renderType, int packedOverlay, int packedLight) {
         if (packedOverlay != lastOverlay) {
             writeShortPair(overlayVbo, packedOverlay);
@@ -287,19 +226,13 @@ public final class GpuSkinBuffers {
         GL33.glBindBuffer(GL33.GL_ELEMENT_ARRAY_BUFFER, indexVbo);
         GL11.glDrawElements(GL11.GL_TRIANGLES, indexCount, GL11.GL_UNSIGNED_INT, 0L);
         GL33.glBindVertexArray(0);
-        // See InstanceBatchBuffers.draw() for why: BufferUploader caches which VertexBuffer's VAO is
-        // bound to skip redundant rebinds, and that cache doesn't know about binds made outside it —
-        // leaving it stale here would make the next immediate draw (e.g. a held item) skip its own
-        // rebind and run against whatever VAO this call leaves active.
         BufferUploader.invalidate();
     }
 
-    /** Test-only: lets {@code debug.ModelSelfTest} read back {@link #updateAndSkin}'s output and check it against {@code CpuSkinner}'s own formula — see that class's doc for why. */
     public int outPositionBufferId() {
         return outPositionVbo;
     }
 
-    /** @see #outPositionBufferId() */
     public int outNormalBufferId() {
         return outNormalVbo;
     }
@@ -308,15 +241,6 @@ public final class GpuSkinBuffers {
         return vertexCount;
     }
 
-    /**
-     * The GL program id {@link #drawPositionLoc}/etc. were resolved against at construction time —
-     * see {@code ModelInstance#gpuSkinBuffersFor} for why callers compare this against the entity
-     * shader's <em>current</em> id before reusing a cached instance. A shaderpack option toggle (or a
-     * plain vanilla resource/shader reload) can relink {@code GameRenderer
-     * .getRendertypeEntityCutoutNoCullShader()} to a new compiled program — new id, and/or a
-     * different implicit attribute layout even at the same id — and this class has no way to notice
-     * that on its own, since {@link #draw} never re-resolves anything.
-     */
     public int builtForProgramId() {
         return builtForProgramId;
     }
@@ -332,8 +256,6 @@ public final class GpuSkinBuffers {
             GL11.glDeleteTextures(new int[]{morphPosTexture, morphNorTexture});
         }
     }
-
-    // ---- construction helpers ----
 
     private static int uploadFloats(float[] data, int components, int location) {
         int vbo = GL33.glGenBuffers();
@@ -426,7 +348,6 @@ public final class GpuSkinBuffers {
         return vbo;
     }
 
-    /** Every vertex gets the same material tint — cheaper than a real per-vertex color source, and correct since this engine's materials carry only a single constant factor. */
     private static int createConstantColorBuffer(float[] factor, int vertexCount) {
         float r = factor.length > 0 ? factor[0] : 1f;
         float g = factor.length > 1 ? factor[1] : 1f;
@@ -476,8 +397,6 @@ public final class GpuSkinBuffers {
     private float[] padWeights(float[] weights) {
         int count = Math.min(weights.length, 64);
         System.arraycopy(weights, 0, morphWeightsScratch, 0, count);
-        // Zero the tail left over from a previous, longer call — this scratch array is reused across
-        // frames, unlike the fresh-every-call array it replaced.
         java.util.Arrays.fill(morphWeightsScratch, count, 64, 0f);
         return morphWeightsScratch;
     }

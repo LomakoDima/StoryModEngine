@@ -6,14 +6,6 @@ import com.dimalab.storymodengine.common.cinematic.state.CameraState;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * Position, rotation, FOV, and roll animated independently as four {@link KeyframeTrack} channels,
- * composed into one {@link CameraState}. {@link #lookAt()}, when set, is resolved and applied by
- * {@code cinematic.client.ClientCutscenePlayer} — never here, since {@link #evaluate} must stay a
- * pure function of {@code (tick, partialTick)} and resolving a {@code LookAt} target needs a
- * {@code CutsceneContext} this track never sees. When {@link #lookAt()} is {@code null} (the
- * default), behavior is identical to before it existed — the rotation channel alone decides.
- */
 public final class CameraTrack implements Track<CameraState> {
 
     private final KeyframeTrack<Vector3f> position;
@@ -31,7 +23,6 @@ public final class CameraTrack implements Track<CameraState> {
         this.lookAt = lookAt;
     }
 
-    /** The optional look-at target for this shot's camera, or {@code null} if this shot only uses its own keyframed rotation. */
     public LookAt lookAt() {
         return lookAt;
     }

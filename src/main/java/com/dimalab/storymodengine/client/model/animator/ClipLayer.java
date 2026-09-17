@@ -7,7 +7,6 @@ import com.dimalab.storymodengine.common.model.AnimationClip;
 
 import java.util.Set;
 
-/** Plays one named clip — the direct replacement for this project's old, single concrete {@code AnimationLayer} class. */
 public final class ClipLayer extends SpecLayer {
 
     private final ClipPlayback playback = new ClipPlayback();
@@ -68,7 +67,6 @@ public final class ClipLayer extends SpecLayer {
         return new LayerPose(AnimationPose.sample(animation, sampleTime, allowed), fadeOut, reference);
     }
 
-    /** Only ever less than 1 for a finished {@link AnimationPlayMode#ONCE} clip with {@code fadeOut > 0} — scales this frame's weight down to 0 over {@code fadeOut} seconds past the end. */
     private float fadeOutScale(ClipAnimationLayerSpec spec) {
         if (spec.playMode() != AnimationPlayMode.ONCE || spec.fadeOut() <= 0f || !playback.ended()) {
             return 1f;

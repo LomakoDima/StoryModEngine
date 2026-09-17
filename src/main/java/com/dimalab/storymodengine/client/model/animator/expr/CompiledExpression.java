@@ -2,15 +2,6 @@ package com.dimalab.storymodengine.client.model.animator.expr;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * A parsed expression, ready to evaluate against any {@link AnimEvalContext} repeatedly. Everything
- * evaluates to a {@code float} — booleans are {@code 1f}/{@code 0f}, matching real MoLang semantics,
- * so there is no separate boolean AST to keep in sync with this one.
- *
- * <p>Pattern-matching {@code switch} over the sealed {@link ExprNode} hierarchy is a preview feature
- * on Java 17 (stable only from 21) — this project targets 17 without preview features enabled, so
- * evaluation uses plain {@code instanceof} pattern chains instead, which are fully stable since 16.
- */
 final class CompiledExpression {
 
     private final ExprNode root;
@@ -48,16 +39,6 @@ final class CompiledExpression {
         throw new IllegalStateException("unhandled expression node: " + node);
     }
 
-    /**
-     * The full {@code math.*} function set (matching HollowEngine's own namespace, reachable bare —
-     * see {@code ExpressionParser}'s doc on why there is no {@code math.} prefix requirement),
-     * deliberately not extensible from expression source itself (no user-defined functions). Wrong
-     * arity or an unknown name both fall back to {@code 0f} rather than throwing: this runs once per
-     * layer per frame, and a bad expression must degrade quietly, the same policy already used for an
-     * unresolved namespace reference. Trigonometric functions take/return <b>degrees</b>, matching
-     * every other angle value already flowing through this context ({@code query.head_x_rotation} and
-     * friends are all degrees) — confirmed against HE's own convention, not assumed.
-     */
     private static float evalFunction(ExprNode.FunctionCall call, AnimEvalContext context) {
         float[] args = new float[call.args().size()];
         for (int i = 0; i < args.length; i++) {
@@ -90,7 +71,6 @@ final class CompiledExpression {
         };
     }
 
-    /** {@code random()} → [0,1); {@code random(max)} → [0,max); {@code random(min,max)} → [min,max) — a fresh value every evaluation, since nothing in this evaluator caches intermediate results across calls. */
     private static float evalRandom(float[] args) {
         return switch (args.length) {
             case 0 -> ThreadLocalRandom.current().nextFloat();
@@ -108,13 +88,12 @@ final class CompiledExpression {
             case "variable", "v" -> context.variables.getOrDefault(key, 0f);
             case "temp", "t" -> context.temporaries.getOrDefault(key, 0f);
             case "data", "d" -> context.data.getOrDefault(key, 0f);
-            default -> 0f; // unresolved namespace -> default, matching HE's warn-with-default policy
+            default -> 0f;
         };
     }
 
     private static float evalBinary(ExprNode.Binary binary, AnimEvalContext context) {
         float left = evalNode(binary.left(), context);
-        // Short-circuit && / || before evaluating the right side, matching normal boolean semantics.
         if (binary.op().equals("&&")) {
             return (left != 0f && evalNode(binary.right(), context) != 0f) ? 1f : 0f;
         }

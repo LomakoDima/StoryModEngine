@@ -19,13 +19,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 
-/**
- * {@code /sme async list|info <id>|stats|debug <on|off>} — the in-game window onto
- * {@link AsyncDebug}, mirroring {@code trigger.example.TriggerDemoCommand}'s role for this
- * subsystem. Entirely optional: nothing here is on any hot path, and {@code debug off} (the default)
- * simply means {@link AsyncDebug#history()} stays empty — live-task listing and {@link
- * AsyncDebug#stats()} always work regardless.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class AsyncDebugCommand {
 

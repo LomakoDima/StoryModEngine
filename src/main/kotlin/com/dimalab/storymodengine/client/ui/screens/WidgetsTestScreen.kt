@@ -43,10 +43,6 @@ import com.dimalab.storymodengine.client.ui.size
 import com.dimalab.storymodengine.client.ui.width
 import java.util.Locale
 
-/**
- * Example/reference content, not part of the framework — every built-in widget with its states, in one scrolling panel.
- * The line at the bottom shows every value, so what a widget reports can be checked against what it shows.
- */
 @UiScreen("widgets_test")
 fun defineWidgetsTest(): UiScreenDefinition = UiScreenDefinition(
     id = "widgets_test",

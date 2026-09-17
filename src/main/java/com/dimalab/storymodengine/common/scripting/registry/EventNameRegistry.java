@@ -11,20 +11,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-/**
- * {@code "player.join"}/{@code "entity.kill"}/... {@code -> Class<? extends Event>} — the engine has
- * no generic namespaced-event convention (every built-in event is its own concrete record class), so
- * {@code wait event x.y} and {@code trigger { when event x.y }} both resolve through this small,
- * extensible table rather than a raw Java class name. {@code register} is public so a mod author's
- * own bootstrap can add names for its own {@link Event} types, the same extensibility spirit as
- * {@code @StoryCommand}.
- *
- * <p><b>Known MVP limitation</b>: matching is by event <em>type</em> only — {@code "quest.completed"}
- * matches every {@link QuestCompletedEvent}, not one specific quest's completion. A story with only
- * one quest never observes the difference; a story with several should prefer {@code objective quest
- * <id>} (which already waits on one specific quest via {@code Objective.quest}) over a trigger for
- * per-quest completion tracking until this registry grows argument-level filtering.
- */
 public final class EventNameRegistry {
 
     private static final Map<String, Class<? extends Event>> TYPES = new ConcurrentHashMap<>();

@@ -13,12 +13,6 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * Renders the single active {@code /sme model test} anchor, if any — a visual smoke test
- * for the whole import → pose → skin → render pipeline, not a real in-world object (nothing is
- * spawned, nothing persists across a relog, mirroring {@code raycast}'s "debug leaves no world state
- * behind" discipline). One anchor at a time; a new {@code /model test} replaces it.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class ModelDebugRenderStage {
 

@@ -8,16 +8,6 @@ import net.minecraft.util.GsonHelper;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * {@code "type"} → {@link ObjectiveJsonParser} — a lookup map, **not a switch inside the loader**
- * (task §12: "не создавай giant enum + switch"). {@link #register} is how a mod author's own custom
- * {@code Objective} gets a JSON shape too, the same extensibility guarantee the Java DSL already has.
- *
- * <p>{@code "event"}/custom objectives are deliberately not registered here — an arbitrary {@code
- * BiPredicate<ServerPlayer,E>} can't be expressed as JSON data, the exact same "not representable in
- * JSON, by design" carve-out {@code CutsceneJsonLoader} documents for {@code EventTrack}/{@code
- * ActionTrack}.
- */
 public final class QuestObjectiveJsonParsers {
 
     private static final Map<String, ObjectiveJsonParser> PARSERS = new ConcurrentHashMap<>();

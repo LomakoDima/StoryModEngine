@@ -10,19 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * {@code dialogue <id> { ... }} → {@code DialogueDefinition.Builder}. Re-verified directly against
- * {@code DialogueDefinition.java}: {@code .condition(...)}/{@code .command(...)}/{@code .gotoNode(...)}
- * are three independently-settable fields on the same pending choice — no engine change was needed
- * to support a choice body with arbitrary effects plus a trailing jump, contrary to what might be
- * assumed from the requirements text alone.
- *
- * <p>A choice body ending in {@code end} (rather than {@code jump <id>}) needs a real node id to
- * {@code .gotoNode(...)}, since that call takes a node id, not an end sentinel — this compiler emits
- * a synthetic {@code __sme_end_N} node containing only {@code .end()}, exactly the shape a
- * hand-written {@code DialogueDefinition} would use for "this branch just ends here." Compiler-
- * internal bookkeeping, not a builder API change.
- */
 public final class DialogueCompiler {
 
     private final ExprCompiler exprCompiler;
@@ -104,7 +91,5 @@ public final class DialogueCompiler {
             syntheticEndNodes.add(synthetic);
             builder.gotoNode(synthetic);
         }
-        // Neither: falls through to whatever entry comes next in this node — matches gotoNode's own
-        // null-target ("no jump") semantics exactly.
     }
 }

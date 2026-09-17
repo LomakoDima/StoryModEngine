@@ -2,15 +2,6 @@ package com.dimalab.storymodengine.api.logging;
 
 import net.minecraft.ChatFormatting;
 
-/**
- * The six levels {@link EngineLogger} supports, ordered by {@link #severity()} for filtering.
- * {@code SUCCESS} shares {@code INFO}'s severity — it's a stylistic variant ("this informational
- * thing went well"), not a distinct tier — so a channel filtered to {@code INFO} shows both.
- *
- * <p>SLF4J itself has no {@code SUCCESS} level; console output for it goes through
- * {@code Logger.info(...)} with a {@code [SUCCESS]} marker in the message text (see
- * {@link EngineLogger}) rather than inventing a backend level SLF4J/Log4j don't understand.
- */
 public enum LogLevel {
 
     TRACE(0, "TRACE", ChatFormatting.DARK_GRAY),
@@ -30,7 +21,6 @@ public enum LogLevel {
         this.color = color;
     }
 
-    /** Higher is more severe; a channel filtered at level {@code L} shows everything with {@code severity() >= L.severity()}. */
     public int severity() {
         return severity;
     }
@@ -39,7 +29,6 @@ public enum LogLevel {
         return label;
     }
 
-    /** The default chat color for this level — a channel-level {@code .color(...)} override wins over this. */
     public ChatFormatting color() {
         return color;
     }

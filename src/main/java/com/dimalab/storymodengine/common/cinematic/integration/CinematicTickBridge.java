@@ -7,11 +7,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * The one place the server-side half of {@code cinematic} touches a genuine Minecraft tick —
- * mirrors {@code flow.integration.FlowTickBridge} exactly, down to the {@code Phase.END} guard so
- * one server tick drives exactly one {@code CinematicManager.tick()} call.
- */
 public final class CinematicTickBridge {
 
     private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);

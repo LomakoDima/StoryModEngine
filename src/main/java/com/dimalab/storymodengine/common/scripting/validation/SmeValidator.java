@@ -5,7 +5,6 @@ import com.dimalab.storymodengine.common.scripting.ast.StoryNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Runs every validation pass over one file's already-parsed {@link StoryNode}s, one story at a time, collecting each pass's diagnostics rather than stopping at the first failing pass — the same "collect, don't abort" discipline the lexer/parser already follow. */
 public final class SmeValidator {
 
     private SmeValidator() {
@@ -21,6 +20,7 @@ public final class SmeValidator {
             ReferenceResolutionPass.run(ctx);
             CommandArityPass.run(ctx);
             UnreachablePass.run(ctx);
+            MarkupPass.run(ctx);
             results.add(new StoryValidationResult(story, ctx.diagnostics(), ctx.varTypes()));
         }
         return results;

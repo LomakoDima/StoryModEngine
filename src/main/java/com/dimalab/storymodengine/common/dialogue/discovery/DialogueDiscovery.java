@@ -11,11 +11,6 @@ import java.lang.annotation.ElementType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
-/**
- * Finds every {@code @AutoDialogue} field in one mod's own jar via Forge's annotation scan data —
- * byte-for-byte the same shape as {@code flow.discovery.FlowDiscovery}, here requiring a {@code
- * static DialogueDefinition}.
- */
 public final class DialogueDiscovery {
 
     private static final org.objectweb.asm.Type AUTO_DIALOGUE = org.objectweb.asm.Type.getType(AutoDialogue.class);

@@ -11,18 +11,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Optional;
 
-/**
- * What {@link RaycastQuery#cast()} found — the one thing a caller needs to look at instead of
- * switching on vanilla's {@code BlockHitResult}/{@code EntityHitResult}/{@code HitResult.Type} by
- * hand. Every accessor is safe to call regardless of {@link #type()} — the {@code Optional}s are
- * simply empty when they don't apply, and {@link #position()}/{@link #distance()} are always
- * defined (on a miss, {@code position()} is the ray's own end point, exactly like vanilla's own
- * {@code HitResult.Type.MISS} still carries a location).
- *
- * <p>{@link #raw()} is the escape hatch back to the underlying vanilla {@link HitResult} for the
- * rare case something genuinely vanilla-specific is needed (e.g. {@code BlockHitResult#getDirection()}
- * for the face that was hit) — this class deliberately doesn't try to wrap every last vanilla detail.
- */
 public final class RaycastResult {
 
     public enum HitType { BLOCK, ENTITY, MISS }
@@ -98,7 +86,6 @@ public final class RaycastResult {
         return distance;
     }
 
-    /** Escape hatch to the raw vanilla result this was built from — never {@code null}. */
     public HitResult raw() {
         return raw;
     }

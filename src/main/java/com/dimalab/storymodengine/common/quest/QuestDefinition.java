@@ -9,23 +9,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * An immutable quest — id, title/description, optional prerequisites, an ordered list of steps
- * (objectives and branches), and rewards. Never holds runtime/progress state (see {@link
- * QuestProgress}) — the same definition/instance split {@code Flow}, {@code CutsceneDefinition}, and
- * {@code DialogueDefinition} all already establish, which is what lets one {@code QuestDefinition}
- * be started by any number of players independently.
- *
- * <pre>{@code
- * QuestDefinition quest = Quest.define(id("find_rhino"))
- *     .title("Find the Rhino")
- *     .objective(Objective.talkTo("modid:hunter"))
- *     .objective(Objective.dialogue("modid:hunter_intro"))
- *     .objective(Objective.kill("modid:rhino", 1))
- *     .reward(Reward.item("minecraft:diamond", 5))
- *     .build();
- * }</pre>
- */
 public final class QuestDefinition {
 
     private final ResourceLocation id;
@@ -69,7 +52,6 @@ public final class QuestDefinition {
         return rewards;
     }
 
-    /** Every {@link Objective} this quest can offer, flattened out of {@link #steps()} — a {@link BranchStep}'s two options both appear here, since either might end up being the one actually offered. UI/tracker display, never consulted by {@code QuestCompiler} (which walks {@link #steps()} directly). */
     public List<Objective> objectives() {
         List<Objective> result = new ArrayList<>();
         for (QuestStep step : steps) {
@@ -109,7 +91,6 @@ public final class QuestDefinition {
             return this;
         }
 
-        /** Consulted only by {@code QuestSystem.start} (never compiled into the Flow) — see the design doc §7. */
         public Builder prerequisite(ResourceLocation questId) {
             prerequisites.add(questId);
             return this;
@@ -124,7 +105,6 @@ public final class QuestDefinition {
             return this;
         }
 
-        /** Compiles to {@code Flow.branch(condition, ...)} — see {@link BranchStep}'s Javadoc. */
         public Builder branch(Evaluator<Boolean> condition, Objective ifTrue, Objective ifFalse) {
             steps.add(new BranchStep(condition, ifTrue, ifFalse));
             return this;

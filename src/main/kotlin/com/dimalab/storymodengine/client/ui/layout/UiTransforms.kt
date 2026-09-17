@@ -8,14 +8,6 @@ import org.joml.Matrix3x2f
 import org.joml.Matrix4f
 import org.joml.Vector2f
 
-/**
- * Where each node really lands on screen once transforms and scrolling are applied — one definition shared by
- * the renderer, which draws with it, and the input controller, which inverts it to hit-test, so the two cannot drift apart.
- *
- * A node's `layoutRect` lives in *layout space*: absolute GUI coordinates as if nothing were transformed.
- * [UiNode.screenTransform] maps that space onto the screen — every ancestor's transform and scroll offset, then the
- * node's own.
- */
 object UiTransforms {
 
     private val IDENTITY = Matrix3x2f()
@@ -24,7 +16,6 @@ object UiTransforms {
         style.translateX != 0f || style.translateY != 0f ||
                 style.rotateDegrees != 0f || style.scaleX != 1f || style.scaleY != 1f
 
-    /** Appends the node's own transform about its centre onto [matrix]: translate, then rotate, then scale. */
     fun applyLocal(style: UiComputedStyle, rect: UiRect, matrix: Matrix3x2f): Matrix3x2f {
         val centerX = rect.x + rect.width / 2f
         val centerY = rect.y + rect.height / 2f
@@ -39,7 +30,6 @@ object UiTransforms {
         return matrix
     }
 
-    /** [applyLocal] as a pose matrix, for the renderer to multiply into its `PoseStack`. */
     fun localPose(style: UiComputedStyle, rect: UiRect): Matrix4f {
         val m = applyLocal(style, rect, Matrix3x2f())
         return Matrix4f(
@@ -50,12 +40,10 @@ object UiTransforms {
         )
     }
 
-    /** Recomputes the screen transforms of [root]'s subtree; [root] itself sits directly on the screen. */
     fun updateRoot(root: UiNode) {
         update(root, IDENTITY)
     }
 
-    /** [screenX]/[screenY] in [node]'s own layout space, or null when the node is collapsed to nothing (scale 0). */
     fun toLocal(node: UiNode, screenX: Float, screenY: Float, dest: Vector2f = Vector2f()): Vector2f? =
         node.inverseScreenTransform()?.transformPosition(screenX, screenY, dest)
 
@@ -70,11 +58,9 @@ object UiTransforms {
 
         val scrollX = if (style.scrollableHorizontal) node.scrollOffsetX else 0f
         val scrollY = if (style.scrollableVertical) node.scrollOffsetY else 0f
-        // Same as the renderer: a scrollable node's children are drawn shifted back by its scroll offset.
         val childParent = if (scrollX != 0f || scrollY != 0f) Matrix3x2f(transform).translate(-scrollX, -scrollY) else transform
         for (child in node.children) {
             if (child.type == UiNodeType.POPUP) {
-                // Popups are laid out after the main tree; by default they hang off the node they were composed in.
                 child.popupDefaultAnchor = node.screenBounds
                 continue
             }

@@ -8,22 +8,6 @@ import org.joml.Vector3f;
 
 import java.util.Optional;
 
-/**
- * Position, rotation, and visibility for one bound entity — {@link #binding()} says *which* entity
- * (resolved separately, per-play, by {@code cinematic.client.ActorApplier} or, when {@link
- * #authoritative()}, by {@code CinematicManager} server-side); this class only ever produces pure
- * {@link ActorState} values, never touches an {@code Entity} itself. Each channel is independently
- * optional (a track built with only a rotation keyframe leaves {@code ActorState.position()} empty)
- * — see {@link ActorState}'s Javadoc for why.
- *
- * <p>{@link #authoritative()} defaults to {@code false} — the original, purely cosmetic,
- * client-only behavior every existing example still uses unchanged. When {@code true}, {@code
- * CinematicManager#tickOne} additionally moves the *real* server-side entity each tick (via {@code
- * Entity#moveTo}, which piggybacks on Minecraft's own existing entity-tracking sync — no new
- * network packet needed), and {@code ClientCutscenePlayer} skips its own local {@code ActorApplier}
- * call for this track so the two don't fight over the same entity — both sides already know which
- * mode a track is in, since both evaluate the identical {@code Timeline} object graph.
- */
 public final class ActorTrack implements Track<ActorState> {
 
     private final ActorBinding binding;

@@ -2,15 +2,6 @@ package com.dimalab.storymodengine.common.model;
 
 import org.joml.Vector3f;
 
-/**
- * Fills in vertex attributes a source file legitimately may omit. glTF makes {@code NORMAL}
- * optional, and the spec's own fallback ("when normals are not specified, client implementations
- * MUST calculate flat normals") is what {@link #recalculateNormals} implements — accumulate each
- * triangle's face normal onto its three vertices, then normalize, which yields flat normals for
- * hard-edged geometry and smooth ones wherever vertices are shared. Previously a missing normal was
- * substituted with a constant {@code (0, 1, 0)}, which lit every such model as though it were a
- * floor.
- */
 public final class GeometryUtils {
 
     private GeometryUtils() {
@@ -60,18 +51,6 @@ public final class GeometryUtils {
 
     private static final float TANGENT_EPSILON = 1.0e-8f;
 
-    /**
-     * Per-vertex tangents (xyz + w handedness, per spec) for a mesh whose file carries none —
-     * ported from HollowEngine's own {@code GeometryUtils.recalculateTangents}, same accumulate-
-     * then-orthogonalize shape: each triangle's tangent/bitangent come from its UV deltas (Lengyel's
-     * method), get accumulated per vertex weighted by triangle area, and are finally Gram-Schmidt
-     * orthogonalized against that vertex's normal and normalized. Handedness is the sign of
-     * {@code dot(cross(normal, tangent), accumulatedBitangent)}.
-     *
-     * <p>A triangle whose UV mapping is degenerate (near-zero determinant or area) contributes
-     * nothing rather than injecting NaNs/infinities into its vertices' accumulators — the same guard
-     * HollowEngine's own version applies.
-     */
     public static float[] recalculateTangents(float[] positions, float[] normals, float[] uv, int[] indices) {
         int vertexCount = positions.length / 3;
         float[] tangents = new float[vertexCount * 4];
@@ -160,15 +139,6 @@ public final class GeometryUtils {
         return tangents;
     }
 
-    /**
-     * Projects {@code tangent} onto the plane perpendicular to {@code normal} (Gram-Schmidt) and
-     * normalizes it in place; if the result is degenerate (near-zero length, or non-finite from a
-     * NaN/infinite input) or {@code normal} itself is degenerate, substitutes a normal fallback
-     * (a fixed perpendicular normal, or an arbitrary axis perpendicular to a valid one) instead of
-     * ever leaving a zero or non-finite vector. Shared by {@link #recalculateTangents} (correcting
-     * its own accumulator) and {@link #sanitizeTangents} (correcting a glTF file's own TANGENT
-     * accessor data, which this importer otherwise trusts completely unvalidated).
-     */
     private static void orthogonalizeOrFallback(Vector3f normal, Vector3f tangent) {
         if (!Float.isFinite(normal.x) || !Float.isFinite(normal.y) || !Float.isFinite(normal.z)
                 || normal.lengthSquared() <= TANGENT_EPSILON) {
@@ -186,10 +156,6 @@ public final class GeometryUtils {
 
         if (!Float.isFinite(tangent.x) || !Float.isFinite(tangent.y) || !Float.isFinite(tangent.z)
                 || tangent.lengthSquared() <= TANGENT_EPSILON) {
-            // The tangent vanished or was never valid (an isolated/degenerately-UV'd vertex, or —
-            // for file-provided data — an exporter that simply wrote garbage for some vertices) —
-            // fall back to any axis perpendicular to the normal rather than leave a zero/NaN vector
-            // for a shader's own normalize() to turn into NaN-poisoned shading.
             if (Math.abs(normal.x) < 0.9f) {
                 tangent.set(0f, -normal.z, normal.y);
             } else {
@@ -199,14 +165,6 @@ public final class GeometryUtils {
         tangent.normalize();
     }
 
-    /**
-     * Checks (without mutating anything) whether a glTF file's own {@code TANGENT} accessor has any
-     * vertex {@link #orthogonalizeOrFallback} would need to repair — near-zero length or non-finite
-     * xyz. Exists specifically so the importer can decide {@link #sanitizeTangents} vs. discarding the
-     * file data entirely in favor of {@link #recalculateTangents} <em>before</em> committing to either
-     * — see {@code GltfMeshImporter}'s own doc on why a per-vertex patch is the wrong choice once any
-     * vertex needs one.
-     */
     public static boolean hasDegenerateTangent(float[] tangents) {
         int vertexCount = tangents.length / 4;
         for (int i = 0; i < vertexCount; i++) {
@@ -219,21 +177,6 @@ public final class GeometryUtils {
         return false;
     }
 
-    /**
-     * Final safety pass for a glTF file's own {@code TANGENT} accessor data, called only once {@link
-     * #hasDegenerateTangent} has already confirmed <em>no</em> vertex needs the arbitrary-axis
-     * fallback inside {@link #orthogonalizeOrFallback} — see {@code GltfMeshImporter}'s own doc for
-     * why that fallback must never run on file data that's otherwise mostly valid (it did, briefly,
-     * before this method's own caller was restructured — a converted rig shipped a few degenerate
-     * entries among otherwise-correct, UV-derived ones, and patching only those with an
-     * axis-relative-to-normal vector produced a real, per-vertex seam invisible to ordinary
-     * tangent-space normal mapping but glaring under BSL's own iterative parallax ray-march, which
-     * needs a <em>locally consistent</em> basis to step through texture space correctly). What
-     * remains a genuine, worthwhile safety net even for confirmed-non-degenerate data: re-
-     * orthogonalizing against the vertex's own normal (a file's tangent is rarely perfectly
-     * perpendicular to it) and normalizing, plus guarding {@code w} (handedness) against a non-finite
-     * value. {@code w} is otherwise preserved as authored.
-     */
     public static float[] sanitizeTangents(float[] tangents, float[] normals) {
         int vertexCount = tangents.length / 4;
         Vector3f normal = new Vector3f();
@@ -252,21 +195,6 @@ public final class GeometryUtils {
         return tangents;
     }
 
-    /**
-     * Validates and repairs a glTF file's own {@code JOINTS_0}/{@code WEIGHTS_0} data in place — the
-     * skinning-attribute counterpart to {@link #sanitizeTangents} above, closing the same class of gap
-     * for a different attribute pair. Two independent problems, both real and both unguarded anywhere
-     * else in this pipeline before this method: a {@code JOINTS_0} index that is negative or {@code
-     * &gt;= jointCount} is undefined behavior once it reaches {@code texelFetch} in {@code
-     * gltf_skin_morph.vsh} (clamped into range here instead); a {@code WEIGHTS_0} vector that is
-     * negative or sums to ~0 produces that same shader's {@code 0/0} NaN on the skinned position (see
-     * its own doc) — normalized to sum to exactly 1 here, and a vertex whose weights are all
-     * non-positive is rebound fully onto joint 0 rather than left with nothing to skin it at all.
-     *
-     * <p>{@code CpuSkinner} (the reference formula this shader is meant to match) already tolerates
-     * both cases gracefully by skipping the bad component — but that class is test-only and never
-     * renders anything; the real GPU path had no equivalent guard at all until this method.
-     */
     public static void sanitizeSkinning(int[] joints, float[] weights, int jointCount) {
         int vertexCount = weights.length / 4;
         for (int i = 0; i < vertexCount; i++) {
@@ -297,30 +225,6 @@ public final class GeometryUtils {
         }
     }
 
-    /**
-     * Per-vertex UV averaged over every triangle's centroid that touches it — ported from
-     * HollowEngine's {@code GeometryUtils.recalculateMidCoords}, which (per its own doc) computes and
-     * even uploads this to a GPU buffer but never actually binds it to a shader attribute, so it has
-     * no effect there either.
-     *
-     * <p><b>Not what {@code GpuSkinBuffers}/{@code InstanceBatchBuffers} actually feed the OptiFine/
-     * Iris-standard {@code mc_midTexCoord} attribute, despite looking like the obvious fit — tried
-     * first, and it made a real bug worse.</b> BSL's real {@code gbuffers_entities.glsl} (extracted
-     * and read directly), under its own "Advanced Materials" option, uses {@code mc_midTexCoord} to
-     * compute an atlas-relative parallax remap ({@code newCoord = vTexCoord.st * vTexCoordAM.pq +
-     * vTexCoordAM.st}, derived from {@code mc_midTexCoord - texCoord}) — a remap that only makes sense
-     * for an atlased terrain texture, and is meaningless for this engine's standalone per-material
-     * textures. Feeding this method's own per-triangle-averaged result made {@code mc_midTexCoord}
-     * genuinely <em>vary</em> across a surface that should read as one continuous material, producing
-     * a real discontinuity in BSL's remap at every triangle edge — a faceted/triangular look, worse
-     * than leaving the attribute unfed. The actual fix both classes use: bind the exact same buffer as
-     * {@code UV0} to {@code mc_midTexCoord} too. That makes {@code mc_midTexCoord - texCoord} exactly
-     * {@code 0} everywhere, which is a provable identity in BSL's own formula above — {@code newCoord}
-     * reduces to plain {@code texCoord}, disabling the remap rather than feeding it a wrong value.
-     * Matches HollowEngine's own proven fallback ({@code PipelineRenderer.kt}: {@code midBuffer ?:
-     * uvBuffer}). This method itself remains unused — kept as a correct, tested building block, not a
-     * feature that changes how anything renders today.
-     */
     public static float[] recalculateMidUv(float[] uv, int[] indices) {
         int vertexCount = uv.length / 2;
         float[] accumulated = new float[vertexCount * 2];

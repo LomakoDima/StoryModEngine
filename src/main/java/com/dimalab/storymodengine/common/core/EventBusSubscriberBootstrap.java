@@ -11,17 +11,6 @@ import org.objectweb.asm.Type;
 
 import java.util.Arrays;
 
-/**
- * Replaces Forge's own {@code AutomaticEventSubscriber} for this mod. That class is safe to call
- * directly for {@code Bus.FORGE} subscribers (the default, used by every {@code /sme} debug command
- * in this codebase), but its {@code Bus.MOD} branch unconditionally calls {@code
- * FMLJavaModLoadingContext.get()} — which hard-crashes with a {@code ClassCastException} once
- * {@code modLoader = "kotlinforforge"} makes this mod's active loading context a
- * {@code KotlinModLoadingContext} instead (confirmed via a real crash log). This mod already holds
- * its own real mod event bus (from {@code KotlinModLoadingContext.Companion.get().getKEventBus()}),
- * so registering {@code Bus.MOD} subscribers directly onto it — instead of going through Forge's
- * broken-for-Kotlin lookup — sidesteps the bug entirely without touching any Forge-internal class.
- */
 public final class EventBusSubscriberBootstrap {
 
     private static final Type EVENT_BUS_SUBSCRIBER = Type.getType(Mod.EventBusSubscriber.class);

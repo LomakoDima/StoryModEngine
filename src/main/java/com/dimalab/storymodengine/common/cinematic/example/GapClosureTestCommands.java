@@ -30,13 +30,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.pos;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot;
 
-/**
- * {@code /sme cinematic test json|authoritative|sequence} — throwaway, hands-on
- * verification for the three "gap closure" features that can't be exercised through any existing
- * command: JSON-loaded definitions, server-authoritative actor movement, and {@code
- * CinematicManager#playSequence}. Not a permanent showcase like {@link CinematicShowcaseCommand} —
- * kept separate and clearly named so it's easy to remove later without touching anything else.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class GapClosureTestCommands {
 
@@ -77,15 +70,6 @@ public final class GapClosureTestCommands {
         }
     }
 
-    /**
-     * Proves {@code cinematic.json.CutsceneJsonLoader} actually loaded {@code
-     * data/storymodengine/storymodengine/cutscenes/gap_test.json} — teleports the player to a fixed
-     * spot high in the sky first (the JSON's own camera path is authored in absolute world
-     * coordinates around {@code (0, 200, 0)}, since a static JSON file has no notion of "relative to
-     * wherever the player happens to stand" the way code-built examples do) so the test is
-     * deterministic regardless of world seed, and so {@code CameraCollision} has real open air to
-     * work with rather than whatever terrain happens to sit under the player's actual position.
-     */
     private static int testJson(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         CutsceneDefinition definition = CutsceneRegistry.get(JSON_TEST_ID);
@@ -100,14 +84,6 @@ public final class GapClosureTestCommands {
         return 1;
     }
 
-    /**
-     * Spawns a villager and moves it via an {@code authoritative()} {@code ActorTrack} — since
-     * {@code ClientCutscenePlayer} deliberately skips its own local visual override for an
-     * authoritative track (see its Javadoc), the villager only appears to move at all if
-     * {@code CinematicManager} is genuinely moving the real, server-side entity each tick; a villager
-     * that stays frozen in place would mean the mechanism isn't working, not that it's merely
-     * cosmetic.
-     */
     private static int testAuthoritative(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         ServerLevel level = player.serverLevel();
@@ -152,7 +128,6 @@ public final class GapClosureTestCommands {
         return 1;
     }
 
-    /** Proves {@code CinematicManager#playSequence} — two short cutscenes back to back, no manual Flow wiring at the call site. */
     private static int testSequence(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         Vec3 playerPos = player.position();

@@ -19,15 +19,6 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.Locale;
 
-/**
- * Finds every {@code @Capability} field in one mod's own jar via Forge's annotation scan data —
- * the same {@code ModFileScanData} mechanism {@code ContentDiscovery} already uses for {@code
- * @AutoContent} fields and {@code PacketDiscovery} uses for {@code @Packet} types, here filtered
- * to {@link ElementType#FIELD} and {@link Capability}. Discovered fields are validated and
- * resolved into a {@link CapabilityDescriptor}, then added to the global {@link
- * CapabilityRegistry} — everything downstream (attachment, persistence, sync) reads only from
- * that registry, never re-scans anything itself.
- */
 public final class CapabilityDiscovery {
 
     private static final org.objectweb.asm.Type CAPABILITY = org.objectweb.asm.Type.getType(Capability.class);
@@ -35,7 +26,6 @@ public final class CapabilityDiscovery {
     private CapabilityDiscovery() {
     }
 
-    /** Scans {@code modId}'s own jar for {@code @Capability} fields and adds them to the global registry. */
     public static void run(String modId) {
         ModFileScanData scanData = ModList.get().getModFileById(modId).getFile().getScanResult();
 

@@ -11,23 +11,14 @@ import org.lwjgl.opengl.GL15
 import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30
 
-/**
- * Gaussian-blurs a region of any framebuffer into a pooled [UiFramebuffer].
- *
- * Large blurs are downsampled before filtering rather than widened: halving the resolution halves the
- * sigma in texels, so the kernel stays a bounded number of taps however strong the requested blur is,
- * and the lost detail is exactly what a blur would have removed anyway.
- */
 object UiBlur {
 
-    /** Largest sigma, in texels of the working texture, before another halving is taken. */
     private const val MAX_SIGMA_TEXELS = 5f
     private const val MAX_DOWNSAMPLE = 16
 
     private const val FLOATS_PER_VERTEX = 5
     private const val STRIDE_BYTES = FLOATS_PER_VERTEX * Float.SIZE_BYTES
 
-    /** Full-target quad already in clip space, so the pass needs no projection at all. */
     private val QUAD = floatArrayOf(
         -1f, -1f, 0f, 0f, 0f,
         1f, -1f, 0f, 1f, 0f,
@@ -42,12 +33,6 @@ object UiBlur {
 
     fun isAvailable(): Boolean = UiBlurShader.get() != null
 
-    /**
-     * Blurs `(x, y, width, height)` of [readFramebufferId] — in that framebuffer's own pixel
-     * coordinates, rows counted bottom-up as GL does — and returns the result. The caller owns the
-     * returned framebuffer and must hand it back to [UiFramebufferPool] once it has been drawn, and must
-     * re-bind whatever target it was rendering into: this leaves a pooled buffer bound.
-     */
     fun blur(readFramebufferId: Int, x: Int, y: Int, width: Int, height: Int, sigmaPixels: Float): UiFramebuffer {
         val shader = checkNotNull(UiBlurShader.get()) { "UiBlur.blur called while the blur shader is unavailable" }
 
@@ -89,8 +74,6 @@ object UiBlur {
         shader.safeGetUniform("TexelStep").set(stepX, stepY)
         shader.safeGetUniform("Sigma").set(sigma)
         shader.apply()
-        // A pass overwrites its target. Set after apply(), which replays the JSON's vanilla blend node —
-        // see UiBlurShader for why that node must stay vanilla's.
         RenderSystem.disableBlend()
         BufferUploader.invalidate()
         GlStateManager._glBindVertexArray(vertexArray)

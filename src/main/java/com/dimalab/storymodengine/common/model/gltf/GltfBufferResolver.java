@@ -12,16 +12,6 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Resolves each glTF "buffer" entry's raw bytes uniformly, regardless of which of the three ways
- * glTF allows a buffer to supply its data: a GLB file's own embedded BIN chunk (buffer.uri absent),
- * a base64 {@code data:} URI (common in single-file {@code .gltf} exports), or an external file
- * referenced by a relative path next to the {@code .gltf} (read through the same {@link
- * ResourceManager} the model itself was loaded from, so it works packaged inside any resource pack,
- * not just the filesystem). Resolved once per buffer index and cached — a model with several
- * accessors reading the same buffer only decodes/reads it once. Also the one place image bytes
- * referenced by {@code uri} are read (see {@link #readSibling}), reused by {@link GltfMaterialImporter}.
- */
 public final class GltfBufferResolver {
 
     private final GltfDocument document;
@@ -55,23 +45,8 @@ public final class GltfBufferResolver {
         return readSibling(buffer.uri);
     }
 
-    /**
-     * Reads a file referenced by a relative path next to the model — used both for external buffers
-     * and external images. Only base64 {@code data:} URIs are supported (see {@link #decodeDataUri});
-     * a percent-encoded or otherwise non-base64 data URI is rejected with a clear message rather than
-     * silently misdecoded.
-     *
-     * <p>A {@code null} {@link ResourceManager} falls back to reading the file straight off the
-     * classpath. That's what lets the <b>server</b> parse a model at all: models live under {@code
-     * assets/}, which a server's own {@code ResourceManager} never exposes, but the mod jar itself is
-     * present on both sides — so the bytes are reachable, just not through the resource pipeline. The
-     * server needs geometry (and only geometry) to derive authoritative collision; see {@code
-     * physics.ModelPhysics}.
-     */
     public byte[] readSibling(String relativePath) {
         ResourceLocation siblingLocation = siblingOf(modelLocation, relativePath);
-        // Checked before the resource pack / classpath on either side — see ExternalModelIO's own
-        // doc for why (an override folder next to the game, not inside the mod jar).
         byte[] external = ExternalModelIO.read(siblingLocation);
         if (external != null) {
             return external;
@@ -106,7 +81,6 @@ public final class GltfBufferResolver {
         return Base64.getDecoder().decode(uri.substring(comma + 1));
     }
 
-    /** Resolves a relative path (e.g. "textures/skin.png", or "../shared/skin.png") against the model's own resource location's directory, the same way a browser resolves a relative URL against a document's own path. */
     public static ResourceLocation siblingOf(ResourceLocation modelLocation, String relativePath) {
         String path = modelLocation.getPath();
         int lastSlash = path.lastIndexOf('/');

@@ -5,7 +5,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** {@code screenId -> UiSessionHandler}. Same shape as {@code shop.ShopDefinitionRegistry}. */
 public final class UiSessionHandlerRegistry {
 
     private static final Map<String, UiSessionHandler> HANDLERS = new ConcurrentHashMap<>();

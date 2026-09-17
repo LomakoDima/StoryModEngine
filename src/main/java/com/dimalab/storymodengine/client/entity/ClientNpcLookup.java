@@ -9,16 +9,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Finds NPCs loaded on the client — the client-side counterpart of the server's {@code NpcLookup}. Works because an NPC's
- * script name ({@link NpcEntity#scriptName()}) is synced entity data, so the client sees the same name a script uses.
- */
 public final class ClientNpcLookup {
 
     private ClientNpcLookup() {
     }
 
-    /** The loaded, living NPC with this script name, or {@code null} when none is loaded near the player. */
     @Nullable
     public static NpcEntity find(String scriptName) {
         ClientLevel level = Minecraft.getInstance().level;
@@ -33,7 +28,6 @@ public final class ClientNpcLookup {
         return null;
     }
 
-    /** Every living NPC currently loaded on the client, in the level's own order. */
     public static List<NpcEntity> all() {
         List<NpcEntity> result = new ArrayList<>();
         ClientLevel level = Minecraft.getInstance().level;

@@ -6,13 +6,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/**
- * Runs some effect once and completes — no async, no {@code Task}/{@code Result} system (out of
- * scope for this version). Built via {@code Flow.action(...)}, not constructed directly. Two
- * shapes: a plain {@link Consumer} always succeeds unless it throws (caught, logged, treated as a
- * failure — never crashes the Flow); a {@link Function} returning {@code false} is an explicit,
- * deliberate failure without needing to throw.
- */
 public final class Action extends Node {
 
     private final Function<FlowContext, Boolean> action;

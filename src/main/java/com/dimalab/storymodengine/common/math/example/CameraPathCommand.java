@@ -21,12 +21,6 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * {@code /sme campath} — moves the executing player along a closed
- * {@link CatmullRomSpline}{@code <Transform>} loop built around their current position, as a
- * concrete, in-game-testable demonstration of the {@code math} foundation: see
- * {@link CameraPathAnimator} for how the spline is actually walked tick by tick.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class CameraPathCommand {
 
@@ -62,11 +56,6 @@ public final class CameraPathCommand {
         return 1;
     }
 
-    /**
-     * A closed loop of waypoints around {@code center}, each carrying both a position and a
-     * rotation — that pairing is what makes {@code CatmullRomSpline<Transform>} meaningful rather
-     * than just a {@code CatmullRomSpline<Vector3f>} with rotation bolted on separately.
-     */
     private static List<Transform> buildLoop(Vector3f origin, float baseYawDegrees) {
         Vector3f center = new Vector3f(origin).add(0f, 3f, 0f);
         List<Transform> waypoints = new ArrayList<>(WAYPOINT_COUNT + 1);

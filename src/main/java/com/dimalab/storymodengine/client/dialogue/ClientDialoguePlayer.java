@@ -15,11 +15,6 @@ import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The single client-side driver reacting to dialogue packets — hands each step to the dialogue HUD
- * ({@code client.ui.hud.builtin.ClientDialogueHud}): a line to show while the player keeps playing, or the choices to
- * offer under it, picked with the mouse or the keyboard without opening a screen.
- */
 public final class ClientDialoguePlayer {
 
     private ClientDialoguePlayer() {

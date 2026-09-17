@@ -19,11 +19,6 @@ import com.dimalab.storymodengine.client.ui.hud.UiHudLayer
 import com.dimalab.storymodengine.client.ui.padding
 import com.dimalab.storymodengine.client.ui.textWrap
 
-/**
- * Example/reference content, not part of the framework — a HUD overlay shown through a server session: its handler in
- * `ConfirmDialogHandlers` pushes the world time every second, and the panel follows it while the player plays.
- * `/sme ui hud show hud_test`, `/sme ui hud hide hud_test`.
- */
 @UiHud("hud_test")
 fun defineHudTest(): UiHudDefinition = UiHudDefinition(
     id = "hud_test",

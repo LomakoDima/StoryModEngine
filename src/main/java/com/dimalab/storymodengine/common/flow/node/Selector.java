@@ -7,17 +7,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The standard behavior-tree "Selector" (also called "Fallback") — the OR to {@link Sequence}'s
- * AND: tries children one at a time, in order, and stops at the first one that <em>succeeds</em>.
- * A failed child moves on to the next; only running out of children (all failed) fails the whole
- * Selector. Structurally identical to {@link Sequence} with completion/failure swapped — same
- * lazy-instantiation, same collect/restore/cancel shape — added specifically to close a gap against
- * standard behavior-tree taxonomy (Sequence/Selector/Parallel/Decorator) that neither {@code
- * Branch} (a one-time, pre-evaluated if/else — never retries a different child on failure) nor
- * {@code PolicyNode}'s {@code FALLBACK} policy (exactly one alternative, not an arbitrary ordered
- * list) actually covers.
- */
 public final class Selector extends Node {
 
     private final List<Flow> children;
@@ -56,7 +45,6 @@ public final class Selector extends Node {
                 }
             }
             default -> {
-                // still RUNNING — nothing to do this tick
             }
         }
     }

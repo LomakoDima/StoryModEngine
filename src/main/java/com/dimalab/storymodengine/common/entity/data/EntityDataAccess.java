@@ -5,19 +5,11 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 
-/**
- * Shared read/write plumbing behind the {@code entity_set_data_*}/{@code entity_get_data_*} script
- * commands — one {@link CompoundTag} per sync tier (see {@link EntityDataCapabilities}), chosen by a
- * plain {@code "never"|"owner"|"tracking"} mode string on write, searched across all three on read
- * (a read doesn't know which tier a key was written under, and there's no ambiguity risk since a
- * script author picks one tier per key by convention).
- */
 public final class EntityDataAccess {
 
     private EntityDataAccess() {
     }
 
-    /** {@code null} for an unrecognized mode — callers log and no-op rather than guessing. */
     public static CompoundTag tagFor(Entity entity, String syncMode) {
         return switch (syncMode.toLowerCase(java.util.Locale.ROOT)) {
             case "never" -> Capabilities.get(entity, EntityDataCapabilities.NEVER).tag;
@@ -42,7 +34,6 @@ public final class EntityDataAccess {
         }
     }
 
-    /** Searches all three tiers for {@code key}, tracking first (the most common script use) — {@code null} if none has it. */
     public static CompoundTag tagContaining(Entity entity, String key) {
         CompoundTag tracking = Capabilities.get(entity, EntityDataCapabilities.TRACKING).tag;
         if (tracking.contains(key)) {

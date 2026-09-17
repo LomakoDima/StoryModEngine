@@ -35,26 +35,6 @@ import org.joml.Vector3f;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * The single client-side driver for whichever cutscene is currently playing — owns one {@link
- * CutsceneRuntime}, one {@link CameraRig}, and orchestrates every other {@code cinematic.client}
- * applier. Everything here runs purely from the deterministic {@link CutsceneDefinition} already
- * loaded locally (via {@code @AutoCutscene}); after the one {@code PlayCutscenePacket} that starts
- * it, nothing more is ever received from the server for this cutscene's normal playback.
- *
- * <p>Two separate cadences, matching {@code Track}'s own contract: {@link #onClientTick} advances
- * the timeline and applies one-shot per-tick effects (audio cues, subtitle text, actor pose —
- * cheap, no partial-tick smoothing needed for any of those); {@link #onRenderTickStart} runs once
- * per render *frame* and is the only place camera position/rotation/roll/FOV get sampled at
- * partial-tick resolution, via {@link CameraRig} — otherwise the camera would visibly step at 20Hz
- * instead of the render framerate.
- *
- * <p>Subtitles and fades go to the cinematic HUD ({@code ClientCinematicHud}), which draws them.
- *
- * <p>Playback control ({@link #pause}/{@link #resume}/{@link #seek}/{@link #jumpTo}/{@link
- * #setSpeed}/{@link #skip}) is exposed here as the one place client-only cutscene state actually
- * lives — {@code cinematic.client.CutsceneControlCommands} calls straight into these.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class ClientCutscenePlayer {
 
@@ -93,11 +73,6 @@ public final class ClientCutscenePlayer {
         lastAppliedAudioTick = -1;
         runtime.play();
         if (startTick > 0) {
-            // Resuming after a reconnect (see CinematicManager#resumeAll) — jump straight to where
-            // the player left off, reusing the exact same seek() a player-issued command uses.
-            // lastAppliedAudioTick is set to match so the resume itself doesn't replay every audio
-            // cue between tick 0 and startTick (the same "a seek never spams" rule seek() already
-            // guarantees elsewhere).
             runtime.seek(startTick);
             lastAppliedAudioTick = runtime.instance().currentTick();
         }
@@ -120,7 +95,6 @@ public final class ClientCutscenePlayer {
         runtime = null;
     }
 
-    /** Whether some cutscene is currently active client-side — {@code cinematic.client.CutsceneControlCommands} uses this to report "nothing playing". */
     public static boolean isActive() {
         return runtime != null;
     }
@@ -147,7 +121,6 @@ public final class ClientCutscenePlayer {
         }
     }
 
-    /** See {@code CutsceneInstance#seek(int)} — repositions without replaying anything skipped over. */
     public static void seek(int tick) {
         if (runtime == null) {
             return;
@@ -172,13 +145,6 @@ public final class ClientCutscenePlayer {
         lastAppliedAudioTick = runtime.instance().currentTick();
     }
 
-    /**
-     * Snaps local playback to the server's authoritative answer to a {@code
-     * RequestCutsceneControlPacket} — {@code cinematic.client.CutsceneControlCommands} no longer
-     * mutates this class directly; it only ever sends a request and waits for this. A mismatched or
-     * stale {@code cutsceneId} (e.g. this cutscene already ended locally by the time the reply
-     * arrives) is silently ignored, not applied to whatever plays next.
-     */
     public static void applySync(ResourceLocation cutsceneId, int tick, float speed, boolean paused) {
         if (runtime == null || !runtime.instance().definition().id().equals(cutsceneId)) {
             return;
@@ -214,9 +180,6 @@ public final class ClientCutscenePlayer {
 
         for (ActorTrack track : timeline.actorTracks()) {
             if (track.authoritative()) {
-                // CinematicManager already moves the real entity server-side for this track —
-                // applying our own local override on top would fight it every frame. Vanilla's
-                // normal entity render-interpolation smooths whatever the server already sent.
                 continue;
             }
             Entity entity = track.binding().resolve(context.level(), context);
@@ -239,10 +202,6 @@ public final class ClientCutscenePlayer {
             ClientCinematicHud.clearFade();
         }
 
-        // Speed can advance more than one tick per call — scan every tick crossed (not just the
-        // latest) so a fast-forwarded cutscene can't silently skip a cue. Landing on a tick via
-        // seek()/jumpTo()/skip() instead resyncs lastAppliedAudioTick without scanning — see those
-        // methods — so scrubbing never replays a cue this way either.
         for (int t = lastAppliedAudioTick + 1; t <= tick; t++) {
             timeline.audio().evaluate(t, 0f).ifPresent(AudioApplier::play);
         }
@@ -256,7 +215,6 @@ public final class ClientCutscenePlayer {
         }
     }
 
-    /** Evaluates the active {@link Shot}'s camera (with LookAt/transition applied) and feeds it to {@link #CAMERA}. Returns whether a {@code FADE} transition is rendering this tick. */
     private static boolean applyCamera(Timeline timeline, CutsceneContext context, int tick) {
         Shot shot = timeline.activeShot(tick);
         if (shot != currentShot) {
@@ -328,7 +286,6 @@ public final class ClientCutscenePlayer {
         }
     }
 
-    /** Applies camera roll — the one channel with no {@code Entity} field to drive, same reasoning as {@link #onComputeFov}. */
     @SubscribeEvent
     public static void onComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         if (CAMERA.isActive()) {
@@ -336,14 +293,6 @@ public final class ClientCutscenePlayer {
         }
     }
 
-    /**
-     * Whether the first-person hand/held-item overlay renders is driven by {@code Options
-     * .getCameraType()} (the F5 view-mode toggle) — not by which entity the camera is actually
-     * attached to. Redirecting the camera to the rig via {@code CameraRig} does nothing to that
-     * flag, so without this the local player's hand keeps drawing in the foreground the entire
-     * time, even though the view itself is genuinely coming from the rig. Cancelling this event
-     * is the direct, documented way to suppress it independent of the view-mode setting.
-     */
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
         if (CAMERA.isActive()) {

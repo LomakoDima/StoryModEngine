@@ -93,16 +93,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * This project's established in-game JUnit substitute (no test framework is configured — same
- * reasoning as {@code quest.debug.QuestCompilerTestCommand}/{@code raycast.debug.RaycastSelfTestCommand}):
- * hand-built inputs run through the real parser and posing code, asserted against known-correct
- * results. Every check is pure-JVM — no world, no player, no GL context.
- *
- * <p>The checks deliberately target the invariants that are easy to get quietly wrong: the node
- * hierarchy surviving import, {@code matrix} decomposition, the facing correction, animation values
- * being stored as deltas, and pose blending actually blending.
- */
 public final class ModelSelfTest {
 
     private ModelSelfTest() {
@@ -208,8 +198,6 @@ public final class ModelSelfTest {
         }
     }
 
-    // ---- container / parsing ----
-
     private static String testGlbRoundTrip() {
         String json = "{\"asset\":{\"version\":\"2.0\"}}";
         byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
@@ -258,7 +246,6 @@ public final class ModelSelfTest {
         if (primitive.indices().length != 3 || primitive.indices()[2] != 2) {
             return "identity indices not generated: " + Arrays.toString(primitive.indices());
         }
-        // NORMAL was absent, so flat face normals must have been generated — not the old (0,1,0) constant.
         if (!primitive.vertices().hasNormals()) {
             return "normals were not generated for a primitive with no NORMAL attribute";
         }
@@ -269,12 +256,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A flat quad in the XY plane, UV-mapped so U tracks X and V tracks Y: every vertex should
-     * recompute to the same tangent, {@code (1,0,0)} (U increases along +X), with handedness {@code
-     * +1} (V increases along +Y, and {@code cross(normal, tangent) = (0,1,0)} already agrees with
-     * that without flipping).
-     */
     private static String testTangentRecompute() {
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f, 0f};
         float[] uv = {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f};
@@ -300,14 +281,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * {@link GeometryUtils#sanitizeTangents} is what closed the real bug this session found (a
-     * converted rig's own file-provided TANGENT accessor shipped near-zero-length entries, which
-     * every consumer's normalize() turned into NaN) — but it was previously only ever exercised
-     * indirectly through the full importer. Directly checks a hand-built degenerate input (one
-     * zero-length tangent, one with a NaN component) against a valid normals array: every output must
-     * be finite, unit-length, and carry a handedness of exactly +1 or -1.
-     */
     private static String testSanitizeTangentsDegenerateInput() {
         float[] normals = {0f, 0f, 1f, 0f, 0f, 1f};
         float[] tangents = {0f, 0f, 0f, 1f, Float.NaN, 1f, 0f, Float.NaN};
@@ -328,11 +301,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A file whose NORMAL accessor declares fewer vertices than POSITION must be rejected outright
-     * (structural malformation — see GltfMeshImporter's own doc on the throw-vs-sanitize policy),
-     * not silently produce a shorter array later indexed as if it matched.
-     */
     private static String testGltfMeshImporterRejectsCrossAttributeLengthMismatch() {
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f};
         float[] normals = {0f, 0f, 1f, 0f, 0f, 1f};
@@ -355,7 +323,6 @@ public final class ModelSelfTest {
                 + "  {\"buffer\":0,\"byteOffset\":" + positionBytes + ",\"byteLength\":" + normalBytes + "}"
                 + "],"
                 + "\"accessors\":["
-                // POSITION: 3 vertices - NORMAL: only 2, a real disagreement between two independent accessors.
                 + "  {\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
                 + "  {\"bufferView\":1,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}"
                 + "],"
@@ -371,11 +338,6 @@ public final class ModelSelfTest {
         }
     }
 
-    /**
-     * An index accessor value outside {@code [0, vertexCount)} must be rejected — left unchecked, it
-     * either throws deep inside GeometryUtils on the CPU path or reaches glDrawElements undefined on
-     * the GPU one, neither of which points back at the actual malformed file field.
-     */
     private static String testGltfMeshImporterRejectsOutOfRangeIndices() {
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f};
         int positionBytes = positions.length * 4;
@@ -400,7 +362,6 @@ public final class ModelSelfTest {
                 + "],"
                 + "\"accessors\":["
                 + "  {\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
-                // index 3 is out of range for 3 vertices (valid indices are 0,1,2)
                 + "  {\"bufferView\":1,\"componentType\":5125,\"count\":3,\"type\":\"SCALAR\"}"
                 + "],"
                 + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],"
@@ -415,7 +376,6 @@ public final class ModelSelfTest {
         }
     }
 
-    /** A skin object missing the required "joints" array must fail with a clear ModelFormatException, not a raw NullPointerException. */
     private static String testImportSkinsRejectsMissingJoints() {
         String json = "{"
                 + "\"asset\":{\"version\":\"2.0\"},"
@@ -431,12 +391,6 @@ public final class ModelSelfTest {
         }
     }
 
-    /**
-     * A skin declaring 2 joints but only 1 inverse bind matrix must fail clearly at import time — the
-     * two counts come from completely independent parts of the file and are never otherwise
-     * cross-checked, so a mismatch previously surfaced as a confusing ArrayIndexOutOfBoundsException
-     * much later inside CpuSkinner instead.
-     */
     private static String testImportSkinsRejectsMismatchedInverseBindCount() {
         float[] identity = {1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f};
         ByteBuffer matrixBuffer = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
@@ -461,11 +415,6 @@ public final class ModelSelfTest {
         }
     }
 
-    /**
-     * Direct unit test of {@link GeometryUtils#sanitizeSkinning}: an out-of-range and a negative joint
-     * index must both clamp into {@code [0, jointCount)}, and non-normalized weights must end up
-     * summing to 1.
-     */
     private static String testSanitizeSkinningClampsOutOfRangeJointsAndNormalizesWeights() {
         int[] joints = {5, -1, 0, 0};
         float[] weights = {2f, 2f, 0f, 0f};
@@ -482,11 +431,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A vertex whose file-provided WEIGHTS_0 are all zero (a real, observed case on a converted rig)
-     * must be rebound fully onto joint 0 with weight 1 rather than left as a zero vector that would
-     * otherwise divide gltf_skin_morph.vsh's homogeneous position by a zero w.
-     */
     private static String testSanitizeSkinningRebindsAllZeroWeightVertex() {
         int[] joints = {3, 4, 5, 6};
         float[] weights = {0f, 0f, 0f, 0f};
@@ -500,12 +444,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * The third (real-GL) check in this suite, built exactly like {@link #testGpuSkinningMatchesCpu}:
-     * a single vertex whose WEIGHTS_0 are all zero must still produce a finite result from the real
-     * transform-feedback shader (the bind-pose fallback documented in gltf_skin_morph.vsh), not the
-     * 0/0 NaN an unguarded weighted sum would otherwise divide by.
-     */
     private static String testGpuSkinMorphShaderZeroWeightGuard() {
         Skin skin = new Skin(new int[]{0}, new Matrix4f[]{new Matrix4f()});
         int[] joints = {0, 0, 0, 0};
@@ -542,13 +480,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * {@code alphaMode}/{@code alphaCutoff} are untrusted file input — this checks every case
-     * {@link GltfMaterialImporter#importOne} branches on: an explicit value of each of the three spec
-     * strings, a lower-case string (case-insensitive matching), an absent field (spec default {@code
-     * OPAQUE}), and an unrecognized string (falls back to {@code OPAQUE} rather than throwing, since
-     * this is semantically-degenerate-but-structurally-legal data, not a format error).
-     */
     private static String testAlphaModeParsing() {
         GltfDocument.GltfMaterial blend = new GltfDocument.GltfMaterial();
         blend.alphaMode = "BLEND";
@@ -584,13 +515,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * {@code ModelRenderTypes.entityTriangles} caches by texture within two separate maps (one per
-     * alpha-mode bucket, see that method's own doc) — an opaque and a translucent material sharing one
-     * texture must never collide and silently resolve to whichever RenderType happened to be built
-     * first. Pure-JVM: constructing a {@code RenderType} composes shard lambdas, it doesn't need a
-     * live GL context (only actually running {@code setupRenderState()} would).
-     */
     private static String testTranslucentRenderTypeIsDistinct() {
         ResourceLocation texture = dummyId();
         MaterialData opaque = MaterialData.untextured();
@@ -605,11 +529,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A material whose base color texture points at {@code TEXCOORD_1} must render with {@code
-     * uv1}, not {@code uv0} — before {@code MaterialData} carried a {@code texCoord} at all, this
-     * silently used the wrong UV set with no error.
-     */
     private static String testTexCoordSelection() {
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f};
         float[] uv0 = {0f, 0f, 0f, 0f, 0f, 0f};
@@ -629,10 +548,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A primitive with one morph target: weight 0 must reproduce the bind pose exactly, weight 1 the
-     * bind pose plus the target's full delta.
-     */
     private static String testMorphTargetBlend() {
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f};
         float[] positionDeltas = {0f, 0f, 5f, 0f, 0f, 5f, 0f, 0f, 5f};
@@ -656,13 +571,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A sparse accessor stores a base array plus a short list of index/value overrides. Reading only
-     * the base — which is what the importer did before — yields silently wrong geometry: no error, no
-     * warning, just vertices in the wrong places.
-     *
-     * <p>Three positions, with the middle one overridden to (9,9,9) via sparse.
-     */
     private static String testSparseAccessor() {
         float[] base = {0f, 0f, 0f, 1f, 1f, 1f, 2f, 2f, 2f};
         float[] overrideValues = {9f, 9f, 9f};
@@ -714,14 +622,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A sparse accessor may legally omit its own {@code bufferView} entirely — the spec then says the
-     * base is all zero, only the sparse entries carry real data. HollowEngine's own accessor reader
-     * treats this the same way (its base stream is simply absent, and every non-overridden read falls
-     * back to 0). Worth its own case: it is a different code path than "base array plus overrides"
-     * above — no base loop runs at all — and an importer that assumes a bufferView always exists would
-     * throw or read garbage here instead of zero-filling.
-     */
     private static String testSparseAccessorWithoutBase() {
         int[] overrideIndices = {1};
         float[] overrideValues = {9f, 9f, 9f};
@@ -768,15 +668,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * The external model folder's guard must fail closed: a path that normalizes outside the
-     * trusted root ({@code ../../../etc/passwd} is a legal {@link ResourceLocation} string — its
-     * characters are all individually valid, {@link ResourceLocation} doesn't parse structure) must
-     * never report as existing or be read, the same way a legitimate reference that stays inside
-     * the root would be. This can't prove the *positive* case without planting a real file under
-     * the external root, which would make the suite depend on filesystem state; the safety property
-     * that actually matters — never leaking a path that escapes — doesn't need that.
-     */
     private static String testExternalModelIoRejectsTraversal() {
         ResourceLocation traversal = new ResourceLocation("storymodengine", "../../../../etc/passwd");
         if (ExternalModelIO.exists(traversal)) {
@@ -788,7 +679,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** A parent node with a child; both must survive import with the parent link and the child's own transform intact. */
     private static String testHierarchyPreserved() {
         String json = "{"
                 + "\"asset\":{\"version\":\"2.0\",\"generator\":\"Blockbench\"},"
@@ -815,7 +705,6 @@ public final class ModelSelfTest {
             return "child's own bind translation was lost: " + child.bindTranslation();
         }
 
-        // And the runtime hierarchy must compose them: child's global position = (1, 2, 0).
         ModelInstance instance = new ModelInstance(definition);
         RuntimeNode runtimeChild = instance.nodesByIndex().get(child.index());
         Vector3f global = runtimeChild.globalMatrix().getTranslation(new Vector3f());
@@ -825,9 +714,7 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** A node given as a 4x4 matrix must be decomposed, not ignored. */
     private static String testMatrixDecomposition() {
-        // Column-major translation-by-(5, 6, 7) matrix.
         String json = "{"
                 + "\"asset\":{\"version\":\"2.0\",\"generator\":\"Blockbench\"},"
                 + "\"nodes\":[{\"name\":\"m\",\"matrix\":[1,0,0,0, 0,1,0,0, 0,0,1,0, 5,6,7,1]}],"
@@ -854,7 +741,6 @@ public final class ModelSelfTest {
         if (!ModelSpace.needsFacingCorrection(null)) {
             return "an unknown generator should default to needing correction";
         }
-        // A corrected model gains exactly one synthetic root wrapping the original one.
         String json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Blender\"},"
                 + "\"nodes\":[{\"name\":\"real\"}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         ModelDefinition corrected = GltfModelParser.parse(dummyId(), json.getBytes(StandardCharsets.UTF_8), null);
@@ -867,17 +753,9 @@ public final class ModelSelfTest {
         return null;
     }
 
-    // ---- animation ----
-
-    /**
-     * A rotation track whose absolute keyframe equals the node's bind rotation must import as an
-     * <i>identity</i> delta — that's the whole invariant blending depends on.
-     */
     private static String testAnimationDeltas() {
-        // Node bind rotation = 90 deg about Y; animation keyframe 0 has that same absolute rotation.
         Quaternionf bind = new Quaternionf().rotateY((float) Math.PI / 2f);
         float[] times = {0f, 1f};
-        // Absolute values: [bind, bind]; encoded as a float accessor via a data URI.
         float[] values = {bind.x, bind.y, bind.z, bind.w, bind.x, bind.y, bind.z, bind.w};
 
         String json = "{"
@@ -912,7 +790,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** OVERRIDE at weight 0.5 must land exactly halfway between bind pose and the clip's target. */
     private static String testPoseBlending() {
         ModelNode bone = new ModelNode(0, "bone", new Vector3f(0f, 0f, 0f), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
         ModelDefinition definition = new ModelDefinition(dummyId(), List.of(bone), List.of(clipTranslating(0, new Vector3f(0f, 10f, 0f))));
@@ -931,7 +808,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** Two additive layers must stack, not overwrite — the thing absolute-valued animation could never do. */
     private static String testAdditiveLayering() {
         ModelNode bone = new ModelNode(0, "bone", new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
         AnimationClip up = clipTranslating(0, new Vector3f(0f, 3f, 0f));
@@ -955,18 +831,15 @@ public final class ModelSelfTest {
     }
 
     private static String testSkinningMath() {
-        // joint0 root at origin; joint1 a child offset (0,1,0) at bind. Animated so joint1's local
-        // translation goes (0,1,0) -> (0,3,0); at t=0.5 linear, joint1 sits at world (0,2,0).
         ModelNode joint0 = new ModelNode(0, "root", new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
         ModelNode joint1 = new ModelNode(1, "child", new Vector3f(0f, 1f, 0f), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
         joint0.addChild(joint1);
 
         Skin skin = new Skin(new int[]{0, 1}, new Matrix4f[]{
                 new Matrix4f(),
-                new Matrix4f().translate(0f, -1f, 0f), // undoes joint1's bind-pose world position
+                new Matrix4f().translate(0f, -1f, 0f),
         });
 
-        // Delta track: (0,0,0) at t=0 -> (0,2,0) at t=1, i.e. absolute (0,1,0) -> (0,3,0).
         AnimationData data = new AnimationData();
         data.translation = new Vec3Track(new float[]{0f, 1f},
                 new Vector3f[]{new Vector3f(0f, 0f, 0f), new Vector3f(0f, 2f, 0f)}, false);
@@ -990,15 +863,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * The one check in this suite that runs real GL — {@code /sme model selftest} is a
-     * client command, so it executes on the render thread with a live context, unlike everything
-     * else here. Builds the exact same rig/animation {@link #testSkinningMath} does, runs the real
-     * transform-feedback pass ({@link GpuSkinBuffers}), reads the output buffer back with {@code
-     * glGetBufferSubData}, and checks it against {@link CpuSkinner}'s own formula for the identical
-     * input — the CPU formula is the GPU path's ground truth, so agreement here is a real
-     * correctness check, not a smoke test.
-     */
     private static String testGpuSkinningMatchesCpu() {
         ModelNode joint0 = new ModelNode(0, "root", new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
         ModelNode joint1 = new ModelNode(1, "child", new Vector3f(0f, 1f, 0f), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
@@ -1042,8 +906,6 @@ public final class ModelSelfTest {
 
         GpuSkinBuffers buffers = new GpuSkinBuffers(primitive, skin);
         try {
-            // Identity pose: the shader's own pose multiply is a no-op, so its output is directly
-            // comparable to CpuSkinner's un-posed result above.
             buffers.updateAndSkin(skinMatrices, null, new Matrix4f(), new Matrix3f());
 
             Vector3f gpuPosition = readVec3(buffers.outPositionBufferId());
@@ -1061,16 +923,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * The second (and last) check in this suite that runs real GL — same reasoning as {@link
-     * #testGpuSkinningMatchesCpu}. Builds a tiny synthetic texture through the real upload path and
-     * confirms {@code glGenerateMipmap} actually populated mip level 1 (a nonzero width there is only
-     * possible if the whole chain was built from level 0). Deliberately does <b>not</b> assert that
-     * the driver actually compressed the texture ({@code GL_TEXTURE_COMPRESSED}) — the GL spec never
-     * guarantees a generic compressed internalformat is honored, that's real driver-dependent
-     * behavior outside this code's control, so asserting on it would make this test flaky rather than
-     * meaningful.
-     */
     private static String testModelTextureGeneratesMipmaps() {
         NativeImage image = new NativeImage(8, 8, false);
         for (int y = 0; y < 8; y++) {
@@ -1078,7 +930,7 @@ public final class ModelSelfTest {
                 image.setPixelRGBA(x, y, 0xFFFFFFFF);
             }
         }
-        ModelTexture texture = new ModelTexture(image, true); // closes `image` itself once uploaded
+        ModelTexture texture = new ModelTexture(image, true);
         try {
             texture.bind();
             int mipWidth = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 1, GL11.GL_TEXTURE_WIDTH);
@@ -1091,7 +943,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** Neither Iris nor Oculus is a dependency of this project (by design — see {@code IrisCompat}'s own doc), so this JVM never has {@code net.irisshaders.iris.api.v0.IrisApi} on its classpath — confirms the reflective lookup fails safe to {@code false} rather than throwing. */
     private static String testIrisCompatFailsSafeWhenAbsent() {
         boolean active = IrisCompat.isShaderPackActive();
         if (active) {
@@ -1099,8 +950,6 @@ public final class ModelSelfTest {
         }
         return null;
     }
-
-    // ---- CUBICSPLINE ----
 
     private static String testCubicSplineTrackMatchesHermiteFormula() {
         float[] times = {0f, 2f};
@@ -1117,11 +966,6 @@ public final class ModelSelfTest {
         if (atEnd.distance(values[1]) > 1e-4f) {
             return "expected sample(2) to clamp to the last keyframe's value, got " + atEnd;
         }
-        // Hand-computed from the glTF cubic-spline formula (spec Appendix C) at s=0.5 (t=1, dt=2):
-        // h00=0.5, h10=0.125, h01=0.5, h11=-0.125 -> x = 0.5*0 + 2*0.125*8 + 0.5*10 + 2*(-0.125)*0
-        // = 2 + 5 = 7. Tangents are deliberately asymmetric (8 vs 0) so this fails if the
-        // implementation silently fell back to a plain lerp — linear interpolation at the same point
-        // would give 5, not 7.
         Vector3f mid = track.sample(1f);
         if (mid.distance(new Vector3f(7f, 0f, 0f)) > 1e-4f) {
             return "expected the Hermite-blended midpoint (7,0,0), got " + mid;
@@ -1129,7 +973,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** The one property specific to quaternions that {@link #testCubicSplineTrackMatchesHermiteFormula} can't cover — the shared Hermite math is already proven there. */
     private static String testCubicSplineQuatTrackNormalizesResult() {
         float[] times = {0f, 1f};
         Quaternionf[] values = {new Quaternionf(), new Quaternionf().rotateY((float) Math.PI / 2f)};
@@ -1152,15 +995,6 @@ public final class ModelSelfTest {
         return new Vector3f(readBack.get(0), readBack.get(1), readBack.get(2));
     }
 
-    /**
-     * The instanced draw path folds a primitive's node transform and the entity's own pose into one
-     * per-instance matrix (see {@code ModelRenderer#submitInstanced}), since the instanced shader has
-     * only one per-instance model matrix to work with — unlike the CPU path, which applies the same
-     * two transforms as two separate steps. This drives the real {@code ModelRenderer.render()} entry
-     * point (an unskinned, unmorphed primitive routes to the instanced collector, never a {@code
-     * VertexConsumer}) and checks the fold against doing those two steps in sequence — the one place a
-     * multiplication-order mistake here would silently misplace every instanced mesh in the game.
-     */
     private static String testInstancedSubmissionCombinesNodeAndPose() {
         Vector3f nodeTranslation = new Vector3f(2f, 0f, 0f);
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f};
@@ -1175,7 +1009,7 @@ public final class ModelSelfTest {
         PoseStack poseStack = new PoseStack();
         poseStack.translate(0.0, 5.0, 0.0);
 
-        InstanceBatchCollector.drainAndClear(); // discard anything an earlier test left queued
+        InstanceBatchCollector.drainAndClear();
         new com.dimalab.storymodengine.client.model.ModelRenderer()
                 .render(instance, poseStack, null, 0xF000F0, 0, "", Map.of());
 
@@ -1211,11 +1045,6 @@ public final class ModelSelfTest {
         return new Primitive(vertices, new int[indexCount], MaterialData.untextured(), List.of());
     }
 
-    /**
-     * {@link ModelDefinition#renderPath()}'s three-rule formula, checked on both sides of each rule's
-     * own boundary — each case is built to isolate the rule under test (e.g. the rule-2 cases keep
-     * {@code totalCubes} below rule 3's 128 floor so rule 3 can't fire and mask a rule-2 regression).
-     */
     private static String testRenderPathHeuristic() {
         Object[][] cases = {
                 {47, 100, RenderPath.PIPELINE}, {48, 100, RenderPath.BATCHING},
@@ -1254,14 +1083,6 @@ public final class ModelSelfTest {
                 new Mesh(name, List.of(primitive)), null);
     }
 
-    /**
-     * A triangle must reach the buffer as exactly three vertices, in order, with its own UVs.
-     *
-     * <p>This replaced a check for four (a degenerate quad, the third corner repeated), which the
-     * renderer needed while it drew through a vanilla {@code Mode.QUADS} entity render type. Now that
-     * geometry goes through a real {@code Mode.TRIANGLES} type, padding would submit a third more
-     * vertices than the mesh has — so "three" is the invariant worth locking in.
-     */
     private static String testTriangleTopology() {
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f};
         float[] uv = {0f, 0f, 1f, 0f, 0f, 1f};
@@ -1284,15 +1105,7 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A material's texture id must be derived from the model it belongs to, so it is identical every
-     * load. The first version handed out {@code model/dynamic_<counter>} in upload order, which
-     * changed on every reload and said nothing about which model a texture came from.
-     */
     private static String testStableTextureKey() {
-        // A ResourceLocation already rejects anything outside [a-z0-9/._-], so the id handed in here
-        // is by construction a legal one — the only transformation that has to happen is dropping the
-        // file extension so the key names the model rather than the file.
         ResourceLocation model = new ResourceLocation("storymodengine", "storymodengine/models/player.glb");
         ResourceLocation first = MaterialData.textureKeyFor(model, 2);
         ResourceLocation again = MaterialData.textureKeyFor(model, 2);
@@ -1306,7 +1119,6 @@ public final class ModelSelfTest {
         if (first.equals(MaterialData.textureKeyFor(model, 3))) {
             return "different material indices must not collide";
         }
-        // Two different models must not share a key either.
         ResourceLocation other = new ResourceLocation("storymodengine", "storymodengine/models/guard.glb");
         if (first.equals(MaterialData.textureKeyFor(other, 2))) {
             return "different models must not collide on the same material index";
@@ -1314,14 +1126,7 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A flat export has no hierarchy, so parts that should move together don't. Rigging must rebuild
-     * the tree such that rotating a joint carries every member — including one whose own origin sits
-     * away from the joint, which is the case the naive "rotate each node about itself" approach gets
-     * wrong (the helmet stays behind while the head turns).
-     */
     private static String testRigging() {
-        // Two unrelated root nodes: a neck-pivoted part and an accessory a block higher up.
         ModelNode neck = flatNode(0, "neck", new Vector3f(0f, 1f, 0f));
         ModelNode hat = flatNode(1, "hat", new Vector3f(0f, 2f, 0f));
         ModelDefinition flat = new ModelDefinition(dummyId(), List.of(neck, hat), List.of());
@@ -1341,7 +1146,6 @@ public final class ModelSelfTest {
         if (head.children().size() != 2) {
             return "the bone should own both members, has " + head.children().size();
         }
-        // The pivot came from the anchor, so the bone sits at the neck and the hat is 1 above it.
         if (Math.abs(head.bindTranslation().y - 1f) > 1e-4f) {
             return "bone should pivot at the anchor's origin (y=1), got " + head.bindTranslation();
         }
@@ -1349,7 +1153,6 @@ public final class ModelSelfTest {
         ModelInstance instance = new ModelInstance(rigged);
         Vector3f before = nodeOrigin(instance, "hat");
 
-        // Half a turn about Y must swing the hat to the opposite side of the pivot.
         for (RuntimeNode node : instance.nodesByIndex().values()) {
             if ("head".equals(node.definition().name())) {
                 RuntimeNode bone = node;
@@ -1361,18 +1164,12 @@ public final class ModelSelfTest {
         if (before == null || after == null) {
             return "hat node missing from the runtime tree";
         }
-        // Rotating 180 degrees about Z around the pivot at y=1 takes the hat from y=2 to y=0.
         if (Math.abs(after.y) > 1e-3f) {
             return "hat should swing to y=0 around the joint, got " + after;
         }
         return null;
     }
 
-    /**
-     * The rig must come from the model's own {@code .smemeta}, not from Java. Same two-node model as
-     * {@link #testRigging}, but assembled through the real load path with a sidecar — which is what
-     * lets a new model be added without touching engine code at all.
-     */
     private static String testSidecarMetadata() {
         String sidecar = "{"
                 + "\"facing\":\"minecraft\","
@@ -1391,14 +1188,12 @@ public final class ModelSelfTest {
             return "bone fields not parsed correctly: " + bone;
         }
 
-        // And the sidecar must actually reach the loaded model.
         byte[] modelBytes = trianglePositionsGltf(null, null).getBytes(StandardCharsets.UTF_8);
         ModelDefinition withSidecar = ModelLoading.load(dummyId(), modelBytes, sidecar.getBytes(StandardCharsets.UTF_8), null);
         if (withSidecar.nodeByName("head") == null) {
             return "the sidecar's bone did not reach the loaded model";
         }
 
-        // Malformed metadata must cost the model its rig, not its geometry.
         ModelMetadata broken = ModelMetadataLoader.parse(dummyId(), "{ not json".getBytes(StandardCharsets.UTF_8));
         if (broken.hasRig() || broken.facing() != ModelMetadata.Facing.AUTO) {
             return "a malformed sidecar should fall back to empty metadata";
@@ -1426,16 +1221,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * Pins the one thing that made the character look the wrong way.
-     *
-     * <p>Vanilla draws entity models inside a {@code scale(-1, -1, 1)} flip, and every Minecraft angle
-     * — including the {@code netHeadYaw} a render layer is handed — is expressed in that space.
-     * {@code GltfModelLayer} undoes the flip so Y-up geometry draws correctly, which inverts X and Y
-     * rotations ({@code S·R(θ)·S⁻¹ = R(−θ)}) while leaving Z alone. This asserts that identity against
-     * vanilla's actual transform chain, so nobody "simplifies away" the negation in
-     * {@code HumanoidPoser} and silently mirrors every character again.
-     */
     private static String testRotationConvention() {
         for (float degrees : new float[]{30f, 90f, -60f}) {
             float radians = (float) Math.toRadians(degrees);
@@ -1450,7 +1235,6 @@ public final class ModelSelfTest {
             if (pitch != null) {
                 return pitch;
             }
-            // Roll survives untouched: its two axes are both negated, so the flip cancels itself.
             String roll = sameRotation("roll " + degrees,
                     conjugated(new Matrix4f().rotationZ(radians)), new Matrix4f().rotationZ(radians));
             if (roll != null) {
@@ -1460,7 +1244,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** {@code S · R · S⁻¹} for vanilla's {@code scale(-1, -1, 1)} — which is self-inverse, so S serves as both. */
     private static Matrix4f conjugated(Matrix4f rotation) {
         Matrix4f flip = new Matrix4f().scale(-1f, -1f, 1f);
         return new Matrix4f(flip).mul(rotation).mul(flip);
@@ -1478,8 +1261,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    // ---- physics ----
-
     private static String testBounds() {
         ModelBounds bounds = ModelBounds.of(cubeModel(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 2f, 1f)));
         if (bounds.min().distance(new Vector3f(0f, 0f, 0f)) > 1e-4f) {
@@ -1488,7 +1269,6 @@ public final class ModelSelfTest {
         if (bounds.max().distance(new Vector3f(1f, 2f, 1f)) > 1e-4f) {
             return "max expected (1,2,1), got " + bounds.max();
         }
-        // Vanilla entities get one box: horizontal extent is the larger of X/Z, height is Y.
         EntityDimensions dimensions = bounds.toEntityDimensions();
         if (Math.abs(dimensions.width - 1f) > 1e-4f || Math.abs(dimensions.height - 2f) > 1e-4f) {
             return "entity dimensions expected 1x2, got " + dimensions.width + "x" + dimensions.height;
@@ -1496,11 +1276,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * {@link ModelBounds#toWorldCullingBox}: unrotated, the box keeps its own extent, just moved;
-     * turned 90°, a 2-wide-by-4-deep footprint becomes 4-wide-by-2-deep (X and Z swap); a pure Y
-     * translation shifts the vertical range by exactly that much regardless of rotation.
-     */
     private static String testWorldCullingBox() {
         ModelBounds bounds = new ModelBounds(new Vector3f(-1f, 0f, -2f), new Vector3f(1f, 2f, 2f));
 
@@ -1524,16 +1299,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * {@link ModelInstance#worldCullingBox}: unlike {@link ModelBounds#toWorldCullingBox} above (bind
-     * pose only, rotated by yaw), this must track a node's <i>live</i> pose — moved here directly
-     * (bypassing a whole posing pass) to simulate an animated reach past the bind pose, e.g. an attack
-     * swing, the exact case the class doc calls out as what the old whole-model box couldn't see.
-     *
-     * <p>Uses its own unique model id rather than the shared {@link #dummyId()} — {@code
-     * ModelPhysics#perNodeBounds} caches by id in a static map that outlives this one test, and a
-     * shared id would risk another test's definition serving stale per-node bounds here.
-     */
     private static String testWorldCullingBoxTracksLivePose() {
         VertexData vertices = new VertexData(new float[]{0f, 0f, 0f}, new float[0], new float[0], new float[0], new float[0], new int[0], new float[0], 1);
         Primitive primitive = new Primitive(vertices, new int[]{0}, MaterialData.untextured(), List.of());
@@ -1557,7 +1322,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** A cube filling its own bounds must voxelize to a shape spanning the whole block. */
     private static String testVoxelizeCube() {
         ShapeDefinition shape = ModelVoxelizer.forBlock(cubeModel(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 1f)));
         VoxelShape voxel = shape.toVoxelShape();
@@ -1572,10 +1336,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * A solid 16³ grid is 4096 cells; without greedy merging that becomes 4096 boxes and every
-     * collision query against the shape crawls. Each Y layer should collapse to a single box.
-     */
     private static String testVoxelMerging() {
         ShapeDefinition shape = ModelVoxelizer.forBlock(cubeModel(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 1f)));
         int boxes = shape.boxes().size();
@@ -1585,7 +1345,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** A closed shell must fill solid, or a player could clip inside and stand in the middle of the object. */
     private static String testSolidFill() {
         ModelDefinition cube = cubeModel(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 1f));
 
@@ -1610,11 +1369,6 @@ public final class ModelSelfTest {
         return false;
     }
 
-    /**
-     * A square footprint turned 45° needs a box √2 times wider to still contain it. Without this the
-     * hitbox stayed sized for the unrotated model and the mesh's corners hung outside it — visible
-     * the moment {@code F3+B} is switched on.
-     */
     private static String testRotatedHitbox() {
         ModelBounds bounds = ModelBounds.of(cubeModel(new Vector3f(0f, 0f, 0f), new Vector3f(1f, 1f, 1f)));
 
@@ -1626,7 +1380,6 @@ public final class ModelSelfTest {
         if (Math.abs(diagonal - (float) Math.sqrt(2)) > 1e-3f) {
             return "at 45 degrees the width should be sqrt(2)=1.414, got " + diagonal;
         }
-        // 90 degrees puts a square back on axis, so it must be back to 1.
         float quarter = bounds.toEntityDimensions(90f).width;
         if (Math.abs(quarter - 1f) > 1e-4f) {
             return "at 90 degrees a square footprint should be 1 again, got " + quarter;
@@ -1634,12 +1387,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * The block's render rotation and its collision rotation must agree, or the model is drawn facing
-     * one way while you collide with it facing another. {@code voxel.ShapeRotation} turns clockwise
-     * quarter-steps from NORTH, so the render is −90° per step — deliberately not {@code
-     * Direction.toYRot()}, which disagrees for every direction and was the original bug.
-     */
     private static String testBlockRotationAgreement() {
         record Case(Direction facing, float expected) {
         }
@@ -1655,8 +1402,6 @@ public final class ModelSelfTest {
                 return testCase.facing() + " should render at " + testCase.expected() + " degrees, got " + actual;
             }
         }
-        // And the shape must actually move with it: a box on the north edge lands on the east edge
-        // after one clockwise step, which is what the render angle above is compensating for.
         ShapeDefinition northStrip = ShapeDefinition.builder().box(0, 0, 0, 16, 16, 4).build();
         AABB rotated = northStrip.rotated(Direction.EAST).toVoxelShape().bounds();
         if (rotated.minX < 0.74 || rotated.maxX < 0.99) {
@@ -1665,19 +1410,18 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** A closed axis-aligned box mesh: 8 corners, 12 triangles, wound outward. */
     private static ModelDefinition cubeModel(Vector3f min, Vector3f max) {
         float[] positions = {
                 min.x, min.y, min.z,  max.x, min.y, min.z,  max.x, max.y, min.z,  min.x, max.y, min.z,
                 min.x, min.y, max.z,  max.x, min.y, max.z,  max.x, max.y, max.z,  min.x, max.y, max.z,
         };
         int[] indices = {
-                0, 2, 1, 0, 3, 2,   // -Z
-                4, 5, 6, 4, 6, 7,   // +Z
-                0, 7, 3, 0, 4, 7,   // -X
-                1, 2, 6, 1, 6, 5,   // +X
-                0, 1, 5, 0, 5, 4,   // -Y
-                3, 7, 6, 3, 6, 2,   // +Y
+                0, 2, 1, 0, 3, 2,
+                4, 5, 6, 4, 6, 7,
+                0, 7, 3, 0, 4, 7,
+                1, 2, 6, 1, 6, 5,
+                0, 1, 5, 0, 5, 4,
+                3, 7, 6, 3, 6, 2,
         };
         VertexData vertices = new VertexData(positions, new float[0], new float[0], new float[0], new float[0], new int[0], new float[0], 8);
         Primitive primitive = new Primitive(vertices, indices, MaterialData.untextured(), List.of());
@@ -1686,7 +1430,6 @@ public final class ModelSelfTest {
         return new ModelDefinition(dummyId(), List.of(node), List.of());
     }
 
-    /** Records what a render pass would have written, so vertex topology can be asserted with no GL context. */
     private static final class RecordingConsumer implements VertexConsumer {
         private final float[] x = new float[64];
         private final float[] y = new float[64];
@@ -1756,8 +1499,6 @@ public final class ModelSelfTest {
         }
     }
 
-    // ---- helpers ----
-
     private static AnimationClip clipTranslating(int nodeIndex, Vector3f delta) {
         AnimationData data = new AnimationData();
         data.translation = new Vec3Track(new float[]{0f, 1f}, new Vector3f[]{new Vector3f(delta), new Vector3f(delta)}, false);
@@ -1821,8 +1562,6 @@ public final class ModelSelfTest {
         return new ResourceLocation("storymodengine", "selftest/dummy");
     }
 
-    // ---- animation expression language ----
-
     private static String testExpressionArithmeticPrecedence() {
         float a = AnimExpr.evalFloat(AnimationExpression.of("1 + 2 * 3"), new AnimEvalContext(), -1f);
         if (a != 7f) {
@@ -1874,7 +1613,6 @@ public final class ModelSelfTest {
             return "data.foo should read from the data map, got " + d;
         }
 
-        // No entity: an entity-derived query falls back to a same-named variable.
         context.variables.put("is_on_ground", 1f);
         float q = AnimExpr.evalFloat(AnimationExpression.of("query.is_on_ground"), context, -1f);
         if (q != 1f) {
@@ -1922,7 +1660,6 @@ public final class ModelSelfTest {
         if (abs != 4f) {
             return "abs(-4) should be 4, got " + abs;
         }
-        // Wrong arity must degrade to 0 rather than throw — this runs every frame, on live game data.
         float wrongArity = AnimExpr.evalFloat(AnimationExpression.of("clamp(1, 2)"), context, -1f);
         if (wrongArity != 0f) {
             return "a function call with the wrong number of arguments should fall back to 0, got " + wrongArity;
@@ -1933,10 +1670,6 @@ public final class ModelSelfTest {
     private static String testExpressionBareIdentifierIsQuery() {
         AnimEvalContext context = new AnimEvalContext();
         context.variables.put("is_on_ground", 1f);
-        // No entity — falls back to the same-named variable, exactly like an explicit
-        // "query.is_on_ground" already does (testExpressionNamespaces) — the point of this test is
-        // that the bare form now resolves through that identical path, not a separate one that just
-        // happens to agree.
         float bare = AnimExpr.evalFloat(AnimationExpression.of("is_on_ground"), context, -1f);
         if (bare != 1f) {
             return "a bare identifier should resolve as an implicit query.* lookup, got " + bare;
@@ -1979,7 +1712,6 @@ public final class ModelSelfTest {
         if (pow != 8f) {
             return "pow(2, 3) should be 8, got " + pow;
         }
-        // True modulo (always the sign of the divisor), not Java's remainder operator.
         float mod = AnimExpr.evalFloat(AnimationExpression.of("mod(-1, 4)"), context, -1f);
         if (Math.abs(mod - 3f) > 1e-4f) {
             return "mod(-1, 4) should be a true modulo (3), got " + mod;
@@ -2010,8 +1742,6 @@ public final class ModelSelfTest {
         }
         return null;
     }
-
-    // ---- standard player animator preset (HollowEngine-identical default NPC) ----
 
     private static String testStandardPlayerPresetRegistration() {
         List<AnimatorLayerSpec> specs = AnimatorPresets.get(StandardPlayerAnimatorPreset.ID);
@@ -2046,22 +1776,12 @@ public final class ModelSelfTest {
             return "the look-procedural layer should blend additively, got " + look.blendMode();
         }
 
-        // Unknown preset id must degrade to an empty list rather than throw.
         if (!AnimatorPresets.get("storymodengine:does_not_exist").isEmpty()) {
             return "an unknown preset id should resolve to an empty layer list";
         }
         return null;
     }
 
-    /**
-     * Structure alone (the previous test) can't catch a condition string that parses fine but always
-     * evaluates false — exactly what happened here once: every transition condition was ported from
-     * HollowEngine's Kotlin source with bare names ({@code is_alive}, {@code horizontal_speed}), which
-     * in <i>this</i> grammar is a reserved bare identifier that silently evaluates to 0 rather than a
-     * query lookup (unlike HE's own dialect) — so {@code is_alive != 0.0} was always false, no
-     * transition ever fired, and the NPC was stuck on its entry state forever. This test actually
-     * evaluates the real conditions against a fake context, which the structural test cannot.
-     */
     private static String testStandardPlayerControllerConditionsEvaluate() {
         AnimationControllerLayerSpec locomotion = (AnimationControllerLayerSpec)
                 AnimatorPresets.get(StandardPlayerAnimatorPreset.ID).get(0);
@@ -2072,7 +1792,7 @@ public final class ModelSelfTest {
         }
 
         AnimEvalContext context = new AnimEvalContext();
-        context.variables.put("is_alive", 1f); // is_alive is entity-derived; with no entity it falls back to this
+        context.variables.put("is_alive", 1f);
         context.horizontalSpeed = 0f;
         if (!AnimExpr.evalBool(idle.condition(), context, false)) {
             return "idle's condition should be true while alive and not moving";
@@ -2092,10 +1812,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * The attack state/transition added to fix the gap the earlier HE comparison found: the model
-     * always shipped an "attack" clip, but nothing in the controller ever selected it.
-     */
     private static String testStandardPlayerAttackTransition() {
         AnimationControllerLayerSpec locomotion = (AnimationControllerLayerSpec)
                 AnimatorPresets.get(StandardPlayerAnimatorPreset.ID).get(0);
@@ -2142,7 +1858,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /** The angry-face layer added to hold steady for a whole engagement, not flicker on/off with each individual attack pulse. */
     private static String testStandardPlayerAngryFaceLayer() {
         List<AnimatorLayerSpec> specs = AnimatorPresets.get(StandardPlayerAnimatorPreset.ID);
         if (specs.size() != 3 || !(specs.get(2) instanceof ClipAnimationLayerSpec face)) {
@@ -2231,8 +1946,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    // ---- animation play modes (ClipPlayback.wrapTime) ----
-
     private static String testPlayModeOnce() {
         ClipPlayback.WrappedTime notYetEnded = ClipPlayback.wrapTime(0.5f, 1.0f, AnimationPlayMode.ONCE, false);
         if (notYetEnded.ended() || notYetEnded.time() != 0.5f) {
@@ -2273,8 +1986,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    // ---- bone masks ----
-
     private static String testBoneMaskResolvesByNameAndPath() {
         ModelNode root = flatNode(0, "Body", new Vector3f());
         ModelNode arm = flatNode(1, "RightArm", new Vector3f());
@@ -2311,8 +2022,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    // ---- additive-against-reference-pose ----
-
     private static String testAdditiveReferencePose() {
         ModelNode node = flatNode(0, "Bone", new Vector3f(0f, 0f, 0f));
         ModelDefinition definition = new ModelDefinition(dummyId(), List.of(node), List.of());
@@ -2327,14 +2036,11 @@ public final class ModelSelfTest {
 
         sampled.applyTo(instance.nodesByIndex(), LayerBlendMode.ADDITIVE, 1f, reference);
 
-        // delta = sampled - reference = (2,0,0), composed additively onto the bind translation (0,0,0).
         if (Math.abs(runtime.translation().x - 2f) > 1e-5f) {
             return "additive-against-reference should apply (sampled - reference); expected x=2, got " + runtime.translation().x;
         }
         return null;
     }
-
-    // ---- layer fade-in / fade-out / priority ----
 
     private static String testLayerFadeIn() {
         ClipAnimationLayerSpec spec = ClipAnimationLayerSpec.of("test", "move").withFadeIn(1.0f);
@@ -2353,7 +2059,7 @@ public final class ModelSelfTest {
             return "weight at age 0.5 with fadeIn=1 should be 0.5, got " + atHalf;
         }
 
-        context.deltaTime = 1.0f; // total age now 1.5, past the fade-in window
+        context.deltaTime = 1.0f;
         float atFull = layer.weight(context);
         if (Math.abs(atFull - 1f) > 1e-5f) {
             return "weight past the fade-in window should be 1, got " + atFull;
@@ -2363,7 +2069,7 @@ public final class ModelSelfTest {
 
     private static String testClipFadeOut() {
         ModelNode bone = new ModelNode(0, "bone", new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
-        AnimationClip clip = clipTranslating(0, new Vector3f(0f, 1f, 0f)); // named "move", duration 1
+        AnimationClip clip = clipTranslating(0, new Vector3f(0f, 1f, 0f));
         PoseTarget target = new PoseTarget(Map.of(0, new RuntimeNode(bone, null)), Map.of("move", clip));
 
         ClipAnimationLayerSpec spec = ClipAnimationLayerSpec.of("test", "move")
@@ -2372,7 +2078,7 @@ public final class ModelSelfTest {
         ClipLayer layer = new ClipLayer(spec);
 
         AnimEvalContext context = new AnimEvalContext();
-        context.deltaTime = 1.5f; // 0.5s past the clip's own end
+        context.deltaTime = 1.5f;
         LayerPose first = layer.sample(target, context);
         if (first == null) {
             return "a just-ended ONCE clip should still contribute a pose while its fade-out is in progress";
@@ -2384,7 +2090,7 @@ public final class ModelSelfTest {
             return "layer should not be finished while its fade-out is still in progress";
         }
 
-        context.deltaTime = 1.0f; // another 1.0s past the end -> 1.5s total, past the 1.0s fade-out window
+        context.deltaTime = 1.0f;
         LayerPose second = layer.sample(target, context);
         if (second != null || !layer.finished()) {
             return "layer should finish and stop contributing once its fade-out window has fully elapsed";
@@ -2399,8 +2105,6 @@ public final class ModelSelfTest {
         ModelDefinition definition = new ModelDefinition(dummyId(), List.of(bone), List.of(highClip, lowClip));
         ModelInstance instance = new ModelInstance(definition);
 
-        // Added in reverse-priority order (higher priority first in the list) — ModelAnimator must
-        // still apply by priority, ascending, not by insertion order.
         instance.animator().addLayer(new ClipLayer(ClipAnimationLayerSpec.of("high", "high")
                 .withPlayMode(AnimationPlayMode.LOOP).withPriority(5).withBlendMode(LayerBlendMode.OVERRIDE)));
         instance.animator().addLayer(new ClipLayer(ClipAnimationLayerSpec.of("low", "low")
@@ -2413,8 +2117,6 @@ public final class ModelSelfTest {
         }
         return null;
     }
-
-    // ---- procedural layer ----
 
     private static String testProceduralPoseTranslationAndScale() {
         ModelNode bone = new ModelNode(0, "bone", new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
@@ -2449,9 +2151,6 @@ public final class ModelSelfTest {
         LayerPose sampled = layer.sample(target, new AnimEvalContext());
         Quaternionf rotation = sampled.pose.bone(0).rotation;
 
-        // Rz(0)*Ry(90)*Rx(90) applied to (0,0,1): Rx(90) first sends it to (0,-1,0); Ry(90) then
-        // leaves a Y-axis vector alone. A swapped order (Rx applied last) would instead land on
-        // (1,0,0) — distinguishable, so this pins down composition order, not just "some rotation".
         Vector3f rotated = rotation.transform(new Vector3f(0f, 0f, 1f));
         if (rotated.distance(new Vector3f(0f, -1f, 0f)) > 1e-3f) {
             return "expected Rz*Ry*Rx composition to rotate (0,0,1) to (0,-1,0), got " + rotated;
@@ -2459,15 +2158,12 @@ public final class ModelSelfTest {
         return null;
     }
 
-    // ---- animation controller (FSM) ----
-
     private static String testControllerTransitionPriorityAndTieBreak() {
         List<AnimationControllerStateSpec> states = List.of(
                 AnimationControllerStateSpec.of("idle", "idle"),
                 AnimationControllerStateSpec.of("a", "idle"),
                 AnimationControllerStateSpec.of("b", "idle"));
 
-        // Equal priority: the lexicographically smaller target ("a") wins the tie.
         List<AnimationControllerTransitionSpec> tied = List.of(
                 AnimationControllerTransitionSpec.of("idle", "b").withCondition(AnimationExpression.TRUE),
                 AnimationControllerTransitionSpec.of("idle", "a").withCondition(AnimationExpression.TRUE));
@@ -2478,7 +2174,6 @@ public final class ModelSelfTest {
             return "equal-priority transitions should tie-break toward the lexicographically smaller target, got " + tieController.stateId();
         }
 
-        // Explicit priority: "b" (priority 5) should win over "a" (priority 0) despite the alphabetical tie-break rule.
         List<AnimationControllerTransitionSpec> prioritized = List.of(
                 AnimationControllerTransitionSpec.of("idle", "a").withCondition(AnimationExpression.TRUE).withPriority(0),
                 AnimationControllerTransitionSpec.of("idle", "b").withCondition(AnimationExpression.TRUE).withPriority(5));
@@ -2510,12 +2205,12 @@ public final class ModelSelfTest {
 
         AnimEvalContext context = new AnimEvalContext();
         context.deltaTime = 1.0f;
-        controller.sample(target, null, context); // exitTime checked at stateTime=0 (not yet reached); idle then advances to 1.0
+        controller.sample(target, null, context);
         if (!"idle".equals(controller.stateId())) {
             return "a transition with exitTime=1.0 should not fire before the current state has played that long";
         }
 
-        controller.sample(target, null, context); // exitTime checked at stateTime=1.0 -> eligible; duration 0 commits immediately
+        controller.sample(target, null, context);
         if (!"run".equals(controller.stateId())) {
             return "a transition with exitTime=1.0 should fire once the current state has played long enough";
         }
@@ -2548,7 +2243,7 @@ public final class ModelSelfTest {
             return "the controller should not have committed to the target state before the crossfade finishes";
         }
 
-        context.deltaTime = 0.6f; // elapsed now 1.1s, past the 1.0s crossfade duration
+        context.deltaTime = 0.6f;
         controller.sample(target, null, context);
         if (!"b".equals(controller.stateId())) {
             return "the controller should commit to the target state once the crossfade completes";
@@ -2556,16 +2251,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    /**
-     * Regression test for a real bug in {@code AnimationController.beginTransition}: excluding
-     * self-targeting transitions from the candidate pool BEFORE the priority sort (instead of after)
-     * threw away the correct, highest-priority answer ("stay put") whenever a lower-priority
-     * transition's condition happened to be true at the same time — which it always is for overlapping
-     * conditions like {@code StandardPlayerAnimatorPreset}'s own "walk" (horizontal_speed > 0.02) and
-     * "run" (is_sprinting && horizontal_speed > 0.02): "run" being true always makes "walk" true too.
-     * The observable symptom was the controller perpetually crossfading run↔walk for as long as both
-     * stayed true, rather than settling in "run".
-     */
     private static String testControllerPersistsInSelfWinningOverLowerPriorityOverlap() {
         List<AnimationControllerStateSpec> states = List.of(
                 AnimationControllerStateSpec.of("idle", "idle"),
@@ -2596,15 +2281,6 @@ public final class ModelSelfTest {
         return null;
     }
 
-    // ---- posedFrame guard ----
-
-    /**
-     * Drives {@link RenderFrameClock} by hand via its test-only {@code set(long)} — {@code
-     * RenderTickEvent} never fires in this headless path, so without pinning it the counter would
-     * just sit at its initial value for this whole test run. A fresh {@link ModelInstance}'s own
-     * {@code posedFrame} starts unset regardless of the shared counter's value, so the first
-     * {@code advance()} below always really poses no matter what earlier tests left the counter at.
-     */
     private static String testAdvanceSkipsDoublePoseWithinSameFrame() {
         ModelNode bone = new ModelNode(0, "bone", new Vector3f(), new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
         ModelDefinition definition = new ModelDefinition(dummyId(), List.of(bone), List.of());
@@ -2627,8 +2303,6 @@ public final class ModelSelfTest {
         }
         return null;
     }
-
-    // ---- PBR / LabPBR ----
 
     private static String testLabPbrNormalMapGreenFlip() {
         NativeImage gltfNormal = new NativeImage(1, 1, false);

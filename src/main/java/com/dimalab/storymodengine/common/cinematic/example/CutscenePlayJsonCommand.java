@@ -26,18 +26,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
 
-/**
- * {@code /sme cutscene playjson <name>} — loads and immediately plays a JSON cutscene
- * straight off disk from {@code <server directory>/storymodengine/cutscenes/<name>.json}, the exact
- * file {@code cinematic.client.CameraRecorderCommands} writes. Exists specifically to remove the
- * "copy the file into a data pack, then {@code /reload}" round-trip a mod author would otherwise
- * need just to preview a freshly recorded path — this reuses {@link CutsceneJsonLoader#parse}
- * directly (same parser, same validation as a real data pack file) rather than going through
- * Minecraft's {@code ResourceManager}/reload pipeline at all. A cutscene meant to ship permanently
- * still belongs in an actual data pack (so it loads automatically on every boot, not only when
- * someone remembers to run this command) — this is a preview/iteration tool, not a replacement for
- * that.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class CutscenePlayJsonCommand {
 

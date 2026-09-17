@@ -7,15 +7,6 @@ import net.minecraft.network.FriendlyByteBuf;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
-/**
- * The primitive/{@code String} {@link Serializer}s every other serializer, ultimately, is built
- * from. Registered for both the primitive class and its boxed wrapper (a record component can be
- * declared either way — {@code int} and {@code Integer} both resolve to a working serializer).
- *
- * <p>{@code int}/{@code long} use Minecraft's own {@code VarInt}/{@code VarLong} encoding (the
- * same choice the rest of the protocol makes almost everywhere) rather than fixed-width — smaller
- * on the wire for the small values most gameplay data actually is.
- */
 public final class PrimitiveSerializers {
 
     private PrimitiveSerializers() {

@@ -11,16 +11,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Creates and tears down the real thread pools around one Minecraft server lifetime — deliberately
- * on {@code ServerStartingEvent}/{@code ServerStoppingEvent}, not at mod-construction time, because
- * both events fire on the *integrated* (single-player) server too: creating pools once at bootstrap
- * would leave a single-player world reload with dead, already-shut-down executors. Registered via
- * the same {@code AtomicBoolean REGISTERED} + {@code MinecraftForge.EVENT_BUS.register(Class)} idiom
- * {@code flow.integration.FlowTickBridge}/{@code cinematic.integration.CinematicTickBridge}/{@code
- * capabilities.CapabilityLifecycle} already use — not {@code @Mod.EventBusSubscriber}, since engine
- * code isn't tied to one modid.
- */
 public final class AsyncLifecycle {
 
     private static final AtomicBoolean REGISTERED = new AtomicBoolean(false);

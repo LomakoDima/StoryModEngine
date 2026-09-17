@@ -8,14 +8,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Two layers of cache so a model is parsed at most once and each (model, rotation) pair is unioned
- * into a {@link VoxelShape} at most once, no matter how many times {@code Block#getShape()} calls
- * in: the raw {@link ShapeDefinition} (unrotated, straight from {@link ModelShapeLoader}), and the
- * final rotated {@link VoxelShape} keyed on every input that affects it — model id and rotation.
- * {@code Block#getShape()} can run from world-generation/chunk-loading threads as well as the main
- * thread, so both maps are {@link ConcurrentHashMap}s.
- */
 final class ShapeCache {
 
     private record RotatedKey(ResourceLocation model, Direction rotation) {

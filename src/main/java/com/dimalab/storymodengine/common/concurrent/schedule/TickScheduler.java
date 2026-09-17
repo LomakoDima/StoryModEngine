@@ -10,13 +10,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * Minecraft-tick scheduling — deliberately a separate axis from {@code Async}'s wall-clock
- * ({@code Duration}/SCHEDULED-pool) scheduling, never mixed with it (see {@code ARCHITECTURE.md}).
- * Entries are advanced by {@code integration.ConcurrencyTickBridge} at {@code Phase.START}, on the
- * server thread itself — so a due entry's body just runs directly, no {@code MainThreadDispatcher}
- * hand-off needed, and it pauses exactly when the server does.
- */
 public final class TickScheduler {
 
     private static final ConcurrentLinkedQueue<Entry> ENTRIES = new ConcurrentLinkedQueue<>();
@@ -24,7 +17,6 @@ public final class TickScheduler {
     private TickScheduler() {
     }
 
-    /** Runs {@code body} once, after {@code ticks} server ticks. */
     public static AsyncTask<Void> after(int ticks, Runnable body) {
         CancellationSource cancellation = CancellationSource.create();
         CompletableFuture<Void> future = new CompletableFuture<>();
@@ -41,7 +33,6 @@ public final class TickScheduler {
         return handle;
     }
 
-    /** Runs {@code body} every {@code periodTicks} server ticks, first firing after one period. The returned task never completes on its own — {@link AsyncTask#cancel()} is the only way it ends; a firing that throws is logged and does not stop later firings. */
     public static AsyncTask<Void> every(int periodTicks, Runnable body) {
         int period = Math.max(1, periodTicks);
         CancellationSource cancellation = CancellationSource.create();
@@ -58,7 +49,6 @@ public final class TickScheduler {
         return handle;
     }
 
-    /** Called only by {@code integration.ConcurrencyTickBridge}, on the server thread, once per tick. */
     public static void tick() {
         for (Entry entry : ENTRIES) {
             if (entry.token.isCancelled()) {
@@ -80,7 +70,6 @@ public final class TickScheduler {
         return ENTRIES.size();
     }
 
-    /** Called only by {@code integration.AsyncLifecycle} on {@code ServerStoppingEvent}. */
     public static void clear() {
         ENTRIES.clear();
     }

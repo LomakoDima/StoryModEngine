@@ -4,19 +4,6 @@ import com.dimalab.storymodengine.api.cinematic.SkipPolicy;
 import com.dimalab.storymodengine.api.cinematic.PlaybackState;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 
-/**
- * Drives one {@link CutsceneInstance}'s lifecycle — {@link #tickOnce()} is meant to be called once
- * per game tick (never per render frame); reading the current evaluated state for a frame is the
- * caller's own job (iterate {@code instance().definition().timeline()}'s tracks directly — see
- * {@code cinematic.client.ClientCutscenePlayer}, the only place that actually applies anything to
- * Minecraft). Keeping that application logic out of this class is what keeps {@code cinematic}'s
- * core free of client-only imports (§7/§25 of the task this was built from).
- *
- * <p>{@link #pause()}/{@link #resume()}/{@link #seek(int)}/{@link #setSpeed(float)}/{@link #skip()}
- * only affect *this* (client-side) instance's own tick counter — see {@code ARCHITECTURE.md}'s
- * known limitations for why that's not yet coordinated with the server's independent completion
- * timer.
- */
 public final class CutsceneRuntime {
 
     private final CutsceneInstance instance;
@@ -61,12 +48,10 @@ public final class CutsceneRuntime {
         instance.setSpeed(speed);
     }
 
-    /** Jumps playback to {@code tick} — see {@link CutsceneInstance#seek(int)} for what this does and doesn't replay. */
     public void seek(int tick) {
         instance.seek(tick);
     }
 
-    /** Jumps to a named {@code CutsceneMarker}; logs and does nothing if {@code markerName} doesn't exist on this timeline. */
     public void jumpTo(String markerName) {
         Integer tick = instance.definition().timeline().markerTick(markerName);
         if (tick == null) {
@@ -77,17 +62,10 @@ public final class CutsceneRuntime {
         instance.seek(tick);
     }
 
-    /** Seeks back to the start — does not change {@link PlaybackState} (a paused restart stays paused). */
     public void restart() {
         instance.seek(0);
     }
 
-    /**
-     * Honors this cutscene's {@link SkipPolicy}: jumps to the last tick (or the configured
-     * default-skip marker for {@link SkipPolicy#SKIP_TO_MARKER}), letting the very next normal
-     * tick complete it exactly like reaching the end naturally would. A no-op, logged at debug,
-     * for {@link SkipPolicy#NON_SKIPPABLE}.
-     */
     public void skip() {
         Timeline timeline = instance.definition().timeline();
         SkipPolicy policy = timeline.skipPolicy();
@@ -106,7 +84,6 @@ public final class CutsceneRuntime {
         }
     }
 
-    /** Advances one tick. Logs once, on the transition into {@code COMPLETED}. */
     public void tickOnce() {
         PlaybackState before = instance.state();
         instance.advanceTick();

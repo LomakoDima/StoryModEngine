@@ -37,29 +37,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * The server-side authority over which cutscene is playing for which player — deliberately the
- * only server-side piece this system has (see {@code ARCHITECTURE.md}'s client/server split): it
- * never evaluates a {@link com.dimalab.storymodengine.common.cinematic.track.Track}, never touches a
- * camera, and holds nothing but "who's watching what, since when." Its jobs are deciding whether a
- * cutscene may start (the "one active per player" policy below), independently detecting
- * completion by counting its own ticks against {@link Timeline#durationTicks()} — the same
- * deterministic number the client counts against locally, so no acknowledgement packet is ever
- * needed back from the client — and firing this timeline's server-authoritative one-shot cues
- * ({@link Trigger}, {@link EventTrack}, {@link ActionTrack}) at their exact tick.
- *
- * <p>{@link #tick()} guards each player's own cutscene independently: a cue/action/trigger that
- * throws is logged and that one player's cutscene is dropped, rather than aborting the whole
- * server-tick loop and silently skipping every *other* player's active cutscene that tick (a real
- * gap this class had before playback control/event/action tracks existed — see
- * {@code ARCHITECTURE.md}'s "robustness" section).
- *
- * <p>{@link #playTitleCard}/{@link #cancelTitleCard} extend this same authority to {@link
- * com.dimalab.storymodengine.common.cinematic.titlecard.TitleCard}s — tracked in their own map, on the
- * same tick source, with the same fault-isolated {@link #tick()} treatment, but never sharing a
- * "slot" with a cutscene: the two are independent presentation primitives a mod author may
- * sequence however it likes (see {@code ARCHITECTURE.md}).
- */
 public final class CinematicManager {
 
     private static final Map<UUID, ActiveCutscene> ACTIVE = new ConcurrentHashMap<>();
@@ -68,13 +45,6 @@ public final class CinematicManager {
     private CinematicManager() {
     }
 
-    /**
-     * Starts {@code definition} for {@code player}, with {@code actorEntityIds} as the symbolic →
-     * runtime entity-id bindings its {@code ActorTrack}s resolve through. If one is already active
-     * for this player, it's cancelled first (fires {@link CutsceneCancelledEvent}) — the simplest
-     * policy that's still an explicit, documented rule; a future priority/layer system can replace
-     * it without changing this method's signature.
-     */
     public static void play(ServerPlayer player, CutsceneDefinition definition, Map<String, Integer> actorEntityIds) {
         if (ACTIVE.containsKey(player.getUUID())) {
             stop(player);
@@ -86,7 +56,6 @@ public final class CinematicManager {
         EngineLog.channel("Cinematic").info("Cutscene '{}' started for {}", definition.id(), player.getGameProfile().getName());
     }
 
-    /** Explicit early stop — a no-op if nothing is active for {@code player}. */
     public static void stop(ServerPlayer player) {
         ActiveCutscene active = ACTIVE.remove(player.getUUID());
         if (active == null) {
@@ -98,17 +67,6 @@ public final class CinematicManager {
         EngineLog.channel("Cinematic").info("Cutscene '{}' cancelled for {}", active.definition.id(), player.getGameProfile().getName());
     }
 
-    /**
-     * Plays each of {@code definitions} in order for {@code player}, waiting for one to fully
-     * complete (via {@link CutsceneCompletedEvent}) before starting the next. Pure sugar over the
-     * *existing* {@code Flow.sequence}/{@code Flow.waitForEvent} pattern already demonstrated in
-     * {@code CutsceneExampleGallery#playFlowIntegration} — generates and starts a throwaway {@code
-     * Flow} under a fresh id, nothing more. Deliberately not a new cinematic sequencing/nesting
-     * engine: {@code Cutscene A → TitleCard → Cutscene B} was already achievable by hand with three
-     * calls and a couple of {@code Flow.waitForEvent}s; this only removes the boilerplate of
-     * writing that out, per {@code ARCHITECTURE.md}'s explicit decision not to build a generic
-     * blending/nesting framework.
-     */
     public static void playSequence(ServerPlayer player, List<CutsceneDefinition> definitions) {
         if (definitions.isEmpty()) {
             return;
@@ -125,14 +83,6 @@ public final class CinematicManager {
         FlowManager.start(flowId, player);
     }
 
-    /**
-     * Restores {@code player}'s in-progress cutscene, if any was saved at their last logout —
-     * called from {@code cinematic.persistence.CinematicJoinBridge} on {@code PlayerConnectedEvent},
-     * mirroring {@code FlowManager#resumeAll} exactly. Only a cutscene started from a registered id
-     * (an {@code @AutoCutscene} field, or anything {@code CutsceneRegistry.register}ed — see {@code
-     * CutscenePlaybackData}'s Javadoc) can be restored; anything else was never persisted in the
-     * first place, not silently dropped here.
-     */
     public static void resumeAll(ServerPlayer player) {
         CutscenePlaybackData data = Capabilities.get(player, ModCinematicCapabilities.PLAYBACK_DATA);
         PersistedCutscene persisted = data == null ? null : data.activeCutscene.orElse(null);
@@ -179,18 +129,11 @@ public final class CinematicManager {
         return ACTIVE.containsKey(player.getUUID());
     }
 
-    /** The id of whatever cutscene is currently active for {@code player}, or {@code null}. */
     public static ResourceLocation find(ServerPlayer player) {
         ActiveCutscene active = ACTIVE.get(player.getUUID());
         return active == null ? null : active.definition.id();
     }
 
-    /**
-     * Starts {@code titleCard} for {@code player}. If one is already active for this player, it's
-     * cancelled first (fires {@link TitleCardCancelledEvent}) — the same "one active per player"
-     * policy {@link #play} already uses for cutscenes, tracked independently in its own map so a
-     * title card and a cutscene never fight over the same slot.
-     */
     public static void playTitleCard(ServerPlayer player, TitleCard titleCard) {
         if (ACTIVE_TITLE_CARDS.containsKey(player.getUUID())) {
             cancelTitleCard(player);
@@ -201,7 +144,6 @@ public final class CinematicManager {
         EngineLog.channel("Cinematic").info("TitleCard '{}' started for {}", titleCard.title().getString(), player.getGameProfile().getName());
     }
 
-    /** Explicit early stop — a no-op if no title card is active for {@code player}. */
     public static void cancelTitleCard(ServerPlayer player) {
         ActiveTitleCard active = ACTIVE_TITLE_CARDS.remove(player.getUUID());
         if (active == null) {
@@ -216,7 +158,6 @@ public final class CinematicManager {
         return ACTIVE_TITLE_CARDS.containsKey(player.getUUID());
     }
 
-    /** Advances every active cutscene and title card by one server tick — called once per server tick by {@code CinematicTickBridge}. */
     public static void tick() {
         if (!ACTIVE.isEmpty()) {
             for (ActiveCutscene active : ACTIVE.values().toArray(new ActiveCutscene[0])) {
@@ -244,14 +185,6 @@ public final class CinematicManager {
         }
     }
 
-    /**
-     * Moves the real, server-side entity for every {@link ActorTrack#authoritative()} track on
-     * {@code timeline} — the entity's own position/rotation change through the exact same {@code
-     * Entity#moveTo} every other moving entity already uses, so Minecraft's existing tracker sync
-     * takes care of telling every observing client, with no new packet here. Builds one {@code
-     * CutsceneContext} per tick rather than caching it — cheap, and avoids the context ever going
-     * stale if a binding's target despawns and respawns mid-cutscene.
-     */
     private static void applyAuthoritativeActors(ActiveCutscene active, Timeline timeline) {
         if (timeline.actorTracks().isEmpty()) {
             return;
@@ -286,18 +219,6 @@ public final class CinematicManager {
         }
     }
 
-    /**
-     * Validates and applies one {@code RequestCutsceneControlPacket} — the actual trust boundary:
-     * the sender must have {@code cutsceneId} active right now (a stale or spoofed id is ignored),
-     * and a *forward* jump (an explicit {@code SEEK} past the current tick, or {@code SKIP}) is
-     * refused outright when the timeline's {@link SkipPolicy} is {@link SkipPolicy#NON_SKIPPABLE}
-     * — the exact hole a client simply issuing {@code SEEK} to the last tick instead of {@code SKIP}
-     * would otherwise open. {@code PAUSE}/{@code RESUME}/{@code SPEED}/backward {@code SEEK} are
-     * always allowed: none of them can skip content a player hasn't already reached — speeding up
-     * still fires every cue in between (see the range-scan in {@link #tickOne}), it just compresses
-     * *how fast* time passes, never *how much* of the timeline is evaluated. Always replies with
-     * {@link SyncCutscenePlaybackPacket} reflecting what was actually applied, even a rejection.
-     */
     public static void handleControlRequest(ServerPlayer player, ResourceLocation cutsceneId, CutsceneControlAction action, int tickArg, float speedArg) {
         ActiveCutscene active = ACTIVE.get(player.getUUID());
         if (active == null || !active.definition.id().equals(cutsceneId)) {
@@ -355,11 +276,6 @@ public final class CinematicManager {
 
         applyAuthoritativeActors(active, timeline);
 
-        // Scans every tick crossed since the last one checked, not just the latest — speed > 1 can
-        // advance several ticks in one call, and without this a fast-forwarded cutscene could
-        // silently skip a Trigger/EventTrack/ActionTrack cue. seekActive() resyncs lastFiredTick
-        // directly (without scanning) so an actual seek/skip still never replays anything, matching
-        // the exact same rule the client's own audio-cue firing already established.
         for (int t = active.lastFiredTick + 1; t <= active.elapsedTicks; t++) {
             for (Trigger trigger : timeline.triggers()) {
                 if (trigger.tick() == t) {
@@ -397,14 +313,10 @@ public final class CinematicManager {
             EngineLog.channel("Cinematic").info(
                     "Cutscene '{}' completed for {}", active.definition.id(), active.player.getGameProfile().getName());
         } else if (active.elapsedTicks / PERSIST_INTERVAL_TICKS != previousTick / PERSIST_INTERVAL_TICKS) {
-            // Not every tick — see CutscenePlaybackData's Javadoc: a relog resumes at roughly the
-            // last-persisted tick, not necessarily the exact one, which is an acceptable trade-off
-            // against writing this capability field 20x/sec for every active cutscene.
             persist(active.player, active.definition.id(), active.elapsedTicks, active.actorEntityIds);
         }
     }
 
-    /** How often (in ticks) an in-progress cutscene's resume point is checkpointed — see {@link #tickOne}. */
     private static final int PERSIST_INTERVAL_TICKS = 20;
 
     private static final class ActiveCutscene {

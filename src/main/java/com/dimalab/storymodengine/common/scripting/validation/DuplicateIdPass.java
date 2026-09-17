@@ -8,18 +8,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Two independent checks per declared id: a within-this-file repeat, and a cross-file collision
- * (this file's declared id already owned by a <em>different</em> file, per the reload-wide claim
- * pass {@code SmeReloadListener}/{@code SmeSourceRegistry#claimAll} runs before validation).
- *
- * <p>{@code seenInFile} is shared across every story in one file — a {@code .sme} file can declare
- * more than one {@code story} block, and two different stories in the <em>same</em> file declaring
- * the same dialogue id must still be caught, even though {@link SmeSourceRegistry} only tracks the
- * first <em>file</em> to claim an id (both stories share that same file identity, so a per-file-only
- * check alone would never see the second declaration as a collision). {@link SmeValidator} owns one
- * {@code seenInFile} instance per file and passes it to every story's {@link #run} call.
- */
 public final class DuplicateIdPass {
 
     private DuplicateIdPass() {
@@ -51,7 +39,6 @@ public final class DuplicateIdPass {
         }
     }
 
-    /** One per file (not per story) — see the class doc for why this can't just be a local inside {@link #run}. */
     public static final class SeenInFile {
         private final Set<String> dialogue = new HashSet<>();
         private final Set<String> quest = new HashSet<>();

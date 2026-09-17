@@ -25,26 +25,6 @@ import java.util.Map;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.pos;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot;
 
-/**
- * Loads {@code CutsceneDefinition}s from {@code data/<namespace>/storymodengine/cutscenes/*.json}
- * — the same {@code SimpleJsonResourceReloadListener} mechanism every vanilla data-driven system
- * (loot tables, recipes) already uses, registered via {@code AddReloadListenerEvent} in {@link
- * CinematicJsonBootstrap}. Every JSON file is parsed straight into the *same* {@code
- * CutsceneDefinition.Builder} a Java-authored cutscene already goes through — one validation path,
- * not a parallel one — then registered into {@code CutsceneRegistry} exactly like {@code
- * @AutoCutscene} does; from the rest of the system's point of view there is no difference between a
- * code-defined and a JSON-defined cutscene.
- *
- * <p><b>Not representable in JSON, by design</b>: {@code EventTrack} (arbitrary {@code
- * Supplier<Event>}) and {@code ActionTrack} (arbitrary {@code Consumer<ServerPlayer>>}) — both are
- * genuinely Java code, not data, and a JSON cutscene simply omits them. Everything else (shots,
- * actors, subtitles, sounds, fades, triggers, markers, skip policy) is plain data and fully
- * supported.
- *
- * <p>A malformed file is logged and skipped — one bad cutscene never prevents every other file (or
- * the reload itself) from loading, the same fail-soft discipline {@code CinematicManager#tick()}
- * already applies to a throwing cue.
- */
 public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
 
     public CutsceneJsonLoader() {
@@ -67,23 +47,10 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
         EngineLog.channel("Cinematic").info("[JSON] Loaded {} cutscene(s) from data packs", loaded);
     }
 
-    /**
-     * {@code o.has(key)} alone is true even for an explicit JSON {@code null} (a natural way to
-     * write "no value" by hand), which {@code GsonHelper}'s getters then reject with a confusing
-     * {@code JsonSyntaxException} rather than treating it the same as the key being absent — this
-     * treats the two identically everywhere an optional field is checked below.
-     */
     private static boolean hasNonNull(JsonObject o, String key) {
         return o.has(key) && !o.get(key).isJsonNull();
     }
 
-    /**
-     * The parsing entry point — {@code public} (not just used internally by {@link #apply}) so
-     * {@code cinematic.example.CutscenePlayJsonCommand} can parse a raw file straight off disk
-     * (e.g. one written by {@code cinematic.client.CameraRecorderCommands}) without needing it to
-     * sit inside a real data pack and go through a full {@code /reload} first — same parser, same
-     * validation, just a different source for the {@code JsonObject}.
-     */
     public static CutsceneDefinition parse(ResourceLocation id, JsonObject root) {
         CutsceneDefinition.Builder builder = CutsceneDefinition.define(id)
                 .duration(GsonHelper.getAsInt(root, "duration"));

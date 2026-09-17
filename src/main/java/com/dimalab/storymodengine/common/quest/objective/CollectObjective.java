@@ -4,7 +4,6 @@ import com.dimalab.storymodengine.common.flow.Flow;
 import com.dimalab.storymodengine.common.quest.bridgeevent.ItemCollectedEvent;
 import net.minecraft.resources.ResourceLocation;
 
-/** {@code Objective.collect(itemId, count)} — ground pickups only, see {@code ItemCollectedEvent}'s own Javadoc for the documented scope limit. */
 final class CollectObjective implements Objective {
 
     private final String id;

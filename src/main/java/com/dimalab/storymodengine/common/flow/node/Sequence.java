@@ -7,12 +7,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Runs its children one at a time, in order. A completed child advances to the next; a failed
- * child fails the whole sequence immediately — later children are never started. Children are
- * instantiated lazily, one at a time, right before each starts (not all upfront), so a sequence
- * that fails early never even builds the nodes it never reached.
- */
 public final class Sequence extends Node {
 
     private final List<Flow> children;
@@ -51,7 +45,6 @@ public final class Sequence extends Node {
                 fail();
             }
             default -> {
-                // still RUNNING — nothing to do this tick
             }
         }
     }

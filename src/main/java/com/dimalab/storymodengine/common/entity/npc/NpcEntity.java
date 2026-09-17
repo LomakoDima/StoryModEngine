@@ -46,6 +46,10 @@ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.SimpleContainer;
+import com.dimalab.storymodengine.common.container.ContainerNbt;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -55,21 +59,10 @@ import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
-/**
- * A story NPC: a character that wears a glTF model, behaves the way it is told to, and persists.
- *
- * <p>Modelled on how HollowEngine builds its own NPC, with the same central idea — <b>what an NPC is
- * belongs to the entity, not to its class</b>. Its model, its behaviour and how solid it is are all
- * synced values that can change at runtime, so one registered entity type serves a guard, a
- * shopkeeper and a monster. The mob this replaces hardcoded its model name inside the renderer and
- * its hostility inside {@code registerGoals}, which meant a second character required a second entity
- * class and a second renderer.
- *
- * <p>Only the model's <b>name</b> is ever sent; geometry lives in the resource pack on both sides —
- * the same principle {@code DialogueStepPacket} follows.
- */
 public class NpcEntity extends PathfinderMob {
 
     private static final EntityDataAccessor<String> MODEL =
@@ -84,37 +77,21 @@ public class NpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<String> SKIN_OWNER =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
-    /** The {@code npc_*} script commands' lookup key (see {@code NpcLookup}) — distinct from the player-facing {@link #getCustomName()} component, which is cosmetic and can change or be absent. */
     private static final EntityDataAccessor<String> SCRIPT_NAME =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> ANIMATION_MODE =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.INT);
-    /**
-     * A synced mirror of {@code getTarget() != null} — see {@link #setTarget} for why {@code
-     * Mob.target} itself can't be read directly for this. Client-visible, unlike the plain field it
-     * mirrors.
-     */
     private static final EntityDataAccessor<Boolean> HAS_TARGET =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.BOOLEAN);
-    /** Drives {@code query.is_breaking_block} (see {@code QueryTable}) — same synced-boolean shape as {@link #HAS_TARGET}, set by {@link NpcDestroyBlockGoal} while it's actually mid-break, not merely walking toward the target. */
     private static final EntityDataAccessor<Boolean> IS_BREAKING_BLOCK =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.BOOLEAN);
 
-    /**
-     * Pathfinding measures a mob in whole blocks as {@code floor(height + 1)}, so anything at or over
-     * 2.0 becomes a three-block-tall pathfinder that will not walk through an ordinary doorway. A
-     * humanoid model that measures slightly over two blocks is clamped just under the line rather than
-     * being quietly unable to enter buildings.
-     */
     private static final float DOORWAY_SAFE_HEIGHT = 1.99F;
     private static final float MAX_HEIGHT = 4.0F;
     public static final float DEFAULT_BODY_WIDTH = 0.6F;
-    /** Synced-field sentinel meaning "no manual width override — auto-derive from the model." */
     public static final float AUTO_BODY_WIDTH = -1F;
-    /** Floor for an auto-derived width, guarding against a degenerate near-zero footprint. */
     private static final float MIN_BODY_WIDTH = 0.1F;
 
-    /** How far away an NPC still notices and watches a player. Vanilla's idle glance goal uses 8; a character should notice you sooner. */
     private static final float LOOK_RANGE = 16.0F;
 
     private EntityDimensions dimensions = EntityDimensions.scalable(DEFAULT_BODY_WIDTH, 1.95F);
@@ -129,53 +106,21 @@ public class NpcEntity extends PathfinderMob {
     @Override
     protected PathNavigation createNavigation(Level level) {
         SmoothGroundNavigation navigation = new SmoothGroundNavigation(this, level);
-        // Only lets the pathfinder route THROUGH a door node (see WalkNodeEvaluator's own
-        // setCanPassDoors(true), already set in SmoothGroundNavigation#createPathFinder) — actually
-        // swinging a door open is a separate vanilla concept (DoorInteractGoal/OpenDoorGoal, added
-        // below in applyBehavior) that also needs this flag on, verified directly in
-        // GroundPathNavigation.canOpenDoors()/DoorInteractGoal.canUse().
         navigation.setCanOpenDoors(true);
         return navigation;
     }
 
-    /**
-     * {@code attackAnim}/{@code swingTime} — what {@code query.is_swinging} reads (see {@code
-     * QueryTable}), and what drives the animation controller's {@code attack} state — is only ever
-     * advanced by {@link #updateSwingTime()}. Verified directly against the decompiled source: {@code
-     * LivingEntity} itself never calls it; the only two callers in all of vanilla are {@code
-     * Player.serverAiStep()} (why a player's own swing animates) and, tellingly, {@code
-     * RemotePlayer.aiStep()} — an explicit, unconditional call Mojang added specifically so a
-     * <i>remote</i> player's swing still animates for everyone watching. Ordinary {@code Mob} has no
-     * such call anywhere, so without this override an NPC's own {@code swing()} (triggered by {@code
-     * MeleeAttackGoal}) sets {@code swinging=true} but {@code attackAnim} would silently stay at 0
-     * forever — {@code is_swinging} always false, the attack state never reached. This mirrors {@code
-     * RemotePlayer}'s own fix exactly, just applied to a {@code Mob} instead of a {@code Player}.
-     */
     @Override
     public void aiStep() {
         super.aiStep();
         updateSwingTime();
     }
 
-    /**
-     * Vanilla's own persistent-mob upkeep: {@code Mob.checkDespawn()}'s final {@code else} branch
-     * resets {@code noActionTime} to 0 whenever {@code isPersistenceRequired() ||
-     * requiresCustomPersistence()} — both true here — and nothing else ever calls it for a mob that
-     * extends {@code PathfinderMob} directly. Without this, {@code noActionTime} (incremented
-     * unconditionally every tick by {@code Mob.serverAiStep()}) climbs past 100 within about five
-     * seconds and never comes back down, which permanently blocks {@code WaterAvoidingRandomStrollGoal}
-     * (vanilla {@code RandomStrollGoal.canUse()} refuses once {@code getNoActionTime() >= 100}) for the
-     * rest of the NPC's life — confirmed against the real decompiled source, not guessed. The branch
-     * that can actually {@code discard()} the entity requires the opposite of both persistence checks
-     * above, so this can never despawn an NPC.
-     */
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
         checkDespawn();
     }
-
-    // ---- synced state ----
 
     @Override
     protected void defineSynchedData() {
@@ -192,25 +137,10 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.define(IS_BREAKING_BLOCK, false);
     }
 
-    /**
-     * {@code query.has_target}'s real source (see {@code QueryTable}) — deliberately not {@code
-     * Mob.getTarget() != null} read straight from the client. {@code Mob.target} is a plain field,
-     * never a {@code SynchedEntityData} accessor (verified against source), so it's always {@code
-     * null} on the client regardless of what the server is doing. {@code Mob.isAggressive()} looked
-     * like the fix (it genuinely is synced), but {@code MeleeAttackGoal.canContinueToUse()} — with
-     * {@code followingTargetEvenIfNotSeen=false}, what this engine's NPCs use — returns {@code
-     * !navigation.isDone()}, which goes false the instant the NPC arrives within melee range and stops
-     * moving; the goal then stops (clearing aggressive) and only restarts on its own ~1-second {@code
-     * canUse()} cooldown, so aggressive itself flickers throughout the stationary part of a fight, not
-     * just between individual swings. Overriding {@link #setTarget} to mirror it into a dedicated
-     * synced field sidesteps that goal-internal churn entirely — this reflects "does this NPC have a
-     * target at all," independent of which specific goal currently considers itself active.
-     */
     public boolean hasTarget() {
         return this.entityData.get(HAS_TARGET);
     }
 
-    /** {@code query.is_breaking_block}'s real source (see {@code QueryTable}) — set only by {@link NpcDestroyBlockGoal}, once the NPC is actually mid-break rather than still walking toward the target. */
     public boolean isBreakingBlock() {
         return this.entityData.get(IS_BREAKING_BLOCK);
     }
@@ -238,14 +168,9 @@ public class NpcEntity extends PathfinderMob {
         }
     }
 
-    // ---- scripted combat weapon (npc_set_combat_weapon / npc_clear_combat_weapon) ----
-
-    /** Item id to draw into the main hand the instant a target is acquired, or {@code null} for "no auto-draw" (the default — every existing script keeps its current manual-only equip behavior). */
     @Nullable
     private String combatWeaponItemId;
-    /** Whether losing the target puts back whatever was held before the weapon was drawn. Per-call, not hardcoded — a guard keeping the sword out and a villager returning to a hoe are both legitimate scripted beats. */
     private boolean restorePreviousWeapon = true;
-    /** Captured only while a drawn weapon is "on loan" — {@code null} whenever no weapon is currently out because of this feature. */
     @Nullable
     private ItemStack preTargetMainHand;
 
@@ -282,7 +207,6 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.set(HITBOX_MODE, mode.ordinal());
     }
 
-    /** The clip this NPC is playing, or empty for none. The renderer reads it; nothing here interprets it. */
     public String animation() {
         return this.entityData.get(ANIMATION);
     }
@@ -291,7 +215,6 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.set(ANIMATION, animation == null ? "" : animation);
     }
 
-    /** How {@link #animation()}'s clip should play — see {@code npc_play_once}/{@code npc_play_freeze}/{@code npc_play_looped}. */
     public NpcAnimationMode animationMode() {
         return NpcAnimationMode.byOrdinal(this.entityData.get(ANIMATION_MODE));
     }
@@ -304,12 +227,10 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.set(BODY_WIDTH, width);
     }
 
-    /** Clears a manual width override — reverts to the model's own auto-derived footprint. */
     public void resetBodyWidth() {
         this.entityData.set(BODY_WIDTH, AUTO_BODY_WIDTH);
     }
 
-    /** A real player's name or UUID to render this NPC's {@code "skin"} material as, or empty for none. See {@code client.model.PlayerSkinSource}. */
     public String skinOwner() {
         return this.entityData.get(SKIN_OWNER);
     }
@@ -318,7 +239,6 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.set(SKIN_OWNER, nameOrUuid == null ? "" : nameOrUuid);
     }
 
-    /** The {@code npc_*} script commands' identifier for this specific spawned NPC — see {@code NpcLookup}. Empty for an NPC that was never spawned by a script (e.g. the old {@code /sme npc spawn}). */
     public String scriptName() {
         return this.entityData.get(SCRIPT_NAME);
     }
@@ -327,12 +247,8 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.set(SCRIPT_NAME, name == null ? "" : name);
     }
 
-    // ---- scripted look override (npc_look_at_player / npc_look_at_pos / npc_stop_look) ----
-
-    /** Non-null while a script has overridden {@link NpcLookAtGoal}'s own nearest-player logic with a fixed point. Server-only — never synced, since only that goal's own {@code tick()} reads it. */
     @Nullable
     private Vec3 lookOverridePos;
-    /** Non-null while the override target is a specific player rather than a fixed point; re-resolved to a live entity every tick rather than cached, so a relogging player doesn't leave a stale reference. */
     @Nullable
     private UUID lookOverridePlayer;
 
@@ -361,9 +277,6 @@ public class NpcEntity extends PathfinderMob {
         this.lookOverridePlayer = null;
     }
 
-    // ---- scripted follow target (npc_follow_player / npc_stop_move) ----
-
-    /** Non-null while {@link com.dimalab.storymodengine.common.entity.ai.NpcFollowGoal} is actively repathing toward this player. Server-only, same reasoning as the look override above. */
     @Nullable
     private UUID followTarget;
 
@@ -376,12 +289,8 @@ public class NpcEntity extends PathfinderMob {
         this.followTarget = playerId;
     }
 
-    // ---- scripted item collection (npc_collect_items / npc_stop_collect) ----
-
-    /** Item id to seek (empty string = any item), or {@code null} while not collecting. Read every cycle by {@link com.dimalab.storymodengine.common.entity.ai.NpcCollectItemsGoal}. */
     @Nullable
     private String collectFilter;
-    /** Resolved once in {@link #setCollectFilter}, not re-resolved per pickup check — {@code null} for "any item" or when not collecting. */
     @Nullable
     private Item collectItem;
     private double collectRadius = 8.0D;
@@ -404,22 +313,13 @@ public class NpcEntity extends PathfinderMob {
         this.collectRadius = radius;
     }
 
-    /**
-     * The real gate vanilla's own passive pickup (see {@code Mob.aiStep()}'s {@code
-     * canPickUpLoot()} scan, confirmed by reading the decompiled source) checks per candidate item —
-     * default {@code Mob} behavior wants every item unconditionally ({@code wantsToPickUp} defaults to
-     * {@code canHoldItem}, which defaults to {@code true}), which is exactly why enabling {@code
-     * canPickUpLoot} alone during {@code npc_collect_items} was scooping up whatever else happened to
-     * be nearby (dirt sitting next to the intended stick) instead of respecting the collect filter.
-     * Narrowing this hook — not reimplementing pickup — means every other vanilla mechanic
-     * (reach distance, pickup delay, equip-slot logic, item events) still runs untouched; only *which*
-     * items this NPC is willing to take changes. Outside an active collection ({@code collectFilter ==
-     * null}), behavior is exactly what {@code npc_set_pickup} originally provided — unrestricted.
-     */
     @Override
     public boolean wantsToPickUp(ItemStack stack) {
+        if (inventory.getContainerSize() > 0 && !inventory.canAddItem(stack)) {
+            return false;
+        }
         if (collectFilter == null) {
-            return super.wantsToPickUp(stack);
+            return inventory.getContainerSize() > 0 || super.wantsToPickUp(stack);
         }
         return collectFilter.isEmpty() || (collectItem != null && stack.is(collectItem));
     }
@@ -428,53 +328,99 @@ public class NpcEntity extends PathfinderMob {
         return raw.contains(":") ? new ResourceLocation(raw) : new ResourceLocation("minecraft", raw);
     }
 
-    // ---- movement channel (npc_move_to / npc_follow_player / npc_stop_move / npc_collect_items) ----
+    private SimpleContainer inventory = new SimpleContainer(0);
 
-    /** Bumped by {@link #beginMovementChannel}; a running {@code NpcMoveToTask} compares this against the value it captured when it started to notice it's been superseded. */
+    private final Map<String, int[]> tradeUses = new HashMap<>();
+
+    public SimpleContainer inventory() {
+        return inventory;
+    }
+
+    public void setInventorySize(int size) {
+        int clamped = Math.max(0, Math.min(size, 54));
+        if (clamped == inventory.getContainerSize()) {
+            return;
+        }
+        SimpleContainer resized = new SimpleContainer(clamped);
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            if (i < clamped) {
+                resized.setItem(i, stack);
+            } else if (!level().isClientSide) {
+                spawnAtLocation(stack);
+            }
+        }
+        inventory = resized;
+    }
+
+    public int[] tradeUses(String tradeName) {
+        int[] uses = tradeUses.get(tradeName);
+        return uses == null ? new int[0] : uses.clone();
+    }
+
+    public void setTradeUses(String tradeName, int[] uses) {
+        tradeUses.put(tradeName, uses.clone());
+    }
+
+    public void clearTradeUses() {
+        tradeUses.clear();
+    }
+
+    @Override
+    protected void pickUpItem(ItemEntity itemEntity) {
+        if (inventory.getContainerSize() == 0) {
+            super.pickUpItem(itemEntity);
+            return;
+        }
+        ItemStack stack = itemEntity.getItem();
+        int before = stack.getCount();
+        ItemStack rest = inventory.addItem(stack.copy());
+        int taken = before - rest.getCount();
+        if (taken <= 0) {
+            return;
+        }
+        onItemPickup(itemEntity);
+        take(itemEntity, taken);
+        stack.shrink(taken);
+        if (stack.isEmpty()) {
+            itemEntity.discard();
+        }
+    }
+
+    @Override
+    protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
+        super.dropCustomDeathLoot(source, looting, recentlyHit);
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.removeItemNoUpdate(i);
+            if (!stack.isEmpty()) {
+                spawnAtLocation(stack);
+            }
+        }
+    }
+
     private long movementGeneration = 0L;
 
     public long movementGeneration() {
         return movementGeneration;
     }
 
-    /**
-     * True while {@code npc_move_to} is driving navigation directly with {@code
-     * getNavigation().moveTo(...)} rather than through a registered {@code Goal} — which means it
-     * holds no {@code Goal.Flag.MOVE} lock vanilla's own goal selector would otherwise use to keep
-     * {@code WaterAvoidingRandomStrollGoal} off the navigation. {@link NpcRandomStrollGoal} checks this
-     * itself; {@link NpcFollowGoal} needs no equivalent since it IS a real {@code Goal} with that flag,
-     * so vanilla's own mutual exclusion already covers it.
-     */
     private boolean scriptNavigationActive = false;
 
     public boolean isScriptNavigationActive() {
         return scriptNavigationActive && !getNavigation().isDone();
     }
 
-    /** Call right after issuing a raw {@code navigation.moveTo(...)} from a script command — after {@link #beginMovementChannel()} has already cleared the flag for whatever came before. */
     public void markScriptNavigationActive() {
         scriptNavigationActive = true;
     }
 
-    /**
-     * Bumps {@link #movementGeneration} without touching navigation or the follow goal — for a goal
-     * that legitimately takes over movement outside the script channel (combat) rather than being
-     * blocked from it (wandering, see {@link NpcRandomStrollGoal}). Lets an {@code NpcMoveToTask}
-     * already awaiting the move it just interrupted resolve as {@code CANCELLED} instead of a
-     * misleading {@code FAILURE} that reads as "got stuck".
-     */
     public void noteExternalMovementTakeover() {
         movementGeneration++;
     }
 
-    /**
-     * Hands the MOVEMENT channel to whoever is calling this — cuts off the previous owner (follow
-     * goal + navigation) and bumps the generation counter, so any {@code NpcMoveToTask} already
-     * awaiting an earlier move (see {@code SequenceCompiler#compileAwaitableMoveTo}) notices next
-     * tick that it's been superseded and resolves as cancelled instead of silently fighting the new
-     * command for control of the navigation. Every {@code npc_move_to}/{@code npc_follow_player}/
-     * {@code npc_stop_move} calls this first, before doing anything of its own.
-     */
     public void beginMovementChannel() {
         movementGeneration++;
         scriptNavigationActive = false;
@@ -485,9 +431,6 @@ public class NpcEntity extends PathfinderMob {
         getNavigation().stop();
     }
 
-    // ---- scripted block destruction (npc_break_block) ----
-
-    /** Non-null while {@link NpcDestroyBlockGoal} is walking to and/or actively breaking this position. */
     @Nullable
     private BlockPos destroyBlockTarget;
     private boolean destroyBlockRequireTool = true;
@@ -509,7 +452,6 @@ public class NpcEntity extends PathfinderMob {
         this.destroyBlockRequireTool = requireTool;
     }
 
-    /** Same on-demand-add shape as {@link #ensureCollectGoal()} — priority 3, alongside it (mutually exclusive in practice since both claim {@code Flag.MOVE} and are only ever driven by one script command at a time). */
     public void ensureDestroyBlockGoal() {
         boolean present = this.goalSelector.getAvailableGoals().stream()
                 .anyMatch(g -> g.getGoal() instanceof NpcDestroyBlockGoal);
@@ -526,9 +468,6 @@ public class NpcEntity extends PathfinderMob {
                 .ifPresent(g -> this.goalSelector.removeGoal(g));
     }
 
-    // ---- scripted block placement (npc_place_block) ----
-
-    /** Non-null while {@link NpcPlaceBlockGoal} is walking to and/or about to place at this position. */
     @Nullable
     private BlockPos placeBlockTarget;
     private Direction placeBlockFacing = Direction.UP;
@@ -550,7 +489,6 @@ public class NpcEntity extends PathfinderMob {
         this.placeBlockFacing = facing;
     }
 
-    /** Same on-demand-add shape as {@link #ensureDestroyBlockGoal()} — priority 3, alongside it. */
     public void ensurePlaceBlockGoal() {
         boolean present = this.goalSelector.getAvailableGoals().stream()
                 .anyMatch(g -> g.getGoal() instanceof NpcPlaceBlockGoal);
@@ -567,15 +505,6 @@ public class NpcEntity extends PathfinderMob {
                 .ifPresent(g -> this.goalSelector.removeGoal(g));
     }
 
-    /**
-     * A cached, per-NPC {@link ServerPlayer} used only to drive real vanilla item-use pipelines
-     * ({@code ServerPlayerGameMode.handleBlockBreakAction}, {@code ItemStack.useOn}) that otherwise
-     * hard-require a {@code Player} instance — {@code FakePlayerFactory.get} already caches by
-     * {@code (level, profile)} (verified against Forge's own source), so no separate field is needed
-     * here; using this NPC's own {@link #getUUID()} as the profile id keeps one stable fake player per
-     * NPC. Position/rotation/held-item are refreshed on every call since the real NPC moves between
-     * calls and the fake player otherwise wouldn't.
-     */
     public ServerPlayer fakePlayer() {
         ServerLevel level = (ServerLevel) level();
         ServerPlayer fake = FakePlayerFactory.get(level, new GameProfile(getUUID(), "npc"));
@@ -596,19 +525,6 @@ public class NpcEntity extends PathfinderMob {
         }
     }
 
-    // ---- size, taken from the model ----
-
-    /**
-     * Both dimensions come from the model by default. Height is always the full bind-pose extent
-     * ({@link ModelBounds#sizeY}). Width uses {@link ModelPhysics#footprint} instead of the full
-     * extent — a humanoid mesh in its bind pose is often as wide as its outstretched arms, and a
-     * hitbox that wide feels bloated and blocks doorways; a model's own {@code .smemeta} sidecar
-     * names which of its own nodes to leave out of that measurement for exactly this reason (see
-     * {@code ModelBounds#footprint}'s own doc — a model that declares nothing there is unaffected). A
-     * manual {@link #setBodyWidth} override — a positive value in {@link #BODY_WIDTH} rather than the
-     * {@link #AUTO_BODY_WIDTH} sentinel — always wins over the auto-derived width, same as before this
-     * was auto-derived at all.
-     */
     private void refreshModelDimensions() {
         String name = modelName();
         float explicitWidth = this.entityData.get(BODY_WIDTH);
@@ -619,10 +535,6 @@ public class NpcEntity extends PathfinderMob {
         }
         ModelBounds bounds = ModelPhysics.bounds(name);
         float height = bounds.isEmpty() ? 1.95F : bounds.sizeY();
-        // The upper bound has to be 3.0F, not 2.0F: per this class's own DOORWAY_SAFE_HEIGHT doc,
-        // ANY height at or over 2.0 already becomes a three-block-tall pathfinder (floor(height+1)),
-        // so the whole [2.0, 3.0) band still needs squeezing to fit a doorway, not just (1.99, 2.0) —
-        // that off-by-one-tier upper bound was exactly why a 2.09-tall model stayed unclamped.
         if (height > DOORWAY_SAFE_HEIGHT && height < 3.0F) {
             height = DOORWAY_SAFE_HEIGHT;
         }
@@ -643,19 +555,11 @@ public class NpcEntity extends PathfinderMob {
         return dimensions;
     }
 
-    // ---- behaviour ----
-
     @Override
     protected void registerGoals() {
         applyBehavior();
     }
 
-    /**
-     * Rebuilds the goal list for the current {@link NpcBehavior}. Goals normally get registered once,
-     * in the constructor, before any synced value is known — so a behaviour that can change at runtime
-     * has to be able to re-register them, which is what makes one entity type able to be a villager or
-     * a monster.
-     */
     private void applyBehavior() {
         if (this.goalSelector == null || this.targetSelector == null || level().isClientSide) {
             return;
@@ -666,10 +570,6 @@ public class NpcEntity extends PathfinderMob {
 
         NpcBehavior behavior = behavior();
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        // Present for every behaviour, same as FloatGoal above — an NPC that can't open a door in its
-        // own way is stuck at it regardless of hostility. canUse() itself already gates on the mob
-        // having bumped into something on its current path (see DoorInteractGoal), so this never fires
-        // for an NPC that never needs a door.
         this.goalSelector.addGoal(1, new OpenDoorGoal(this, true));
 
         if (behavior == NpcBehavior.HOSTILE) {
@@ -677,7 +577,6 @@ public class NpcEntity extends PathfinderMob {
             this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
             this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
         } else if (behavior == NpcBehavior.PASSIVE) {
-            // Fights back if struck, but never picks the fight — the difference between a guard and a monster.
             this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
             this.goalSelector.addGoal(1, new NpcMeleeAttackGoal(this, 1.0D, false));
         }
@@ -685,16 +584,10 @@ public class NpcEntity extends PathfinderMob {
         if (behavior != NpcBehavior.STATIONARY) {
             this.goalSelector.addGoal(5, new NpcRandomStrollGoal(this, 1.0D));
         }
-        // Ours, not vanilla's LookAtPlayerGoal: that one only starts on ~2% of ticks and hands the
-        // head straight back to the random look-around, which reads as an NPC that never looks at you.
         this.goalSelector.addGoal(6, new NpcLookAtGoal(this, LOOK_RANGE));
-        // Only runs when nobody is around for the goal above to watch.
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
     }
 
-    // ---- scripted follow goal (npc_follow_player / npc_stop_move) ----
-
-    /** Adds {@code NpcFollowGoal} if it isn't already in the goal list — {@code applyBehavior} rebuilds the whole list on a behavior change, so this can't just be added once in the constructor. */
     public void ensureFollowGoal() {
         boolean present = this.goalSelector.getAvailableGoals().stream()
                 .anyMatch(g -> g.getGoal() instanceof NpcFollowGoal);
@@ -711,9 +604,6 @@ public class NpcEntity extends PathfinderMob {
                 .ifPresent(g -> this.goalSelector.removeGoal(g));
     }
 
-    // ---- scripted item-collection goal (npc_collect_items / npc_stop_collect) ----
-
-    /** Same on-demand-add shape as {@link #ensureFollowGoal()} — priority 3, between follow (2) and stroll (5). */
     public void ensureCollectGoal() {
         boolean present = this.goalSelector.getAvailableGoals().stream()
                 .anyMatch(g -> g.getGoal() instanceof NpcCollectItemsGoal);
@@ -730,13 +620,6 @@ public class NpcEntity extends PathfinderMob {
                 .ifPresent(g -> this.goalSelector.removeGoal(g));
     }
 
-    /**
-     * Makes sure something actually acts on {@link #setTarget} — {@link NpcBehavior#STATIONARY}
-     * registers no {@code MeleeAttackGoal} at all, so setting a target on one used to store the field
-     * and then visibly do nothing. A script explicitly commanding a target is asking for the NPC to
-     * engage, so the goal is added on demand rather than the command silently no-opping; the
-     * behaviour's own "never wanders on its own" meaning is untouched, since no stroll goal is added.
-     */
     public void ensureAttackGoal() {
         boolean present = this.goalSelector.getAvailableGoals().stream()
                 .anyMatch(g -> g.getGoal() instanceof MeleeAttackGoal);
@@ -745,16 +628,6 @@ public class NpcEntity extends PathfinderMob {
         }
     }
 
-    /**
-     * {@code onInteract { }}/{@code onShiftInteract { }} — {@code Mob.interact(Player,
-     * InteractionHand)} itself is {@code final}; this is the correct override point (verified against
-     * the decompiled source). Shift is checked first so a Shift+right-click NPC with both blocks
-     * declared runs {@code onShiftInteract}, not {@code onInteract} — a plain click always falls
-     * through to {@code onInteract} unchanged, exactly as before this method knew about shift at all.
-     * Only fires for an NPC that was spawned by a script and whose declaration named the matching
-     * body — every other NPC (spawned via the plain {@code /sme npc spawn} command, or one whose
-     * block declared neither) falls through to vanilla's own default, unremarkable {@code PASS}.
-     */
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (!level().isClientSide && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && !scriptName().isEmpty()) {
@@ -772,8 +645,6 @@ public class NpcEntity extends PathfinderMob {
         }
         return super.mobInteract(player, hand);
     }
-
-    // ---- collision, from the hitbox mode ----
 
     @Override
     public boolean canBeCollidedWith() {
@@ -797,8 +668,6 @@ public class NpcEntity extends PathfinderMob {
         return hitboxMode() != NpcHitboxMode.GHOST && !isRemoved();
     }
 
-    // ---- persistence: a story character does not wander off or despawn ----
-
     @Override
     public boolean removeWhenFarAway(double distance) {
         return false;
@@ -809,18 +678,11 @@ public class NpcEntity extends PathfinderMob {
         return true;
     }
 
-    /**
-     * Despite the name, this is a per-tick pitch turn-<i>speed</i>, not an absolute limit — see {@link
-     * com.dimalab.storymodengine.common.entity.ai.SmoothLookControl}, which is what actually bounds how
-     * far the head can tilt now ({@code MAX_HEAD_PITCH_DEGREES}, 70°). 40°/tick reaches any realistic
-     * target inside 1-2 ticks either way, which is why this is left at vanilla's own default.
-     */
     @Override
     public int getMaxHeadXRot() {
         return 40;
     }
 
-    /** Real cervical-spine yaw range is commonly cited around 80 degrees to each side of center before it reads as an unnatural, owl-like twist — 75 here used to just be vanilla's own unmodified default reused without a real reason; this is the same margin, chosen deliberately instead. */
     @Override
     public int getMaxHeadYRot() {
         return 80;
@@ -831,8 +693,6 @@ public class NpcEntity extends PathfinderMob {
         return 10;
     }
 
-    // ---- saving ----
-
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
@@ -842,6 +702,11 @@ public class NpcEntity extends PathfinderMob {
         tag.putString("Animation", animation());
         tag.putFloat("BodyWidth", this.entityData.get(BODY_WIDTH));
         tag.putString("SkinOwner", skinOwner());
+        tag.putInt("InventorySize", inventory.getContainerSize());
+        tag.put("Inventory", ContainerNbt.save(inventory));
+        CompoundTag uses = new CompoundTag();
+        tradeUses.forEach(uses::putIntArray);
+        tag.put("TradeUses", uses);
     }
 
     @Override
@@ -865,9 +730,17 @@ public class NpcEntity extends PathfinderMob {
         if (tag.contains("SkinOwner")) {
             setSkinOwner(tag.getString("SkinOwner"));
         }
+        if (tag.contains("InventorySize")) {
+            inventory = new SimpleContainer(Math.max(0, Math.min(tag.getInt("InventorySize"), 54)));
+            ContainerNbt.load(inventory, ContainerNbt.list(tag, "Inventory"), stack -> { });
+        }
+        tradeUses.clear();
+        CompoundTag uses = tag.getCompound("TradeUses");
+        for (String trade : uses.getAllKeys()) {
+            tradeUses.put(trade, uses.getIntArray(trade));
+        }
     }
 
-    /** Saved as names rather than ordinals, so reordering an enum can't silently turn every saved guard into a monster. */
     private static <E extends Enum<E>> E parseOr(Class<E> type, String name, E fallback) {
         try {
             return Enum.valueOf(type, name);
@@ -880,8 +753,6 @@ public class NpcEntity extends PathfinderMob {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.25D)
-                // 16 is Mob's default and it is short: the NPC forgets a target barely past melee
-                // range and re-paths constantly. 35 is what vanilla's hostile mobs use.
                 .add(Attributes.FOLLOW_RANGE, 35.0D)
                 .add(Attributes.ATTACK_DAMAGE, 2.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 0.0D)

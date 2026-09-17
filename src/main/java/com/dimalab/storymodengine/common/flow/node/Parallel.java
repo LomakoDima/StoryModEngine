@@ -7,22 +7,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Starts every child at once; completes once all children have completed, fails as soon as any one
- * child fails. The moment that happens, every other still-{@code RUNNING} child is genuinely
- * {@link #cancel(FlowContext) cancelled} — not silently abandoned — specifically so a sibling
- * holding an external resource (an {@code EventWaiter}'s EventBus subscription, a future {@code
- * Task}) always gets to release it via its own {@code onCancel}, never leaking. No {@code Race}/
- * {@code First}/{@code N-of-M} policies — just this one, deliberately simple rule. "Parallel" here
- * means concurrent logical execution within one engine tick, never OS threads — see {@code
- * FlowManager}'s threading notes.
- *
- * <p>Faithfully persists several simultaneously-active children: {@link #collect} records one
- * {@link NodeSnapshot} per child (its own terminal state, or a full recursive snapshot if still
- * running), and {@link #restore} replays that per child — an already-completed sibling is jumped
- * straight to {@code COMPLETED} via {@code forceState} without re-running its action, and a still-
- * running sibling resumes exactly where it left off, including through its own nested composites.
- */
 public final class Parallel extends Node {
 
     private final List<Flow> childFlows;
@@ -102,9 +86,6 @@ public final class Parallel extends Node {
             if (restoredIndices.contains(i)) {
                 children.get(i).restore(childPath, all, context);
             } else {
-                // No recorded entry for this child at all — shouldn't normally happen (every child
-                // is started the instant Parallel itself starts) but resuming it fresh is the safe
-                // fallback rather than leaving it permanently NOT_STARTED.
                 children.get(i).start(context);
             }
         }

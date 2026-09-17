@@ -8,21 +8,6 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Gives every {@code @AutoContent}-discovered {@link SimpleParticleType} a working renderer
- * ({@link AutoParticle}) without the mod author writing any client code for it — the same "just
- * works by convention" deal {@code AutoFluidType} gives fluids.
- *
- * <p>{@code RegisterParticleProvidersEvent} only ever fires on the logical client (verified against
- * its own Javadoc), but merely referencing its class in code that also runs on a dedicated server
- * is safe — Forge deliberately leaves this event class itself free of {@code @OnlyIn} for exactly
- * that reason. What is <em>not</em> safe on a dedicated server is loading {@link AutoParticle} (a
- * true {@code @OnlyIn(Dist.CLIENT)} type, extending {@code TextureSheetParticle}), which is why
- * {@link #register} is only ever called from behind the {@code Dist.CLIENT} check in {@code
- * EngineBootstrap} — evaluating {@code AutoParticle.Provider::new} anywhere in this class's own
- * bytecode is exactly what would force that class to resolve, so this class must never be reached
- * on a server.
- */
 public final class AutoParticleRegistration {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AutoParticleRegistration.class);

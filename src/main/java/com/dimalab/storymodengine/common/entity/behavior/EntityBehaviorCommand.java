@@ -18,12 +18,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Optional;
 
-/**
- * {@code /sme entity follow|stopfollow|lookat|stoplookat <target> ...} — {@link
- * GenericBehaviorCommands}'s fast-iteration debug counterpart, same role every other script command's
- * debug sibling already has in this codebase. Single-target ({@code EntityArgument.entity()}), unlike
- * {@code ModelAttachCommand}'s bulk selector — follow/look-at are naturally one-mob-at-a-time.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class EntityBehaviorCommand {
 

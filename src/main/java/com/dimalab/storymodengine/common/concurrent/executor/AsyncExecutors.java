@@ -7,15 +7,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Owns the three real thread pools (CPU/IO/SCHEDULED) plus a {@link MainThreadDispatcher}, for one
- * "session" — one Minecraft server lifetime. Instantiable rather than purely static, for two
- * reasons: (1) {@code integration.AsyncLifecycle} creates a fresh instance on every {@code
- * ServerStartingEvent} and installs it as {@link #current()}, so an integrated-server world
- * unload/reload gets genuinely live pools rather than reused shut-down ones; (2) a self-test can
- * build a throwaway instance via {@link #createForTest} and exercise the real start/shutdown
- * sequence against it without ever touching the pools other code is actively using.
- */
 public final class AsyncExecutors {
 
     public enum State { NOT_STARTED, RUNNING, SHUTTING_DOWN, TERMINATED }
@@ -28,17 +19,14 @@ public final class AsyncExecutors {
     private volatile ScheduledExecutorService scheduled;
     private final MainThreadDispatcher main = new MainThreadDispatcher();
 
-    /** The live session's pools — what {@code Async}'s own facade methods read. Before the first {@code ServerStartingEvent}, this is a fresh, {@code NOT_STARTED} instance whose {@link #isAccepting()} is {@code false}. */
     public static AsyncExecutors current() {
         return current;
     }
 
-    /** Called only by {@code integration.AsyncLifecycle} on {@code ServerStartingEvent}. */
     public static void installAsCurrent(AsyncExecutors executors) {
         current = executors;
     }
 
-    /** Builds and starts a throwaway instance for a self-test to exercise real start/shutdown against — never installed as {@link #current()}. */
     public static AsyncExecutors createForTest(ExecutorFactory factory) {
         AsyncExecutors executors = new AsyncExecutors();
         executors.start(factory);
@@ -60,7 +48,6 @@ public final class AsyncExecutors {
         return state == State.RUNNING;
     }
 
-    /** Returns whatever {@link ExecutorFactory} handed back for {@code CPU}/{@code IO} — a {@code ThreadPoolExecutor} today, not necessarily one once a Virtual Thread backend exists (see {@link ExecutorFactory}). {@link com.dimalab.storymodengine.common.concurrent.AsyncDebug} downcasts defensively for pool gauges; nothing else should assume the concrete type. */
     public ExecutorService executorFor(ExecutorKind kind) {
         return switch (kind) {
             case CPU -> cpu;
@@ -78,15 +65,12 @@ public final class AsyncExecutors {
         return main;
     }
 
-    /** The full shutdown sequence — see {@code integration.AsyncLifecycle} for when this is called and why each step exists. Idempotent. */
     public void shutdown() {
         if (state == State.TERMINATED) {
             return;
         }
         state = State.SHUTTING_DOWN;
 
-        // SCHEDULED never holds user work by design (it only ever hands bodies off to CPU/IO/MAIN),
-        // so discarding whatever's queued there outright is correct and instant.
         scheduled.shutdownNow();
 
         cpu.shutdown();

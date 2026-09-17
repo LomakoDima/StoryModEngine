@@ -8,15 +8,6 @@ import net.minecraft.world.entity.Mob;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * The {@code query.*}/{@code q.*} namespace — read-only numeric/boolean accessors mirroring
- * HollowEngine's own query table, mapped onto this project's actual (verified, not assumed) vanilla
- * {@link Entity}/{@link LivingEntity} getters and fields. Booleans read as {@code 1f}/{@code 0f}.
- *
- * <p>Built once into a static {@link Map}; entity-derived entries fall back to a same-named
- * {@link AnimEvalContext#variables} value when {@link AnimEvalContext#entity} is null (a preview with
- * no live entity), exactly like HE's {@code entityFloat}/{@code livingFloat} helpers.
- */
 public final class QueryTable {
 
     public static final Map<String, QueryAccessor> ENTRIES = build();
@@ -146,32 +137,10 @@ public final class QueryTable {
         living(t, "jump_boost_power", LivingEntity::getJumpBoostPower);
         living(t, "is_affected_by_potions", e -> bool(e.isAffectedByPotions()));
         living(t, "fall_flying_ticks", e -> (float) e.getFallFlyingTicks());
-        // Ticks since this entity's last AI-relevant action — the same counter vanilla checks against
-        // Mob.MAXIMUM_NO_ACTION_TIME/-family constants to decide despawn eligibility for some mobs.
         living(t, "no_action_time", e -> (float) e.getNoActionTime());
 
-        // Mob, not LivingEntity — every query below is declared on Mob, which LivingFloat's own
-        // signature (fixed to LivingEntity) can't reach directly. Every entity QueryTable actually
-        // evaluates against at runtime (context.entity, set every frame in GltfModelLayer.render) is
-        // an NpcEntity, a Mob subclass, so the instanceof below is always true in practice — same
-        // reasoning is_aggressive/has_target already relied on before this helper existed.
-        // Genuinely synced — DATA_MOB_FLAGS_ID, the same flag that gives a vanilla zombie its
-        // raised-arms pose — though unsuitable alone for gating a steady facial expression; see
-        // has_target's own doc, right below, for why.
         mob(t, "is_aggressive", m -> bool(m.isAggressive()));
-        // NpcEntity, not Mob — Mob.getTarget() != null looked right but Mob.target is a plain field,
-        // never SynchedEntityData (verified against source), so it's always null on the client no
-        // matter what the server is doing. isAggressive() (above) looked like the fix — it genuinely
-        // is synced — but MeleeAttackGoal.canContinueToUse(), with followingTargetEvenIfNotSeen=false
-        // (what this engine's NPCs use), returns !navigation.isDone(), which goes false the instant
-        // the NPC arrives within melee range and stops moving; the goal then stops (clearing
-        // aggressive) and only restarts on its own ~1-second canUse() cooldown, so aggressive itself
-        // flickers throughout the stationary part of a fight, not just between swings. NpcEntity#setTarget
-        // mirrors the real target into its own dedicated synced field specifically to sidestep that
-        // goal-internal churn — see its own doc for the full chain.
         living(t, "has_target", e -> bool(e instanceof NpcEntity npc && npc.hasTarget()));
-        // Same synced-boolean shape as has_target right above — set by NpcDestroyBlockGoal only once
-        // the NPC is actually mid-break (not merely walking toward the block), see its own doc.
         living(t, "is_breaking_block", e -> bool(e instanceof NpcEntity npc && npc.isBreakingBlock()));
         mob(t, "is_leashed", m -> bool(m.isLeashed()));
         mob(t, "is_no_ai", m -> bool(m.isNoAi()));
@@ -180,10 +149,6 @@ public final class QueryTable {
         mob(t, "has_restriction", m -> bool(m.hasRestriction()));
         mob(t, "restrict_radius", Mob::getRestrictRadius);
         mob(t, "is_within_restriction", m -> bool(m.isWithinRestriction()));
-        // Not implementable against 1.20.1 vanilla, deliberately omitted rather than left unexplained:
-        // "max_absorption" has no vanilla concept of a maximum — getAbsorptionAmount() is just
-        // whatever an effect set it to, with no ceiling to read; "no_jump_delay" (LivingEntity's own
-        // jump-cooldown counter) is a private field with no accessor.
 
         return Map.copyOf(t);
     }

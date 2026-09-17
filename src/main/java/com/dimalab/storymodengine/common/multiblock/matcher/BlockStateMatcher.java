@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Matches one exact {@link BlockState} — unlike {@link ExactBlockMatcher}, properties matter (e.g. a specific facing). */
 public record BlockStateMatcher(BlockState state) implements PatternMatcher {
 
     @Override

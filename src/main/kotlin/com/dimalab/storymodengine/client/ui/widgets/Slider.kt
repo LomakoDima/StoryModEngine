@@ -9,11 +9,6 @@ import org.lwjgl.glfw.GLFW
 import kotlin.math.max
 import kotlin.math.round
 
-/**
- * A value between [min] and [max], snapped to [step] when it is above zero. A press jumps to the pointer and dragging
- * follows it anywhere, reporting through [onValueChange]; [onValueCommit] fires once the press is let go. With focus,
- * the arrow keys move a step (1% without one), Page Up/Down 10%, Home/End to the ends.
- */
 @Composable
 fun Slider(
     value: Float = 0f,
@@ -43,7 +38,6 @@ fun Slider(
         }
     }
 
-    // The thumb's centre travels between half a thumb from each end, so the value under the pointer is where the thumb is.
     fun valueAt(localX: Float, boxWidth: Float): Float {
         val usable = (boxWidth - THUMB).coerceAtLeast(1f)
         return snap(min + range * ((localX - THUMB / 2f) / usable).coerceIn(0f, 1f))

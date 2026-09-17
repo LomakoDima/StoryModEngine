@@ -12,13 +12,6 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * The one place any compiled quest {@code Flow} (or the client-facing {@code QuestSystem} facade)
- * reads/writes a player's {@link QuestProgress} — every write replaces the whole record (see that
- * class's Javadoc) and goes through {@link Capabilities#markDirty}/{@code .sync(player)}, the same
- * "explicit, not automatic" dirty discipline every other capability in this engine already uses
- * (verified against {@code flow.FlowManager#persist}).
- */
 public final class QuestProgressStore {
 
     private QuestProgressStore() {
@@ -58,7 +51,6 @@ public final class QuestProgressStore {
         Events.post(new QuestObjectiveProgressedEvent(player, questId, objectiveId, progress, progress, state));
     }
 
-    /** Adds {@code delta} to {@code objectiveId}'s progress, clamped to {@code max}; returns the new total. Posts {@link QuestObjectiveProgressedEvent} — what {@code QuestToast}/{@code QuestTrackerOverlay} react to. */
     public static int incrementObjective(ServerPlayer player, ResourceLocation questId, String objectiveId, int delta, int max) {
         QuestProgress current = currentOrStarted(player, questId);
         int newTotal = Math.min(max, current.objectiveProgress().getOrDefault(objectiveId, 0) + delta);
@@ -71,7 +63,6 @@ public final class QuestProgressStore {
         return newTotal;
     }
 
-    /** Sets progress to exactly {@code requiredCount} and state to {@code COMPLETED} in one write — what every {@code Objective}'s compiled Flow calls as its final step, so "completed" always means "progress == required," even for an objective whose completion isn't reached via {@link #incrementObjective}. */
     public static void completeObjective(ServerPlayer player, ResourceLocation questId, String objectiveId, int requiredCount) {
         QuestProgress current = currentOrStarted(player, questId);
         Map<String, Integer> progressMap = new HashMap<>(current.objectiveProgress());

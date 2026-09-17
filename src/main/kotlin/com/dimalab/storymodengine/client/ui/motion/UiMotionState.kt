@@ -7,16 +7,6 @@ import com.dimalab.storymodengine.client.ui.UiComputedStyle
 import com.dimalab.storymodengine.client.ui.UiTransitionSpec
 import kotlin.math.floor
 
-/**
- * One node's transitions and keyframe animation, carried from frame to frame.
- *
- * [apply] runs right after the node's modifier chain is resolved, so it rewrites the freshly resolved (target)
- * style into what should be on screen this frame, before layout reads a single size from it.
- *
- * Layout can measure the same node several times in one frame (a row's natural, grow and shrink passes), so
- * [apply] must give the same answer for the same frame time: a transition restarts only when a target value
- * differs from the one already recorded, and progress depends on nothing but `now - startedAt`.
- */
 internal class UiMotionState {
 
     private val read = FloatArray(UiMotionProps.CHANNELS)
@@ -30,7 +20,6 @@ internal class UiMotionState {
     private val scratch = FloatArray(UiMotionProps.CHANNELS)
     private val scratchTags = IntArray(UiMotionProps.COUNT)
 
-    // Per property, so starting one transition never restarts another that is already under way.
     private val startedAt = LongArray(UiMotionProps.COUNT) { IDLE }
     private val specs = arrayOfNulls<UiTransitionSpec>(UiMotionProps.COUNT)
 
@@ -44,7 +33,6 @@ internal class UiMotionState {
             prop.read(style, read, readTags)
         }
         if (!initialized) {
-            // Like CSS, nothing transitions on a node's first appearance: there is no earlier value to come from.
             initialized = true
             for (prop in props) {
                 prop.copy(read, readTags, target, targetTags)
@@ -62,7 +50,6 @@ internal class UiMotionState {
         val index = prop.index
         if (!prop.same(read, readTags, target, targetTags)) {
             prop.copy(read, readTags, target, targetTags)
-            // The transition that governs a change is the one on the style being changed *to*, as in CSS.
             val spec = UiMotionProps.specFor(prop, style.transitions)
             if (spec == null ||
                 (spec.durationMillis <= 0L && spec.delayMillis <= 0L) ||
@@ -71,7 +58,6 @@ internal class UiMotionState {
                 settle(prop)
                 return
             }
-            // Start from what is on screen, so retargeting mid-flight turns around smoothly instead of jumping.
             prop.copy(current, currentTags, from, fromTags)
             startedAt[index] = nowMillis
             specs[index] = spec
@@ -82,7 +68,6 @@ internal class UiMotionState {
         val spec = specs[index]!!
         val elapsed = nowMillis - startedAt[index] - spec.delayMillis
         if (elapsed >= spec.durationMillis) {
-            // Settling leaves the resolved target untouched in the style, null colours and non-px lengths included.
             settle(prop)
             return
         }
@@ -111,7 +96,6 @@ internal class UiMotionState {
         spec.keyframes.sample(style, progress, spec.easing, read, readTags, scratch, scratchTags)
     }
 
-    /** Where in the keyframes the animation is, or null when it has no effect right now (outside its active time with no fill). */
     private fun progressOf(spec: UiAnimationSpec, elapsedMillis: Long): Float? {
         val fillsBackwards = spec.fillMode == UiAnimationFillMode.BACKWARDS || spec.fillMode == UiAnimationFillMode.BOTH
         val fillsForwards = spec.fillMode == UiAnimationFillMode.FORWARDS || spec.fillMode == UiAnimationFillMode.BOTH
@@ -129,7 +113,6 @@ internal class UiMotionState {
             if (!fillsForwards) {
                 return null
             }
-            // A fractional count (1.5) ends part-way through its last iteration, not at its end.
             val whole = floor(iterations)
             val fraction = iterations - whole
             return if (fraction == 0f) directed(spec, whole.toInt() - 1, 1f) else directed(spec, whole.toInt(), fraction)

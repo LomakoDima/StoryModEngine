@@ -13,7 +13,9 @@
         "GradientColor",
         "LocalPos",
         "RectParams",
-        "GradientDir"
+        "GradientDir",
+        "ShadowBox",
+        "ShadowParams"
     ],
     "samplers": [],
     "uniforms": [

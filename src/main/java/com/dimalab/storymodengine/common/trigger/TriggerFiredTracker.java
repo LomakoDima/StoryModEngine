@@ -9,13 +9,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * {@code ONCE}-eligibility bookkeeping for {@link Trigger}. Non-{@code persistent} triggers (the
- * default) never touch a capability at all — a trigger with no persistence need shouldn't pay for
- * one, per the task's own "persistence is not mandatory for every trigger" instruction — they just
- * live in a plain in-memory set for the life of the server. {@code persistent() == true} routes
- * through {@link TriggerStateStore} instead, so "already fired" survives a reconnect/restart.
- */
 final class TriggerFiredTracker {
 
     private static final Set<ResourceLocation> MEMORY_GLOBAL = ConcurrentHashMap.newKeySet();

@@ -12,7 +12,6 @@ import kotlin.math.sin
 
 enum class GizmoEditMode { TRANSLATE, ROTATE, SCALE }
 
-/** Which manipulator a screen handle drives. */
 enum class GizmoHandleId {
     AXIS_X, AXIS_Y, AXIS_Z,
     PLANE_X, PLANE_Y, PLANE_Z,
@@ -21,7 +20,6 @@ enum class GizmoHandleId {
     CENTER, SCALE_UNIFORM,
 }
 
-/** The screen shape a handle is hit-tested against (see [GizmoPicker]). */
 sealed interface PickPrimitive {
     data class Line(val points: List<UiPoint>, val closed: Boolean) : PickPrimitive
     data class Polygon(val points: List<UiPoint>) : PickPrimitive
@@ -30,10 +28,6 @@ sealed interface PickPrimitive {
 
 data class GizmoStroke(val points: List<UiPoint>, val closed: Boolean = false)
 
-/**
- * One interactive handle resolved into screen space for a frame: [renderLines] to stroke, an optional [fillPolygon]
- * (plane squares, scale cubes), and [worldOrigin]/[worldAxis] for the manipulator.
- */
 data class GizmoHandle(
     val id: GizmoHandleId,
     val worldOrigin: Vec3,
@@ -71,11 +65,6 @@ object GizmoColors {
         (color and 0x00FFFFFF) or ((alpha.coerceIn(0f, 1f) * 255f).toInt() shl 24)
 }
 
-/**
- * Builds the gizmo's screen-space geometry — a port of HollowEngine's `GizmoGeometry`. Sizes are GUI units (a
- * quarter smaller than HollowEngine's, whose overlay units are finer), turned into world lengths at the origin's
- * distance, so the gizmo keeps one size on screen however far the prop is.
- */
 object GizmoGeometry {
 
     private const val AXIS_LENGTH_PX = 29f
@@ -94,7 +83,6 @@ object GizmoGeometry {
     fun buildHandles(translation: Vec3, rotation: Quaternionf, mode: GizmoEditMode, cullRings: Boolean = true): List<GizmoHandle> {
         val projector = WorldToScreenProjector
         val origin = translation
-        // Moving works along world axes, as in HollowEngine; turning and scaling follow the prop's own axes.
         val basis = if (mode == GizmoEditMode.TRANSLATE) Quaternionf() else rotation
         val ax = Vector3f(1f, 0f, 0f).rotate(basis)
         val ay = Vector3f(0f, 1f, 0f).rotate(basis)
@@ -230,7 +218,6 @@ object GizmoGeometry {
             )
         }
 
-        // Only the half of the ring facing the camera is drawn, as in HollowEngine; the back half would read as clutter.
         val front = BooleanArray(RING_SEGMENTS + 1) { worldPoints[it].subtract(origin).dot(toCamera) > 0.0 }
         val arcs = ArrayList<GizmoStroke>()
         var current: ArrayList<UiPoint>? = null
@@ -297,10 +284,6 @@ object GizmoGeometry {
             UiPoint(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius)
         }
 
-    /**
-     * The filled sector between [startAngle] and [endAngle] (radians) in the plane perpendicular to [axis], fanned from the
-     * origin — the rotation drag readout. Its basis matches [GizmoManipulator]'s angle measurement.
-     */
     fun buildRotationSector(origin: Vec3, axis: Vec3, startAngle: Double, endAngle: Double, perPixel: Float): List<UiPoint>? {
         val projector = WorldToScreenProjector
         val radius = perPixel * RING_RADIUS_PX * 0.92f
@@ -333,7 +316,6 @@ object GizmoGeometry {
 
     private fun worldVec(v: Vector3f): Vec3 = Vec3(v.x.toDouble(), v.y.toDouble(), v.z.toDouble())
 
-    /** The 12 edges of [bounds] projected to the screen, or none when any corner is behind the camera. */
     fun buildBoundsEdges(bounds: AABB): List<List<UiPoint>> {
         val projector = WorldToScreenProjector
         val corners = boxCorners(bounds)

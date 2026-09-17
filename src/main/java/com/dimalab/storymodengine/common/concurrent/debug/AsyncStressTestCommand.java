@@ -17,15 +17,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * {@code /sme async stresstest [count]} — 1,000 by default, hard-capped at {@link
- * #MAX_COUNT} by Brigadier's own range validation. Deliberately a separate command in a separate
- * class from {@code AsyncSelfTestCommand}: nothing here is ever invoked automatically (not by
- * {@code selftest}, not by any bootstrap), matching the requirement that load testing is opt-in,
- * manual, in-game verification only. Also exercises cancelling roughly one task in ten while the
- * batch is still in flight — the "concurrent cancellation under load" check the design calls for; a
- * cancel racing (or losing to) a task that already finished is a documented no-op, not an error.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class AsyncStressTestCommand {
 

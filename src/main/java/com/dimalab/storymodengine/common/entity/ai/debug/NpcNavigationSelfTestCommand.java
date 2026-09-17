@@ -17,21 +17,6 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * {@code /sme npc navselftest} — same in-game, assert-and-report substitute this project
- * always uses in place of JUnit (see {@code RaycastSelfTestCommand}'s own doc: no {@code src/test},
- * no test dependency in {@code build.gradle}).
- *
- * <p>Covers only {@link NpcPathFinder#distance} — the jump-cost malus that breaks A*'s tie between a
- * forced-jump route and a flatter one of similar length (see that class's own doc). That is the one
- * piece of this engine's "own navigation" (jump malus / door open-close / {@code npc pathdebug}
- * render — see {@code sme-vs-he.html}) that is pure {@link Node} math with no {@code Level}/{@code
- * Mob} dependency, so it is the only piece a command like this can meaningfully check.
- * {@code SmoothGroundNavigation.canMoveDirectly} is <b>not</b> covered here — it needs a real
- * {@code Level} for {@code noCollision}/{@code getBlockState}, and this project has no lightweight
- * mock world to give it one (the same category of gap {@code RaycastSelfTestCommand} documents about
- * itself: "nearly everything ... needs a real Level"). Worth knowing, not solved here.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class NpcNavigationSelfTestCommand {
 
@@ -63,7 +48,6 @@ public final class NpcNavigationSelfTestCommand {
         return failures.isEmpty() ? 1 : 0;
     }
 
-    /** A same-height edge should cost exactly what vanilla's own {@code Node#distanceTo} already says — no malus added. */
     private static void testFlatStepUnaffected(List<String> failures) {
         Node from = new Node(0, 64, 0);
         Node to = new Node(1, 64, 0);
@@ -72,7 +56,6 @@ public final class NpcNavigationSelfTestCommand {
         checkClose(failures, "flat step", expected, actual);
     }
 
-    /** The malus only breaks the tie toward flatter routes — a descending edge must not be penalized either. */
     private static void testDownwardStepUnaffected(List<String> failures) {
         Node from = new Node(0, 64, 0);
         Node to = new Node(1, 63, 0);
@@ -81,7 +64,6 @@ public final class NpcNavigationSelfTestCommand {
         checkClose(failures, "downward step", expected, actual);
     }
 
-    /** §NpcPathFinder — a one-block rise adds exactly one JUMP_COST_MALUS_PER_BLOCK on top of the base distance. */
     private static void testSingleBlockJumpPenalized(List<String> failures) {
         Node from = new Node(0, 64, 0);
         Node to = new Node(1, 65, 0);
@@ -90,7 +72,6 @@ public final class NpcNavigationSelfTestCommand {
         checkClose(failures, "single-block jump", expected, actual);
     }
 
-    /** The malus scales linearly with the height difference, not a flat per-jump surcharge. */
     private static void testMultiBlockJumpScalesLinearly(List<String> failures) {
         Node from = new Node(0, 64, 0);
         Node to = new Node(0, 67, 1);

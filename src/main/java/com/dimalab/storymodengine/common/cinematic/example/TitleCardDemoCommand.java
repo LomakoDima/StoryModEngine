@@ -15,13 +15,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme titlecard demo} — the required live demonstration: a full-screen black
- * card fading in over "Тем временем...", holding on "Где-то глубоко под землёй", then fading back
- * out, exactly the example the title-card task was built from. {@code /sme titlecard
- * show "<title>" ["<subtitle>"]} is the general-purpose version for custom testing — quoted
- * strings, since Brigadier's plain word argument can't hold spaces.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class TitleCardDemoCommand {
 

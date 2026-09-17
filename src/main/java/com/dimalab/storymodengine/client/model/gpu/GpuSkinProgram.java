@@ -12,20 +12,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.stream.Collectors;
 
-/**
- * The transform-feedback vertex program that skins (and, if a primitive has them, morphs) a mesh
- * on the GPU — see {@code gltf_skin_morph.vsh} and {@code GpuSkinBuffers}, which drives it.
- *
- * <p>Deliberately <b>not</b> a Minecraft {@code ShaderInstance}/Core Shader: this program is never
- * bound as "the current shader" for a normal draw — it only ever runs with rasterization disabled
- * to capture its outputs via transform feedback, so it needs no fragment shader and no registration
- * with Minecraft's own shader system. The actual textured draw afterwards reuses vanilla's real
- * compiled entity-cutout shader instead of a hand-authored one — see {@code GpuSkinBuffers} for why
- * that's possible.
- *
- * <p>One instance for the whole game, compiled lazily on first use, on the render thread — the same
- * lifecycle HollowEngine's own {@code createSkinningProgramGL33} uses.
- */
 public final class GpuSkinProgram {
 
     private static final ResourceLocation SOURCE =
@@ -55,8 +41,6 @@ public final class GpuSkinProgram {
 
         programId = GL20.glCreateProgram();
         GL20.glAttachShader(programId, shader);
-        // Must be declared before linking — this is what turns "just a vertex shader" into a
-        // program transform feedback can capture from, per the GL spec.
         GL30.glTransformFeedbackVaryings(programId, new CharSequence[]{"outPosition", "outNormal", "outTangent"}, GL30.GL_SEPARATE_ATTRIBS);
         GL20.glLinkProgram(programId);
         GL20.glDeleteShader(shader);
@@ -85,7 +69,6 @@ public final class GpuSkinProgram {
         }
     }
 
-    /** Compiled and linked on first call; every call after that returns the same instance. Must run on the render thread. */
     public static GpuSkinProgram get() {
         if (instance == null) {
             instance = new GpuSkinProgram();

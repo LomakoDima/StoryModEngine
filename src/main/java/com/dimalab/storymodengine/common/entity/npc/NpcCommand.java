@@ -38,13 +38,6 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * {@code /sme npc …} — create and configure story characters in-world.
- *
- * <p>Server-side, because an NPC only exists if the server spawns it. Every property an NPC has is
- * settable here rather than compiled in, which is the point of the entity: {@code spawn} takes the
- * model, and {@code behavior}/{@code hitbox}/{@code animation}/{@code name} change the nearest one.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class NpcCommand {
 
@@ -139,24 +132,15 @@ public final class NpcCommand {
         npc.moveTo(position.x, position.y, position.z, player.getYRot() + 180f, 0f);
         npc.setModelName(model);
         npc.setBehavior(behavior);
-        // Same bug NpcScriptCommands.npcSpawn had (see its own comment): with no custom name set, the
-        // nameplate falls through to vanilla's default Entity.getName(), the raw, lang-file-less
-        // "entity.storymodengine.npc" translation key — this command path just never got the fix
-        // applied there. "NPC" matches HollowEngine's own default nameplate text (a plain literal, not
-        // a translation key); /sme npc name renames it same as always.
         npc.setCustomName(Component.literal("NPC"));
         npc.setCustomNameVisible(true);
         level.addFreshEntity(npc);
 
-        // npc.getBbHeight(), not ModelBounds.sizeY() — the latter is the raw, unclamped mesh height,
-        // which can overstate the NPC's actual hitbox (see NpcEntity.DOORWAY_SAFE_HEIGHT) and would
-        // report a number that has nothing to do with what the NPC can actually walk through.
         reply(player, String.format(Locale.ROOT, "Spawned %s NPC wearing '%s' (%.2f blocks tall, %d animation(s)).",
                 behavior.name().toLowerCase(Locale.ROOT), model, npc.getBbHeight(), definition.animations().size()));
         return 1;
     }
 
-    /** Debug counterpart to the script-facing {@code npc_spawn_as} — same underlying {@code NpcScriptCommands.npcSpawnAs}, so a declared template's own attributes/model/behavior get applied identically. */
     private static int spawnAs(CommandContext<CommandSourceStack> context, String template, String instanceName) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         if (NpcLookup.resolve(player.serverLevel(), instanceName) != null) {
@@ -207,13 +191,9 @@ public final class NpcCommand {
         });
     }
 
-    /** Only takes effect for a material literally named "skin" in the model — see {@code client.model.PlayerSkinSource}. A model without one just ignores this. */
     private static int setSkin(CommandContext<CommandSourceStack> context, String value) throws CommandSyntaxException {
         return withNearest(context, (player, npc) -> {
             String owner = "none".equalsIgnoreCase(value) ? "" : value;
-            // Temporary debug aid for the face-artifact investigation: names the exact model file this
-            // command is about to affect, so a real in-game report can be matched against the matching
-            // "[skin-debug] ...: 'skin'-material primitive ..." import-time dump. Remove once closed.
             EngineLog.channel("Model").info("[skin-debug] /sme npc skin: entity {} model='{}' value='{}'",
                     npc.getId(), npc.modelName(), value);
             npc.setSkinOwner(owner);
@@ -242,7 +222,6 @@ public final class NpcCommand {
         });
     }
 
-    /** Bypasses the whole {@code .sme}/{@code onInteract} script layer — dev shortcut for testing {@code npc_collect_items} without needing a script trigger to re-fire it. {@code item} may be {@code "any"} for no filter. */
     private static int collect(CommandContext<CommandSourceStack> context, String item, float radius) throws CommandSyntaxException {
         String filter = "any".equalsIgnoreCase(item) ? "" : item;
         return withNearest(context, (player, npc) -> {
@@ -263,7 +242,6 @@ public final class NpcCommand {
         });
     }
 
-    /** Same "bypass the .sme layer" role as {@link #collect} — targets whatever block the commanding player is looking at, so testing doesn't need a script trigger just to re-fire the command. */
     private static int breakBlock(CommandContext<CommandSourceStack> context, boolean requireTool) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         BlockPos pos = lookedAtBlock(player);
@@ -280,7 +258,6 @@ public final class NpcCommand {
         });
     }
 
-    /** Places whatever the nearest NPC is actually holding in its main hand — give it something first with {@link #give}. */
     private static int placeBlock(CommandContext<CommandSourceStack> context, String facing) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         BlockPos pos = lookedAtBlock(player);
@@ -331,7 +308,6 @@ public final class NpcCommand {
         return hit instanceof BlockHitResult blockHit ? blockHit.getBlockPos() : null;
     }
 
-    /** Same bare-id-defaults-to-minecraft convention {@code NpcScriptCommands.id(...)} already uses. */
     private static ResourceLocation id(String raw) {
         return raw.contains(":") ? new ResourceLocation(raw) : new ResourceLocation("minecraft", raw);
     }
@@ -373,13 +349,6 @@ public final class NpcCommand {
         return found.size();
     }
 
-    /**
-     * Debug counterpart to {@code npc_spawn_stress_test} — see {@link NpcStressTestCommands}' own doc
-     * for why behaviour is fixed at {@code STATIONARY} (isolating render/animation cost from AI-goal-
-     * tick cost, a separate question this tool doesn't answer). {@code /sme npc clear} already removes
-     * everything spawned here too (it clears every NPC within 32 blocks, and a stress-test grid is
-     * always well inside that), so there's no dedicated debug "stressclear".
-     */
     private static int stressTest(CommandContext<CommandSourceStack> context, int count) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         long startNanos = System.nanoTime();
@@ -396,7 +365,6 @@ public final class NpcCommand {
         void run(ServerPlayer player, NpcEntity npc);
     }
 
-    /** Every configuration subcommand acts on the closest NPC, so there is nothing to select or name first. */
     private static int withNearest(CommandContext<CommandSourceStack> context, NpcAction action) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         AABB area = player.getBoundingBox().inflate(NEAREST_SEARCH_RADIUS);

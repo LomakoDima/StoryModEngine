@@ -15,14 +15,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme flowtest start|choice <id>|status} — the required real in-game
- * demonstration. {@code start} runs {@link FlowExamples#STORY_TEST} until it parks at the
- * {@code Choice} step (a deliberate resting point — see {@code FlowState}'s Javadoc for why
- * persistence is demonstrated there rather than mid-{@code Action}); {@code status} prints the
- * flow's current state (including right after a save/reload, to prove restoration); {@code choice}
- * resolves the pending choice and finishes the flow.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class FlowTestCommand {
 

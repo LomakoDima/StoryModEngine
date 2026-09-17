@@ -4,17 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ComposeNode
 import androidx.compose.runtime.remember
 
-/**
- * Editable text. It shows [value] and reports every edit through [onValueChange]; what comes back as [value] is what
- * it shows, so the caller can refuse or rewrite an edit.
- *
- * - A caret and a selection — by mouse (double click for a word, triple for a line) and by Shift with the arrow keys.
- * - Ctrl+A/C/X/V with the system clipboard, Ctrl+Z to undo and Ctrl+Y or Ctrl+Shift+Z to redo, Ctrl with the arrows
- *   or Backspace/Delete for whole words, Home/End.
- * - [singleLine] scrolls sideways and calls [onSubmit] on Enter; otherwise Enter adds a line, lines wrap at the width,
- *   and past [maxLines] the field scrolls (wheel, or following the caret).
- * - [filter] and [maxLength] are checked against the result of each edit; [password] draws `*` and blocks copying.
- */
 @Composable
 fun TextField(
     value: String,
@@ -72,7 +61,6 @@ fun TextField(
     }
 }
 
-/** The inside of the field: laid out by the edit state and drawn by the renderer (`SmeUiRenderer.drawTextEdit`). */
 @Composable
 private fun TextEdit(state: UiTextEditState) {
     ComposeNode<UiNode, SmeUiApplier>(
@@ -84,5 +72,4 @@ private fun TextEdit(state: UiTextEditState) {
     )
 }
 
-/** Fills the field's width and clips what scrolls past its edges; the pointer goes to the field around it. */
 private val TextEditModifier = Modifier.width(UiLength.Fill).clip().inputTransparent()

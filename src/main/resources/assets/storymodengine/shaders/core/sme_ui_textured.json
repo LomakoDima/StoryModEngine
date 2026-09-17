@@ -11,7 +11,8 @@
         "Color",
         "UV0",
         "LocalPos",
-        "RectParams"
+        "RectParams",
+        "GlyphParams"
     ],
     "samplers": [
         {

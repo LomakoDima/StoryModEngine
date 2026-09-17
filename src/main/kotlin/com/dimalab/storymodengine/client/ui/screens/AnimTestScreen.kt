@@ -53,8 +53,6 @@ private val Spin = keyframes("anim_test_spin") {
     at(1f) { rotate(360f) }
 }
 
-// The translate is declared only in the last frame, so it should glide across the whole cycle while the colour
-// passes through all three stops — the per-property keyframe rule.
 private val ColourDrift = keyframes("anim_test_colour_drift") {
     at(0f) { background(0xFFE5484D.toInt()) }
     at(0.5f) { background(0xFF46A758.toInt()) }
@@ -66,14 +64,6 @@ private val SlideIn = keyframes("anim_test_slide_in") {
     at(1f) { opacity(1f).translate(0f, 0f) }
 }
 
-/**
- * Example/reference content, not part of the framework — a check of transitions, keyframes and the animation helpers.
- *
- * Row 1 is the controls themselves: hover and press styling, with a label inside that must not break the hover.
- * Row 2 plays four keyframe sets. Row 3 animates a width and padding, so its neighbours have to slide with it.
- * Row 4: a panel shown/hidden by `AnimatedVisibility`, a bar driven by `animateFloatAsState`, and a glass card
- * whose backdrop blur animates in on hover.
- */
 @UiScreen("anim_test")
 fun defineAnimTest(): UiScreenDefinition = UiScreenDefinition(
     id = "anim_test",

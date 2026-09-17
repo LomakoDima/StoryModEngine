@@ -51,23 +51,6 @@ import java.util.function.Consumer;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.pos;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot;
 
-/**
- * {@code /sme cutscene play <name>} — a gallery of examples, deliberately ordered
- * simple → complex, meant to exercise as much of the {@code cinematic} system's real surface as
- * one command tree reasonably can: single-keyframe statics, multi-keyframe easing, FOV, subtitles
- * with speakers, audio cues, {@code ActorTrack} (position/rotation/visibility, including the
- * {@code step()} interpolator), multi-shot hard cuts, {@code Trigger} → {@code EventBus} with a
- * real observable gameplay reaction, and a live (not just compiled) {@code Flow} → cutscene →
- * {@code Flow} continuation. This is additional demonstration content alongside the required
- * {@code /sme cutscene demo} (left untouched, in {@link CutsceneDemoCommand}) — nothing
- * here changes any {@code cinematic} core class.
- *
- * <p>Every definition here is built fresh per invocation, relative to the player's live position —
- * see {@link CutsceneExamples}'s Javadoc for why a {@code @AutoCutscene} static field can't do
- * this. Any villagers spawned for an example are tracked in {@link #ACTIVE_EXAMPLES} and discarded
- * as soon as that player's current example completes or is cancelled, the same pattern {@link
- * CutsceneDemoCommand} established, generalized here to an arbitrary number of actors per example.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class CutsceneExampleGallery {
 
@@ -125,8 +108,6 @@ public final class CutsceneExampleGallery {
         return 1;
     }
 
-    // --- 1. the bare minimum: one static shot, nothing else ---
-
     private static void playSimple(ServerPlayer player) {
         Vec3 forward = player.getLookAngle();
         Vec3 shotPos = establishingShot(player, forward);
@@ -140,24 +121,15 @@ public final class CutsceneExampleGallery {
         playAndRegister(player, definition, Map.of(), List.of());
     }
 
-    /**
-     * A vantage point clearly outside the player's own eyes — behind and above, angled slightly
-     * down — so an example's very first frame is unmistakably a different camera, not just what
-     * the player was already seeing. Used by every example whose shot doesn't already establish
-     * its own distinct framing (e.g. {@code epic}, {@code shots}, and {@code demo} already do).
-     */
     private static Vec3 establishingShot(ServerPlayer player, Vec3 forward) {
         return player.position().subtract(forward.scale(3)).add(0, 2.2, 0);
     }
 
-    /** Yaw (Minecraft convention: degrees clockwise from south/+Z) a camera at {@code from} needs to face {@code to} — same formula shape as {@code Angles.toYawPitch}. */
     private static float yawTowards(Vec3 from, Vec3 to) {
         double dx = to.x - from.x;
         double dz = to.z - from.z;
         return (float) Math.toDegrees(Math.atan2(-dx, dz));
     }
-
-    // --- 2. multi-keyframe position/rotation with per-segment easing ---
 
     private static void playMove(ServerPlayer player) {
         Vec3 forward = player.getLookAngle();
@@ -175,8 +147,6 @@ public final class CutsceneExampleGallery {
         playAndRegister(player, definition, Map.of(), List.of());
     }
 
-    // --- 3. FOV as its own animated channel — a dramatic zoom in and back out ---
-
     private static void playZoom(ServerPlayer player) {
         Vec3 forward = player.getLookAngle();
         Vec3 shotPos = establishingShot(player, forward);
@@ -192,8 +162,6 @@ public final class CutsceneExampleGallery {
                 .build();
         playAndRegister(player, definition, Map.of(), List.of());
     }
-
-    // --- 4. SubtitleTrack (with speakers) + AudioTrack, several cues each ---
 
     private static void playTalk(ServerPlayer player) {
         Vec3 forward = player.getLookAngle();
@@ -212,8 +180,6 @@ public final class CutsceneExampleGallery {
                 .build();
         playAndRegister(player, definition, Map.of(), List.of());
     }
-
-    // --- 5. full ActorTrack: visibility (step interpolation), position, rotation, on a real entity ---
 
     private static void playActor(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
@@ -251,8 +217,6 @@ public final class CutsceneExampleGallery {
         playAndRegister(player, definition, Map.of("phantom", phantom.getId()), List.of(phantom));
     }
 
-    // --- 6. pure multi-shot: three hard cuts, no other complexity, to isolate shot-switching ---
-
     private static void playShots(ServerPlayer player) {
         Vec3 origin = player.position();
         Vec3 forward = player.getLookAngle();
@@ -280,8 +244,6 @@ public final class CutsceneExampleGallery {
         playAndRegister(player, definition, Map.of(), List.of());
     }
 
-    // --- 7. Trigger -> EventBus, with a real observable reaction (see onTrigger below) ---
-
     private static void playTrigger(ServerPlayer player) {
         Vec3 forward = player.getLookAngle();
         Vec3 shotPos = establishingShot(player, forward);
@@ -296,8 +258,6 @@ public final class CutsceneExampleGallery {
                 .build();
         playAndRegister(player, definition, Map.of(), List.of());
     }
-
-    // --- 8. the kitchen sink: 3 shots, 2 actors, several subtitles/speakers, audio, FOV, a trigger ---
 
     private static void playEpic(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
@@ -366,8 +326,6 @@ public final class CutsceneExampleGallery {
                 List.of(stranger, guard));
     }
 
-    // --- 9. Flow -> cutscene -> Flow, run for real (not just compile-checked) ---
-
     private static void playFlowIntegration(ServerPlayer player) {
         Vec3 forward = player.getLookAngle();
         Vec3 shotPos = establishingShot(player, forward);
@@ -391,25 +349,9 @@ public final class CutsceneExampleGallery {
 
         FlowRegistry.register(FLOW_DEMO_FLOW_ID, flow);
         FlowManager.start(FLOW_DEMO_FLOW_ID, player);
-        // The Flow's own first action already calls CinematicManager.play synchronously (Flow
-        // runs up to its first blocking point within this same call), so registering cleanup here
-        // — after FlowManager.start returns — follows the same ordering rule as playAndRegister.
         ACTIVE_EXAMPLES.put(player.getUUID(), new PendingCleanup(definition.id(), List.of()));
     }
 
-    // --- 10. two actors talking to each other: proper shot/reverse-shot dialogue coverage ---
-
-    /**
-     * Two villagers face each other and converse while the player just watches — no actor
-     * bindings resolve to the player at all here, unlike every earlier example. The camera cuts
-     * through the standard four-shot pattern any two-character dialogue scene uses: a wide
-     * establishing two-shot, then over-the-shoulder singles on whichever villager is currently
-     * speaking (camera near the *listener*, framing the *speaker* — the classic shot/reverse-shot
-     * pairing), alternating with the dialogue, and a final wide shot to close the scene. Nothing
-     * new in {@code cinematic} was needed for this — it's exactly {@code Shot} (camera cuts) +
-     * {@code ActorTrack} (two independent bindings) + {@code SubtitleTrack} (alternating speakers)
-     * used together.
-     */
     private static void playConversation(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         Vec3 playerPos = player.position();
@@ -429,19 +371,12 @@ public final class CutsceneExampleGallery {
             return;
         }
 
-        // Wide two-shot: pulled back along `forward`, offset to the side for a 3/4 angle rather
-        // than a flat profile view.
         Vec3 wideOpen = center.subtract(forward.scale(4)).add(side.scale(3)).add(0, 2.6, 0);
         float wideOpenYaw = yawTowards(wideOpen, center);
-        // Over-the-shoulder on A: camera near B, pulled back past B (away from A) so B's shoulder
-        // reads at frame edge, aimed at A.
         Vec3 shotOnA = villagerBPos.add(side.scale(0.9)).subtract(forward.scale(0.6)).add(0, 1.6, 0);
         float shotOnAYaw = yawTowards(shotOnA, villagerAPos.add(0, 1.5, 0));
-        // Mirror: over-the-shoulder on B, camera near A.
         Vec3 shotOnB = villagerAPos.subtract(side.scale(0.9)).subtract(forward.scale(0.6)).add(0, 1.6, 0);
         float shotOnBYaw = yawTowards(shotOnB, villagerBPos.add(0, 1.5, 0));
-        // Wide close: mirrored to the opposite side from the opening wide shot, so the scene
-        // doesn't end on a frame identical to the one it started on.
         Vec3 wideClose = center.subtract(forward.scale(4)).subtract(side.scale(3)).add(0, 2.6, 0);
         float wideCloseYaw = yawTowards(wideClose, center);
 
@@ -480,21 +415,6 @@ public final class CutsceneExampleGallery {
                 List.of(villagerA, villagerB));
     }
 
-    // --- 11. a fast drone-style flythrough: a smooth Catmull-Rom path, weaving low, then a
-    //         climbing turn into a wide reveal — pure camera, no actors/subtitles ---
-
-    /**
-     * Builds the whole camera move from one {@code CatmullRomSpline<Transform>} through nine
-     * hand-placed waypoints (the same combined position+rotation spline {@code CameraPathCommand}
-     * already demonstrates for {@code math} on its own), then walks it at *constant speed* via
-     * {@link ArcLengthTable} with an eased overall start/stop — exactly {@code
-     * CameraPathAnimator}'s own technique, reused rather than reinvented. The spline itself is
-     * densely resampled into plain keyframes (still nothing but {@code CameraTrack}/{@code
-     * KeyframeTrack} underneath — no change to either), which is what lets a true smooth curve
-     * live inside a system whose {@code Track} contract only ever blends between two adjacent
-     * keyframes: enough samples close together and the piecewise-linear result reads as one
-     * continuous sweep.
-     */
     private static void playFlythrough(ServerPlayer player) {
         Vec3 playerPos = player.position();
         Vec3 forward = player.getLookAngle();
@@ -502,14 +422,12 @@ public final class CutsceneExampleGallery {
         float baseYaw = player.getYRot();
 
         List<Transform> waypoints = new ArrayList<>();
-        // Low, weaving pass — "between the houses".
         waypoints.add(flightWaypoint(playerPos.subtract(forward.scale(2)).add(0, 2.0, 0), baseYaw, 8));
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(6)).subtract(side.scale(3)).add(0, 2.3, 0), baseYaw - 12, 10));
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(12)).add(side.scale(3)).add(0, 2.3, 0), baseYaw + 12, 10));
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(18)).subtract(side.scale(3.5)).add(0, 2.5, 0), baseYaw - 12, 10));
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(24)).add(side.scale(3.5)).add(0, 2.5, 0), baseYaw + 12, 10));
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(30)).add(0, 4.0, 0), baseYaw, 12));
-        // Climbing 180° turn into a wide overview.
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(34)).add(0, 9, 0), baseYaw + 60, 20));
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(26)).add(0, 16, 0), baseYaw + 130, 35));
         waypoints.add(flightWaypoint(playerPos.add(forward.scale(20)).add(0, 22, 0), baseYaw + 180, 45));
@@ -549,8 +467,6 @@ public final class CutsceneExampleGallery {
         return Transform.of(translation, Angles.fromYawPitch(yaw, pitch), new Vector3f(1, 1, 1));
     }
 
-    // --- shared helpers ---
-
     private static Villager spawnHiddenVillager(ServerLevel level, Vec3 pos, String name) {
         return spawnVillager(level, pos, 0f, name, true);
     }
@@ -564,11 +480,6 @@ public final class CutsceneExampleGallery {
         villager.setYRot(yaw);
         villager.setYHeadRot(yaw);
         villager.setInvisible(startHidden);
-        // These are real, server-simulated entities — without this, their own AI (wandering,
-        // looking at the nearest player, trying to path to a workstation) keeps running the whole
-        // time underneath whatever ActorTrack is animating, fighting it every tick. setNoAi(true)
-        // disables the entire goal selector before it ever runs a single goal, so the only thing
-        // that ever moves these villagers is the cutscene itself.
         villager.setNoAi(true);
         villager.setCustomName(Component.literal(name));
         villager.setCustomNameVisible(true);
@@ -607,7 +518,6 @@ public final class CutsceneExampleGallery {
         }
     }
 
-    /** A real, visible gameplay reaction to each example's {@code Trigger} — proves Trigger → EventBus end to end, not just compiled. */
     @com.dimalab.storymodengine.api.event.SubscribeEvent
     public static void onTrigger(CutsceneTriggerEvent event) {
         if (!(event.player() instanceof ServerPlayer player)) {

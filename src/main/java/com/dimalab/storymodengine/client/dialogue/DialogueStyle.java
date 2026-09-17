@@ -3,22 +3,9 @@ package com.dimalab.storymodengine.client.dialogue;
 import com.dimalab.storymodengine.api.dialogue.DialogueMode;
 import com.dimalab.storymodengine.common.dialogue.DialogueWindowAnimation;
 import com.dimalab.storymodengine.api.dialogue.TextRevealMode;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
-/**
- * Every colour, reveal and animation knob the dialogue HUD ({@code client.ui.hud.builtin.DialogueHud}) reads —
- * client-only, never sent over the network (each client renders with whatever style it's given locally, the same way
- * a resource pack is local). {@link #DEFAULT} is a plain, usable-out-of-the-box look; nothing about the runtime
- * (server, {@code DialogueRunner}'s compiled {@code Flow}) knows or cares which style is in use.
- * {@code choiceColor}/{@code selectedChoiceColor} colour the choice rows.
- *
- * <p>{@code backgroundColor} tints the HUD's glass panel, which keeps at least about two-thirds opacity so text stays
- * readable over bright scenery; {@code borderColor} is not drawn by the HUD, whose panel has its own faint edge.
- *
- * <p>{@link #forMode(DialogueMode)} resolves one named constant per {@link DialogueMode} — color
- * and default-animation variants only, never a different layout, so this stays a small lookup table
- * rather than a second styling engine. Per-mode *text* styling (italic/bold/scale) is applied by the dialogue HUD
- * itself, since those aren't colors this record could hold generically.
- */
 public record DialogueStyle(
         int backgroundColor,
         int borderColor,
@@ -30,33 +17,33 @@ public record DialogueStyle(
         int charactersPerTick,
         DialogueWindowAnimation animation,
         int animationDurationMs,
-        DialogueLayout layout
+        DialogueLayout layout,
+        @Nullable ResourceLocation typingSound,
+        int typingSoundEvery
 ) {
+    public static final ResourceLocation TYPING_SOUND = new ResourceLocation("minecraft", "block.note_block.hat");
+
     private static final int NO_BORDER = 0x00FFFFFF;
 
     public static final DialogueStyle DEFAULT = new DialogueStyle(
             0x80000000, NO_BORDER, 0xFFFFD700, 0xFFE0E0E0, 0xFFAAAAAA, 0xFFFFFF55,
-            TextRevealMode.TYPEWRITER, 2, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT);
+            TextRevealMode.TYPEWRITER, 2, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT, TYPING_SOUND, 2);
 
-    /** Dim, cool-tinted — a thought isn't spoken aloud. Slightly slower reveal. */
     public static final DialogueStyle THOUGHT = new DialogueStyle(
             0x80101018, NO_BORDER, 0xFFAAAACC, 0xFFC0C0E0, 0xFFAAAAAA, 0xFFFFFF55,
-            TextRevealMode.TYPEWRITER, 3, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT);
+            TextRevealMode.TYPEWRITER, 3, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT, TYPING_SOUND, 3);
 
-    /** Lower background opacity, muted text — quiet on purpose. */
     public static final DialogueStyle WHISPER = new DialogueStyle(
             0x60000000, NO_BORDER, 0xFFAAAAAA, 0xFF999999, 0xFFAAAAAA, 0xFFFFFF55,
-            TextRevealMode.TYPEWRITER, 2, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT);
+            TextRevealMode.TYPEWRITER, 2, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT, null, 2);
 
-    /** Slightly more opaque, high-contrast warm text, faster reveal. Appears instantly (no fade) — a shout shouldn't ease in. */
     public static final DialogueStyle SHOUT = new DialogueStyle(
             0x90200000, NO_BORDER, 0xFFFFCC00, 0xFFFFEEEE, 0xFFAAAAAA, 0xFFFFFF55,
-            TextRevealMode.TYPEWRITER, 1, DialogueWindowAnimation.NONE, 0, DialogueLayout.DEFAULT);
+            TextRevealMode.TYPEWRITER, 1, DialogueWindowAnimation.NONE, 0, DialogueLayout.DEFAULT, TYPING_SOUND, 1);
 
-    /** Dark, desaturated — speech through gritted teeth. */
     public static final DialogueStyle MUTTER = new DialogueStyle(
             0x80181414, NO_BORDER, 0xFF998888, 0xFFAA9999, 0xFFAAAAAA, 0xFFFFFF55,
-            TextRevealMode.TYPEWRITER, 2, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT);
+            TextRevealMode.TYPEWRITER, 2, DialogueWindowAnimation.FADE, 250, DialogueLayout.DEFAULT, TYPING_SOUND, 2);
 
     public static DialogueStyle forMode(DialogueMode mode) {
         return switch (mode) {

@@ -44,14 +44,6 @@ private val MenuPanel = Modifier
     .padding(3f)
     .gap(2f)
 
-/**
- * Example/reference content, not part of the framework — a check that input lands where things are drawn.
- *
- * Every target lights up under the cursor with no transition, so its real hit area is visible at a glance, and
- * the line at the top names the last thing clicked. Row 1: transformed targets. Row 2: a child sticking out of a
- * plain box (clickable) and of a clip box (cut off), plus a scrolling list. Row 3: a slider inside a scaled box.
- * Row 4: a dropdown with a submenu, a tall popup that has to open above, and a modal.
- */
 @UiScreen("input_test")
 fun defineInputTest(): UiScreenDefinition = UiScreenDefinition(
     id = "input_test",
@@ -180,7 +172,6 @@ private fun buttonLook(): Modifier = Modifier
     .hovered { background(0xFF5E81AC.toInt()) }
     .pressed { background(0xFF88C0D0.toInt()) }
 
-/** A target lights up instantly under the cursor, so its true hit area is what you see. */
 @Composable
 private fun target(label: String, placement: Modifier = Modifier, action: () -> Unit) {
     Box(modifier = placement.then(buttonLook()).onClick { action() }) {

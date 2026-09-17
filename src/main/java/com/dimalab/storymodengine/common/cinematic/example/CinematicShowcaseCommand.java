@@ -38,18 +38,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.pos;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot;
 
-/**
- * {@code /sme cinematic showcase} — the mandatory demonstration of the expanded
- * cinematic runtime, exercising every item the task's own checklist asked for inside one command:
- * multi-shot camera movement, FOV, roll, LookAt, a CROSSFADE shot transition, actor movement, a
- * fade-in/fade-out subtitle, a spatial audio cue, screen fade bookends, a timeline marker, an
- * {@code EventTrack} cue with a real, visible reaction, and started through a tiny {@code Flow}
- * (play → wait for {@link CutsceneCompletedEvent} → announce) to prove Flow → Cinematic → EventBus
- * end to end inside the required command itself, not a separate one. Playback pause/resume/seek/
- * jump/speed/skip are exercised live via {@code cinematic.client.CutsceneControlCommands} during
- * manual testing, not scripted into the timeline — pausing is by definition an external
- * interruption of an authored timeline, not part of it.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class CinematicShowcaseCommand {
 
@@ -87,7 +75,6 @@ public final class CinematicShowcaseCommand {
         }
     }
 
-    /** The visible reaction to the timeline's {@code EventTrack} cue — proves an arbitrary mod event fired through the real EventBus. */
     @com.dimalab.storymodengine.api.event.SubscribeEvent
     public static void onShowcaseSignal(ShowcaseSignalEvent event) {
         ServerPlayer player = event.player();
@@ -122,15 +109,12 @@ public final class CinematicShowcaseCommand {
         villager.setPersistenceRequired();
         level.addFreshEntity(villager);
 
-        // Shot 1 — wide establishing move behind the player, with a brief roll "tilt" and a push-in FOV.
         Vec3 wideStart = playerPos.subtract(forward.scale(4)).add(0, 3.2, 0);
         Vec3 wideEnd = playerPos.subtract(forward.scale(1)).add(0, 2.2, 0);
 
-        // Shot 2 — arcs toward the NPC's side, LookAt keeps it framed regardless of the camera's own path.
         Vec3 arcStart = npcPos.subtract(side.scale(4)).add(0, 2.4, 0);
         Vec3 arcEnd = npcPos.add(side.scale(2)).subtract(forward.scale(2)).add(0, 2.0, 0);
 
-        // Shot 3 — a manually-framed close-up (no LookAt here, to show both styles coexisting).
         Vec3 closeUp = npcPos.subtract(forward.scale(2.2)).add(0, 1.7, 0);
         float closeUpYaw = yawTowards(closeUp, npcPos.add(0, 1.6, 0));
 
@@ -183,9 +167,6 @@ public final class CinematicShowcaseCommand {
                         .toChat(ctx.player())));
         FlowRegistry.register(SHOWCASE_FLOW_ID, flow);
         FlowManager.start(SHOWCASE_FLOW_ID, player);
-        // Registered after FlowManager.start returns — its first action already called
-        // CinematicManager.play synchronously, so this follows the same ordering rule established
-        // in CutsceneDemoCommand/CutsceneExampleGallery (see their Javadoc for why "after" matters).
         SPAWNED_NPCS.put(player.getUUID(), villager);
 
         EngineLog.channel("Cinematic").success("Showcase started. Try: /sme cutscene pause|resume|seek <ticks>|jumpto reveal|speed <x>|skip")

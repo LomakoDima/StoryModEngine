@@ -18,13 +18,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Collection;
 
-/**
- * {@code /sme material set|setskin|reset|resetall <targets> ...} — {@link MaterialCommands}'s
- * fast-iteration debug counterpart, same role every other script command's debug sibling already has.
- * Bulk selector ({@code EntityArgument.entities()}), like {@code ModelAttachCommand} — unlike the
- * single-target follow/look-at debug commands, retexturing several entities at once (a whole group of
- * guards, say) is a real use case.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class MaterialCommand {
 

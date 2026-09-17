@@ -7,20 +7,6 @@ import org.joml.Matrix4f;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/**
- * Turns one glTF accessor into a plain Java array — the only place in this importer that touches
- * raw bytes, component types, or byteStride/byteOffset bookkeeping. Handles every componentType the
- * spec defines (BYTE/UNSIGNED_BYTE/SHORT/UNSIGNED_SHORT/UNSIGNED_INT/FLOAT) and every accessor
- * {@code type} the spec defines (SCALAR/VEC2/VEC3/VEC4/MAT2/MAT3/MAT4), including normalized-integer
- * decoding per the spec's own formula.
- *
- * <p><b>Sparse accessors are fully supported</b> (verified against HollowEngine's own reader, which
- * takes the same approach): {@link #forEachElement} reads the base array first — or, when an
- * accessor omits its {@code bufferView} entirely, leaves every element at the spec-mandated zero,
- * since a fresh Java array already starts zero-filled — then {@link #applySparse} overwrites just
- * the overridden elements from the sparse value buffer. Both are exercised by {@code
- * ModelSelfTest#testSparseAccessor} and {@code #testSparseAccessorWithoutBase}.
- */
 public final class GltfAccessorReader {
 
     private static final int BYTE = 5120;
@@ -40,7 +26,6 @@ public final class GltfAccessorReader {
         this.source = source;
     }
 
-    /** For SCALAR/VEC2/VEC3/VEC4 accessors (positions, normals, uv, weights) — normalized integers decode to [0,1]/[-1,1] floats per spec, FLOAT accessors pass through unchanged. Result is {@code componentCount * accessor.count} floats, tightly packed regardless of the source's own byteStride. */
     public float[] readFloats(int accessorIndex) {
         GltfDocument.GltfAccessor accessor = document.accessors.get(accessorIndex);
         int componentCount = componentCount(accessor.type);
@@ -53,7 +38,6 @@ public final class GltfAccessorReader {
         return out;
     }
 
-    /** For SCALAR/VEC-of-integer accessors (mesh indices, JOINTS_0) — widened to {@code int}, never normalized (indices and joint indices are never normalized per spec). */
     public int[] readInts(int accessorIndex) {
         GltfDocument.GltfAccessor accessor = document.accessors.get(accessorIndex);
         int componentCount = componentCount(accessor.type);
@@ -66,7 +50,6 @@ public final class GltfAccessorReader {
         return out;
     }
 
-    /** MAT4 accessors — inverse bind matrices, in practice the only use. glTF stores matrices column-major, exactly what JOML's {@code Matrix4f.set(float...)} already expects — no transpose needed. */
     public Matrix4f[] readMatrices(int accessorIndex) {
         GltfDocument.GltfAccessor accessor = document.accessors.get(accessorIndex);
         if (!"MAT4".equals(accessor.type)) {
@@ -87,13 +70,6 @@ public final class GltfAccessorReader {
         void read(int elementIndex, ByteBuffer view, int byteOffsetInView);
     }
 
-    /**
-     * Walks every element of an accessor, base values first, then any sparse overrides on top.
-     *
-     * <p>An accessor may legally have <b>no</b> {@code bufferView} at all: the spec says its base
-     * values are then all zero, and only the sparse entries carry data. So a missing bufferView is a
-     * valid zero-filled base, not the error an earlier version treated it as.
-     */
     private void forEachElement(GltfDocument.GltfAccessor accessor, int componentCount, ElementReader reader) {
         int elementSize = componentCount * componentSize(accessor.componentType);
 
@@ -103,10 +79,6 @@ public final class GltfAccessorReader {
             int viewOffset = bufferView.byteOffset == null ? 0 : bufferView.byteOffset;
             int accessorOffset = accessor.byteOffset == null ? 0 : accessor.byteOffset;
             int stride = (bufferView.byteStride == null || bufferView.byteStride == 0) ? elementSize : bufferView.byteStride;
-            // A stride smaller than the element it's meant to space out doesn't overrun the buffer
-            // (still caught by the per-element bounds check below) — it silently aliases consecutive
-            // elements in memory instead, which is a structural file error, not semantically-degenerate
-            // data to sanitize around.
             if (stride < elementSize) {
                 throw new ModelFormatException(source, "bufferView byteStride (" + stride
                         + ") is smaller than its own element size (" + elementSize + ")");
@@ -127,11 +99,6 @@ public final class GltfAccessorReader {
         applySparse(accessor, elementSize, reader);
     }
 
-    /**
-     * Re-reads the elements a sparse accessor overrides, from the sparse value buffer, after the base
-     * pass has written them. Overriding by re-invoking the same reader keeps every component-type and
-     * normalization rule in one place instead of duplicating the decode for the sparse path.
-     */
     private void applySparse(GltfDocument.GltfAccessor accessor, int elementSize, ElementReader reader) {
         GltfDocument.GltfSparse sparse = accessor.sparse;
         if (sparse == null || sparse.count <= 0) {
@@ -203,13 +170,6 @@ public final class GltfAccessorReader {
         };
     }
 
-    /**
-     * Matches every accessor {@code type} the spec defines, not just the ones this importer's own
-     * mesh/skin/animation attributes happen to use — {@code readFloats}/{@code readInts} then work on
-     * any accessor a document contains, MAT2/MAT3 included, the same way HollowEngine's own accessor
-     * layer sizes an element by component count regardless of whether anything downstream reads that
-     * particular type yet.
-     */
     private static int componentCount(String type) {
         return switch (type) {
             case "SCALAR" -> 1;

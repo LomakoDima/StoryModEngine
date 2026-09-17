@@ -4,12 +4,10 @@ import com.dimalab.storymodengine.client.ui.render.UiPoint
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** Screen-space picking for gizmo handles — a port of HollowEngine's `GizmoPicker`. */
 object GizmoPicker {
 
     private const val LINE_THRESHOLD_PX = 5f
 
-    /** The handle under (x, y): the closest one, ties going to the one nearer the camera. */
     fun pick(handles: List<GizmoHandle>, x: Float, y: Float): GizmoHandle? {
         var best: GizmoHandle? = null
         var bestScore = Float.POSITIVE_INFINITY

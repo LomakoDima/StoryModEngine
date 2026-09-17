@@ -5,7 +5,6 @@ import com.dimalab.storymodengine.common.cinematic.state.Subtitle;
 import java.util.List;
 import java.util.Optional;
 
-/** Whichever {@link Subtitle} is active at a given tick, or none — a simple linear scan, fine for the small entry counts a cutscene has. */
 public final class SubtitleTrack implements Track<Optional<Subtitle>> {
 
     private final List<Subtitle> subtitles;

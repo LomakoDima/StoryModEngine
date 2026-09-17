@@ -11,16 +11,6 @@ import com.dimalab.storymodengine.api.quest.reward.Reward;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * {@link QuestDefinition} → {@link Flow} — the entire "orchestration layer" this task asks for, in
- * one method. Every step ({@code quest.objective.Objective}s and {@link BranchStep}s alike) already
- * knows how to compile itself (see {@link QuestStep}); this class only concatenates them plus the
- * completion/reward tail, via {@code Flow.sequence} — never inspects *which* kind of step or reward
- * it has. {@code QUEST_STARTED}/initial progress registration deliberately happen in {@code
- * QuestSystem.start} instead, not here — the same split {@code DialogueSystem.start} already uses
- * for {@code DialogueStartedEvent} (a synchronous fact about calling {@code start}, not something
- * the Flow itself needs to know about).
- */
 public final class QuestCompiler {
 
     private QuestCompiler() {

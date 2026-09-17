@@ -16,26 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * animations -> {@link AnimationClip}.
- *
- * <p><b>The central decision here: keyframe values are converted to deltas relative to the target
- * node's bind pose, not stored as the absolute transforms glTF carries.</b> A glTF rotation track
- * says "at t, this bone's local rotation *is* Q"; what gets stored is "at t, this bone is rotated by
- * {@code bindRotation⁻¹ · Q} away from its rest pose". The absolute value is trivially recovered
- * ({@code bindRotation · delta}), so nothing is lost — but the delta form is what makes blending
- * possible at all:
- *
- * <ul>
- *   <li>two clips can be mixed by interpolating their deltas, then applying the result once;</li>
- *   <li>a clip can be applied at partial weight by scaling its delta toward identity;</li>
- *   <li>an additive layer (a recoil, a lean) can stack on top of whatever pose is already there,
- *       because a delta is meaningful independently of what it's applied to.</li>
- * </ul>
- *
- * With absolute values none of that works — applying a clip can only overwrite, so a second clip
- * always wins outright. See {@code client.model.AnimationPose} for the consuming side.
- */
 public final class GltfAnimationImporter {
 
     private final GltfDocument document;
@@ -72,7 +52,6 @@ public final class GltfAnimationImporter {
     private Map<Integer, AnimationData> importChannels(GltfDocument.GltfAnimation raw, String clipName) {
         Map<Integer, AnimationData> byNode = new LinkedHashMap<>();
         for (GltfDocument.GltfAnimationChannel channel : raw.channels) {
-            // Some exporters emit channels with no target node at all — skip rather than fail the clip.
             if (channel.target == null || channel.target.node == null || channel.target.node < 0) {
                 continue;
             }
@@ -98,19 +77,12 @@ public final class GltfAnimationImporter {
                 case "rotation" -> data.rotation = rotationTrack(values, times, cubicSpline, step, node);
                 case "scale" -> data.scale = scaleTrack(values, times, cubicSpline, step, node);
                 default -> {
-                    // "weights" (morph targets) — deliberately out of scope, see MODEL_SYSTEM_DESIGN.md.
                 }
             }
         }
         return byNode;
     }
 
-    /**
-     * CUBICSPLINE stores three values per keyframe (in-tangent, value, out-tangent) instead of one —
-     * {@link #offset} finds the middle (value) slot; the cubic-spline branches below additionally
-     * read the slots on either side of it directly, at {@code keyframeBase} and {@code keyframeBase +
-     * 2 * componentCount}.
-     */
     private static int stride(int componentCount, boolean cubicSpline) {
         return cubicSpline ? componentCount * 3 : componentCount;
     }
@@ -132,8 +104,6 @@ public final class GltfAnimationImporter {
             deltas[i] = new Vector3f(values[base] - bind.x, values[base + 1] - bind.y, values[base + 2] - bind.z);
             if (cubicSpline) {
                 int keyframeBase = i * stride;
-                // Translation delta = value - bind (additive); bind is constant, so its derivative is
-                // 0 — a tangent (a rate of change) needs no bind adjustment at all, just a plain copy.
                 inTangents[i] = new Vector3f(values[keyframeBase], values[keyframeBase + 1], values[keyframeBase + 2]);
                 int outBase = keyframeBase + 2 * 3;
                 outTangents[i] = new Vector3f(values[outBase], values[outBase + 1], values[outBase + 2]);
@@ -158,11 +128,6 @@ public final class GltfAnimationImporter {
             deltas[i] = new Quaternionf(bindInverse).mul(absolute).normalize();
             if (cubicSpline) {
                 int keyframeBase = i * stride;
-                // Rotation delta is bindRotation⁻¹·value — left-multiplying by a constant quaternion
-                // is LINEAR in the operand's own (x,y,z,w) (it's literally a 4x4 matrix acting on
-                // them), so the derivative transforms the same way: bindRotation⁻¹·tangent. Not
-                // normalized, unlike the value above — a tangent isn't meant to be unit-length;
-                // normalizing it would corrupt the rate of change the spline formula actually needs.
                 Quaternionf inRaw = new Quaternionf(values[keyframeBase], values[keyframeBase + 1], values[keyframeBase + 2], values[keyframeBase + 3]);
                 inTangents[i] = new Quaternionf(bindInverse).mul(inRaw);
                 int outBase = keyframeBase + 2 * 4;
@@ -188,8 +153,6 @@ public final class GltfAnimationImporter {
             deltas[i] = new Vector3f(safeDivide(values[base], bind.x), safeDivide(values[base + 1], bind.y), safeDivide(values[base + 2], bind.z));
             if (cubicSpline) {
                 int keyframeBase = i * stride;
-                // Scale delta is value/bind (multiplicative); bind is constant, so d(value/bind)/dt =
-                // tangent/bind — the same safeDivide treatment the value itself already gets above.
                 inTangents[i] = new Vector3f(safeDivide(values[keyframeBase], bind.x), safeDivide(values[keyframeBase + 1], bind.y), safeDivide(values[keyframeBase + 2], bind.z));
                 int outBase = keyframeBase + 2 * 3;
                 outTangents[i] = new Vector3f(safeDivide(values[outBase], bind.x), safeDivide(values[outBase + 1], bind.y), safeDivide(values[outBase + 2], bind.z));
@@ -200,7 +163,6 @@ public final class GltfAnimationImporter {
                 : new Vec3Track(times, deltas, step);
     }
 
-    /** A zero bind scale would make the delta infinite; a degenerate rest scale is a broken rig, so treat the delta as "no change" rather than poisoning the track with NaN. */
     private static float safeDivide(float value, float bind) {
         return Math.abs(bind) < 1.0e-6f ? 1f : value / bind;
     }

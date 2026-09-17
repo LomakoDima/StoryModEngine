@@ -10,12 +10,6 @@ import com.dimalab.storymodengine.common.cinematic.track.SubtitleTrack;
 
 import java.util.List;
 
-/**
- * The immutable content of one {@link CutsceneDefinition} — duration plus every track, all
- * side-effect-free (see {@code Track}'s Javadoc for the determinism contract every track upholds).
- * Built only by {@code CutsceneDefinition.Builder}; nothing here is ever constructed directly by a
- * mod author.
- */
 public final class Timeline {
 
     private final int durationTicks;
@@ -93,12 +87,10 @@ public final class Timeline {
         return skipPolicy;
     }
 
-    /** The tick a {@link SkipPolicy#SKIP_TO_MARKER} definition jumps to, or {@code null} if none was configured. */
     public String defaultSkipMarker() {
         return defaultSkipMarker;
     }
 
-    /** The {@link Shot} in control of the camera at {@code tick}, or {@code null} if none covers it. */
     public Shot activeShot(int tick) {
         for (Shot shot : shots) {
             if (shot.isActiveAt(tick)) {
@@ -108,7 +100,6 @@ public final class Timeline {
         return null;
     }
 
-    /** The tick {@code name} refers to, or {@code null} if no such marker exists on this timeline. */
     public Integer markerTick(String name) {
         for (CutsceneMarker marker : markers) {
             if (marker.name().equals(name)) {

@@ -19,26 +19,6 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/**
- * The transform gizmo for props ([ModelEntity]) — a port of HollowEngine's `TransformGizmoEditor`, narrowed to props.
- *
- * Operators turn it on with its key (see `GizmoKeyMappings`). Every prop nearby then shows its collision box; selecting
- * one shows move, rotate or scale handles, switched with the mode key. Everything is projected into screen space
- * ([WorldToScreenProjector]), picked there ([GizmoPicker]), dragged there ([GizmoManipulator]) and painted over the world
- * with [UiPainter].
- *
- * Two pointers, switched with their own key:
- * - **Cursor** (the default): turning the gizmo on frees the mouse cursor, as in a level editor. The left button picks and
- *   drags, holding the right button captures the mouse to look around, and movement keys keep working since no screen is
- *   open. Every mouse button is kept from vanilla meanwhile — a click reaching `MouseHandler.onPress` with no screen
- *   would capture the mouse again, and closing any screen does too, so the cursor is freed again each frame.
- * - **Crosshair**: the mouse stays captured and the screen centre is the pointer — press the attack button on a box or
- *   handle and steer by turning the view. Other buttons stay vanilla's.
- *
- * A drag moves the client's own copy of the prop at once and re-applies that every frame, so the server's tracking
- * updates — one step behind — cannot make it jitter; [PropTransformPacket] carries the result to the server at most
- * every [SEND_INTERVAL_MILLIS] and once more on release, and the server re-checks everything before applying it.
- */
 object PropGizmo {
 
     private const val RANGE = 48.0
@@ -59,7 +39,6 @@ object PropGizmo {
     private var lastSentAt = 0L
     private var unsent = false
 
-    /** True while the right button holds the mouse captured to look around in cursor mode. */
     private var lookingAround = false
     private var lookRestoreX = 0.0
     private var lookRestoreY = 0.0
@@ -70,11 +49,8 @@ object PropGizmo {
         private set
     var mode = GizmoEditMode.TRANSLATE
         private set
-    /** The screen centre is the pointer instead of the mouse cursor. */
     var crosshair = false
         private set
-
-    // ---- lifecycle, called from GizmoEventHooks ----
 
     fun onClientTick() {
         while (GizmoKeyMappings.TOGGLE.consumeClick()) {
@@ -96,10 +72,6 @@ object PropGizmo {
         WorldToScreenProjector.capture(Matrix4f(view), Matrix4f(projection), cameraPosition)
     }
 
-    /**
-     * Before the world draws. Keeps the cursor free in cursor mode, and re-applies a drag: tracking updates handled this
-     * tick carry where the server last had the prop, one step behind the drag, and must not show for a frame.
-     */
     fun onRenderTickStart() {
         manageCursor()
         val entry = draggingId?.let(entries::get) ?: return
@@ -127,10 +99,8 @@ object PropGizmo {
         draw(graphics)
     }
 
-    /** Whether the vanilla crosshair should be hidden: the free cursor is the pointer. */
     fun hidesCrosshair(): Boolean = isAvailable() && !crosshair && !lookingAround
 
-    /** A mouse button with no screen open; true when the gizmo keeps it, so vanilla must not see it. */
     fun onMouseButton(button: Int, action: Int): Boolean {
         if (!isAvailable()) {
             return false
@@ -161,12 +131,8 @@ object PropGizmo {
                 GLFW.GLFW_RELEASE -> endLook()
             }
         }
-        // With a free cursor every button belongs to the gizmo: one reaching vanilla would capture the mouse again or
-        // act on the world (break a block, use an item, talk to an NPC).
         return true
     }
-
-    // ---- state ----
 
     private fun toggle() {
         val player = Minecraft.getInstance().player ?: return
@@ -196,7 +162,6 @@ object PropGizmo {
         if (crosshair) {
             captureMouse()
         }
-        // Cursor mode frees the mouse itself on the next frame (manageCursor).
         Minecraft.getInstance().player?.displayClientMessage(Component.literal("Gizmo pointer: ${pointerName()}"), true)
     }
 
@@ -208,16 +173,9 @@ object PropGizmo {
                 player.hasPermissions(PropTransformPacket.PERMISSION_LEVEL) &&
                 !minecraft.options.hideGui &&
                 minecraft.screen == null &&
-                // A HUD overlay holding the pointer (a dialogue choice) owns the cursor meanwhile.
                 !com.dimalab.storymodengine.client.ui.hud.UiHudHost.capturesPointer()
     }
 
-    // ---- mouse capture ----
-
-    /**
-     * Frees the cursor whenever vanilla has captured it in cursor mode (closing a screen does), and ends a look-around
-     * whose right button is no longer held — its release may have gone to a screen opened meanwhile.
-     */
     private fun manageCursor() {
         val minecraft = Minecraft.getInstance()
         val cursorMode = isAvailable() && !crosshair
@@ -239,7 +197,6 @@ object PropGizmo {
         minecraft.mouseHandler.grabMouse()
     }
 
-    /** Frees the cursor again where it was before looking around — vanilla's release would put it in the screen centre. */
     private fun endLook() {
         if (!lookingAround) {
             return
@@ -259,14 +216,11 @@ object PropGizmo {
         }
     }
 
-    /** The pointer in GUI coordinates: the screen centre, or the cursor read straight from GLFW. */
     private fun pointer(): Pair<Float, Float> {
         if (crosshair) {
             return WorldToScreenProjector.screenCenter()
         }
         val window = Minecraft.getInstance().window
-        // Not MouseHandler.xpos(): releasing the mouse and restoring the cursor position both leave that stale until the
-        // mouse next moves.
         GLFW.glfwGetCursorPos(window.window, cursorX, cursorY)
         val x = (cursorX[0] * window.guiScaledWidth / window.screenWidth).toFloat()
         val y = (cursorY[0] * window.guiScaledHeight / window.screenHeight).toFloat()
@@ -330,8 +284,6 @@ object PropGizmo {
         activeId = null
     }
 
-    // ---- interaction ----
-
     private fun press(x: Float, y: Float): Boolean {
         syncEntries()
         val active = activeId?.let(entries::get)
@@ -371,7 +323,6 @@ object PropGizmo {
     private fun applyToEntity(entry: Entry) {
         val working = entry.working
         entry.entity.setPos(working.translation.x, working.translation.y, working.translation.z)
-        // The renderer lerps from last tick's position; without this the prop would trail the handles by a tick.
         entry.entity.setOldPosAndRot()
         entry.entity.setModelRotation(working.rotation)
         entry.entity.setModelScale(working.scale)
@@ -407,7 +358,6 @@ object PropGizmo {
         return GizmoPicker.pick(handles, x, y)
     }
 
-    /** The prop whose projected box contains (x, y), nearest the camera first. */
     private fun pickBounds(x: Float, y: Float): Int? {
         var best: Int? = null
         var bestDepth = Float.POSITIVE_INFINITY
@@ -444,8 +394,6 @@ object PropGizmo {
         }
         return depthSum / 8f
     }
-
-    // ---- drawing ----
 
     private fun draw(graphics: GuiGraphics) {
         for ((id, entry) in entries) {
@@ -510,7 +458,6 @@ object PropGizmo {
     private fun GizmoHandleId.isSolid(): Boolean =
         this == GizmoHandleId.SCALE_X || this == GizmoHandleId.SCALE_Y || this == GizmoHandleId.SCALE_Z || this == GizmoHandleId.SCALE_UNIFORM
 
-    /** Thinner box lines for a box that is small or far away on screen. */
     private fun boundsLineWidth(bounds: AABB): Float {
         var minX = Float.POSITIVE_INFINITY
         var minY = Float.POSITIVE_INFINITY
@@ -529,7 +476,6 @@ object PropGizmo {
         return (hypot(maxX - minX, maxY - minY) / 290f).coerceIn(0.5f, 1.2f)
     }
 
-    /** Skips degenerate geometry — a handle grazing the near plane can project absurdly far. */
     private fun withinDrawBounds(points: List<UiPoint>): Boolean {
         var minX = Float.POSITIVE_INFINITY
         var minY = Float.POSITIVE_INFINITY

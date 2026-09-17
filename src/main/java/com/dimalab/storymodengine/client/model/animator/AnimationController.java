@@ -11,10 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * A finite state machine over clips: which state the model is in, and the crossfade while it moves to
- * the next — a Java port of HollowEngine's own controller runtime.
- */
 public final class AnimationController {
 
     private AnimationControllerLayerSpec spec;
@@ -27,17 +23,14 @@ public final class AnimationController {
         this.spec = initialSpec;
     }
 
-    /** Null before the first {@link #sample} call decides an entry state. */
     public String stateId() {
         return stateId;
     }
 
-    /** How far into its own clip the current state is — for {@code query.layer_time}/progress display. */
     public float stateTime() {
         return stateId == null ? 0f : stateTimes.getOrDefault(stateId, 0f);
     }
 
-    /** Updates the controller's rules while retaining playback for states that still exist. */
     public void configure(AnimationControllerLayerSpec next) {
         if (spec.equals(next)) {
             return;
@@ -57,7 +50,6 @@ public final class AnimationController {
         }
     }
 
-    /** Null if this controller has no states configured. */
     public AnimationPose sample(PoseTarget target, Set<Integer> allowed, AnimEvalContext context) {
         if (spec.states().isEmpty()) {
             return null;
@@ -91,23 +83,10 @@ public final class AnimationController {
         float currentTime = stateTimes.getOrDefault(current.id(), 0f);
         context.stateTime = currentTime;
 
-        // Highest priority first; equal priority breaks the tie toward the lexicographically smaller
-        // target state — this is the one place a naive port of Kotlin's
-        // sortedWith(compareByDescending{}.thenBy{}).firstOrNull() is easy to get backwards.
         Comparator<AnimationControllerTransitionSpec> order = Comparator
                 .comparingInt(AnimationControllerTransitionSpec::priority).reversed()
                 .thenComparing(AnimationControllerTransitionSpec::to);
 
-        // A transition targeting the current state itself is a legitimate, and often the WINNING,
-        // candidate — e.g. "run"'s own condition can stay true turn after turn while a lower-priority
-        // "walk" (a strict subset: horizontal_speed > 0.02 alone, no sprint check) is simultaneously
-        // true too. Excluding self-targets from the candidate pool BEFORE the priority sort — the
-        // previous behavior — threw away the correct highest-priority answer ("stay in run") whenever
-        // any lower-priority transition's condition also happened to be true, and picked that lower
-        // one instead: a real bug, not a hypothetical one, that made "run" continuously crossfade back
-        // and forth into "walk" for as long as the player kept sprinting. Self-targets are still
-        // filtered — just AFTER the sort, only to skip creating a pointless self-crossfade once the
-        // winner is known, never to remove a self-target from contention for winning in the first place.
         AnimationControllerTransitionSpec selected = spec.transitions().stream()
                 .filter(t -> t.from().equals(current.id()) || t.from().equals(AnimationControllerTransitionSpec.ANY_STATE))
                 .filter(t -> t.exitTime() == null || currentTime >= t.exitTime())

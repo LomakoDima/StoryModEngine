@@ -8,11 +8,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Evaluates {@code condition} exactly once, at start, and runs {@code whenTrue} or {@code
- * whenFalse} accordingly — the chosen path's own completion/failure becomes this node's. Unlike
- * {@code Choice}, the decision is made by {@link FlowContext} state, not external input.
- */
 public final class Branch extends Node {
 
     private final Evaluator<Boolean> condition;

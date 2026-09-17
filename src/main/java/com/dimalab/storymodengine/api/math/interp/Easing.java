@@ -1,15 +1,5 @@
 package com.dimalab.storymodengine.api.math.interp;
 
-/**
- * Reshapes a linear parameter {@code t ∈ [0, 1]} into an eased one — pure {@code float → float},
- * with no notion of the value it will end up blending. Attaches to any {@link Interpolator} via
- * {@link Interpolator#eased(Easing)}, so the same easing curve works whether it's shaping a
- * camera's position along a spline, a UI widget's slide-in, or a light's color fade.
- *
- * <p>The standard Penner-style set below is deliberately just easing curves — nothing about
- * splines, vectors, or ticks belongs in this file; that separation is the point (see
- * {@code ARCHITECTURE.md}).
- */
 @FunctionalInterface
 public interface Easing {
 
@@ -120,12 +110,10 @@ public interface Easing {
         return v * v * v * v * v;
     }
 
-    /** {@code this} run forward then backward — a symmetric "there and back" shape over {@code [0, 1]}. */
     default Easing mirrored() {
         return t -> t < 0.5f ? apply(2 * t) : apply(2 * (1 - t));
     }
 
-    /** {@code this} run in reverse: {@code t -> 1 - this(1 - t)}. */
     default Easing reversed() {
         return t -> 1 - apply(1 - t);
     }

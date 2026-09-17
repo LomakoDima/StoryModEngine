@@ -11,13 +11,6 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Keeps clients' copy of NPC template appearances current, so the UI can show an NPC that is not loaded nearby (see
- * {@code ClientNpcPreviews}). Templates are compiled from scripts on the server only, into {@link NpcDefinitionRegistry}.
- *
- * <p>Sent whole to a player when they join (the same {@code PlayerConnectedEvent} chain {@code FlowJoinBridge} uses), and
- * to everyone again after scripts are recompiled ({@code SmeReloadListener}).
- */
 public final class NpcTemplateSync {
 
     private NpcTemplateSync() {
@@ -28,7 +21,6 @@ public final class NpcTemplateSync {
         Network.sendToPlayer(event.player(), snapshot());
     }
 
-    /** Sends every template to every connected player. A no-op while no server or no player is up — joining covers those. */
     public static void broadcast() {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
         if (server == null || server.getPlayerList().getPlayerCount() == 0) {

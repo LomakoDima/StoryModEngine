@@ -7,14 +7,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 
 import java.util.function.Supplier;
 
-/**
- * Bridges a {@link Task} into the node lifecycle — ticks it every {@link #onTick} and translates
- * {@link Result} into {@link NodeState}. A fresh {@link Task} is built per instantiation (via the
- * supplied factory), matching every other node's "definition is a factory, not a shared instance"
- * rule. Built via {@code Flow.task(Supplier)}. No real multi-tick task is implemented anywhere in
- * this engine yet — this is only the bridge future systems (animation, movement, scripted
- * interactions) can build their own {@link Task} implementations against.
- */
 public final class TaskAction extends Node {
 
     private final Supplier<Task> factory;
@@ -56,7 +48,6 @@ public final class TaskAction extends Node {
             case SUCCESS -> complete();
             case FAILURE, CANCELLED -> fail();
             case RUNNING -> {
-                // stay RUNNING — nothing to do this tick
             }
         }
     }

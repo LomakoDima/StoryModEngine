@@ -7,20 +7,11 @@ import com.dimalab.storymodengine.api.event.EventPriority;
 import com.dimalab.storymodengine.api.event.SubscribeEvent;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 
-/**
- * Every {@code static} listener {@code /sme eventtest} exercises — discovered
- * automatically by {@code EventListenerDiscovery} at mod startup; nothing in this class, or
- * anywhere else, ever calls {@code EventBus.register} on it. Each demo posts its event, then reads
- * the event's own mutable {@code executionOrder} log back to print the real dispatch order to chat
- * — proof, not narration.
- */
 @SuppressWarnings("unused")
 public final class EventTestListeners {
 
     private EventTestListeners() {
     }
-
-    // --- priority demo (also fires for the parent demo's ChildTestEvent, since it extends PlayerTestEvent) ---
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onPlayerHighest(PlayerTestEvent event) {
@@ -47,14 +38,10 @@ public final class EventTestListeners {
         event.executionOrder().add("LOWEST");
     }
 
-    // --- parent-dispatch demo: only fires for ChildTestEvent, never a plain PlayerTestEvent ---
-
     @SubscribeEvent
     public static void onChildOnly(ChildTestEvent event) {
         event.executionOrder().add("CHILD_ONLY");
     }
-
-    // --- cancellation demo: HIGH cancels, NORMAL/LOW must never run ---
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onCancelHigh(CancellableTestEvent event) {
@@ -72,9 +59,6 @@ public final class EventTestListeners {
         event.executionOrder().add("LOW");
     }
 
-    // --- exception-isolation demo: B throws, A and C must still run. Distinct priorities keep the
-    //     order deterministic regardless of reflection scan order (never rely on that — see EventBus). ---
-
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onExceptionA(ExceptionTestEvent event) {
         event.executionOrder().add("A");
@@ -90,8 +74,6 @@ public final class EventTestListeners {
     public static void onExceptionC(ExceptionTestEvent event) {
         event.executionOrder().add("C");
     }
-
-    // --- network + capability + math demo: triggered by EventTestPacket#handle, not by a command directly ---
 
     @SubscribeEvent
     public static void onNetworkTriggered(NetworkTriggeredTestEvent event) {

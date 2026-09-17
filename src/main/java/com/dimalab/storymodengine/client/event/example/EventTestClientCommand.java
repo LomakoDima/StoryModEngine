@@ -11,12 +11,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Vector3f;
 
-/**
- * {@code /sme eventtest network} — the client → server half of the network/math/
- * capability demo, mirroring {@code NetworkTestClientCommand}. Sends the player's current position
- * as the packet payload; see {@link EventTestPacket}/{@link EventTestListeners#onNetworkTriggered}
- * for what happens once it arrives.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class EventTestClientCommand {
 

@@ -16,17 +16,6 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme npc pathdebug} (see {@code NpcPathDebugCommand}) toggles this. Reuses
- * vanilla's own {@link PathfindingRenderer} directly — the same class backing F3's own path debug,
- * and the same one HollowEngine itself reuses rather than drawing its own line/box renderer from
- * scratch (architecture idea studied, not their code: see {@code sme-vs-he.html}). Vanilla's own path
- * lives behind a server round-trip ({@code DebugPackets.sendPathFindingPacket}, gated on the F3 screen
- * being open) that {@link PathfindingRenderer#addPath} feeds from; that whole mechanism is skipped
- * here in favor of calling {@link PathfindingRenderer#renderPath} directly every frame from each
- * nearby {@link NpcEntity}'s own already-client-side {@code Mob#getNavigation()} — no packet, no F3
- * dependency, no new GL code.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class NpcPathDebugRenderer {
 
@@ -39,7 +28,6 @@ public final class NpcPathDebugRenderer {
         return enabled;
     }
 
-    /** @return the new state, so the command that calls this can report it back to the player. */
     public static boolean toggle() {
         enabled = !enabled;
         return enabled;
@@ -57,10 +45,6 @@ public final class NpcPathDebugRenderer {
 
         Camera camera = event.getCamera();
         Vec3 cameraPos = camera.getPosition();
-        // Not self-contained the way InstanceFlush's own instanced RenderType draws are — this writes
-        // into the shared entity buffer source (debugLineStrip/debugFilledBox/text, all through
-        // PathfindingRenderer's own calls), so it needs the same explicit endBatch() InstanceFlush's
-        // fallback path already uses, once after every NPC's path this frame has been queued.
         MultiBufferSource.BufferSource bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
 
         boolean drewAny = false;

@@ -7,16 +7,6 @@ import com.dimalab.storymodengine.common.scripting.registry.SmeSourceRegistry;
 import com.dimalab.storymodengine.common.scripting.registry.ZoneRegistry;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * Every quest/dialogue/cutscene/sequence/event/zone reference in a file, resolved against the
- * reload-wide {@link SmeSourceRegistry} (same-batch {@code .sme} declarations, regardless of file
- * processing order — see that class's doc) union the live runtime registries (a dialogue/quest/
- * cutscene registered from Java or JSON, already loaded before this reload). A cross-reference that
- * resolves against neither is an {@code SME3xx} error; {@code play cinematic}/{@code start
- * dialogue}/{@code start quest} are never validated against {@code storyId}'s namespace-defaulted
- * self-file-only symbol table alone, since referencing an existing hand-written definition is
- * exactly as valid as referencing another {@code .sme} file's declaration.
- */
 public final class ReferenceResolutionPass {
 
     private ReferenceResolutionPass() {
@@ -39,11 +29,6 @@ public final class ReferenceResolutionPass {
     }
 
     private static void checkDialogue(ValidationContext ctx, DialogueDeclNode d) {
-        // A dedicated visitor, not the generic sequence/trigger one below: inside a dialogue body,
-        // `jump <id>` compiles to `.gotoNode(id)` (see DialogueCompiler) and targets a sibling node
-        // in *this* dialogue, never a cross-kind quest/cutscene/sequence reference — the one place
-        // JumpStmtNode's meaning depends on where it appears (see SequenceCompiler's own note on the
-        // same ambiguity for sequence/trigger scope).
         StmtWalker.Visitor dialogueVisitor = new StmtWalker.Visitor() {
             @Override
             public void visitStmt(StmtNode stmt) {
@@ -57,11 +42,6 @@ public final class ReferenceResolutionPass {
                     checkDialogueLocalTarget(ctx, d, j.targetId(), j.pos());
                 } else if (stmt instanceof WaitStmtNode || stmt instanceof WaitEventStmtNode
                         || stmt instanceof CallStmtNode || stmt instanceof ReturnStmtNode) {
-                    // A dialogue choice/action body compiles to a synchronous DialogueCommand
-                    // (Consumer<DialogueContext>, see DialogueCompiler) — it cannot suspend, so
-                    // anything that needs Flow-level suspension (wait/wait event/call a sub-flow) or
-                    // Flow-sequence-abort semantics (return) has no meaning here. RaycastIfStmtNode
-                    // is fine synchronously (an instant world query, no suspension) and stays allowed.
                     ctx.error(stmt.pos(), "SME305", stmt.getClass().getSimpleName()
                             + " is not supported inside a dialogue body — it runs synchronously and cannot suspend");
                 }
@@ -161,7 +141,6 @@ public final class ReferenceResolutionPass {
         };
     }
 
-    /** A sequence/trigger-scope {@code jump <id>} resolves against dialogue → quest → cutscene → sequence, in that priority order — see {@code compiler.SequenceCompiler}. */
     private static void requireCrossKindRef(ValidationContext ctx, String id, SourcePos pos) {
         ResourceLocation rl = ScriptingRegistryFacade.storyId(id);
         for (String kind : new String[]{"dialogue", "quest", "cutscene", "sequence"}) {

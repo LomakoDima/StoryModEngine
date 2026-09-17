@@ -9,20 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * The stateless algorithm behind {@link Multiblock#find} — kept separate from {@link
- * Multiblock} itself so the definition stays a pure, immutable data holder (see {@code
- * ARCHITECTURE.md}'s "why Multiblock holds no runtime state") while the actual scanning logic
- * is independently reusable/testable. Detection is always explicit and on-demand: called once
- * per check, never wired into a tick loop or a world-wide scan — see the class-level rationale
- * in {@code ARCHITECTURE.md}.
- */
 public final class MultiblockDetector {
 
     private MultiblockDetector() {
     }
 
-    /** Tries every {@link PatternRotation} in {@link PatternRotation#values()} order, returning the first that matches. */
     public static Optional<MultiblockMatch> find(Multiblock multiblock, BlockGetter level, BlockPos origin) {
         for (PatternRotation rotation : PatternRotation.values()) {
             Optional<MultiblockMatch> match = find(multiblock, level, origin, rotation);
@@ -33,7 +24,6 @@ public final class MultiblockDetector {
         return Optional.empty();
     }
 
-    /** Checks only {@code rotation} — no other position or orientation is tried. */
     public static Optional<MultiblockMatch> find(Multiblock multiblock, BlockGetter level, BlockPos origin, PatternRotation rotation) {
         EngineLog.channel("Multiblock").debug("Checking multiblock '{}' at {} ({})", multiblock.name(), origin, rotation);
 

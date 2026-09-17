@@ -15,13 +15,6 @@ import java.lang.reflect.Modifier;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * Finds every {@code @UiScreen} and {@code @UiHud} zero-arg function in one mod's own jar via Forge's {@code
- * ModFileScanData} — byte-for-byte the same shape {@code StoryCommandDiscovery} already uses for
- * {@code @StoryCommand}, just targeting these annotations instead. A Kotlin top-level function
- * compiles to a real {@code public static} method on an auto-generated {@code <FileName>Kt} class,
- * so it is discoverable and invokable through ordinary Java reflection with no special-casing.
- */
 public final class UiScreenDiscovery {
 
     private static final org.objectweb.asm.Type UI_SCREEN = org.objectweb.asm.Type.getType(UiScreen.class);
@@ -72,7 +65,6 @@ public final class UiScreenDiscovery {
         }
     }
 
-    /** Calls one annotated function, or returns null with a warning when its shape is wrong or it throws. */
     private static Object invoke(Class<?> owner, Method method, Class<? extends Annotation> annotation, Class<?> returnType) {
         String name = "@" + annotation.getSimpleName();
         if (!Modifier.isStatic(method.getModifiers()) || !Modifier.isPublic(method.getModifiers())) {

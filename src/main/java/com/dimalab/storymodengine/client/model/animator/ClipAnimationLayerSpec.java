@@ -3,11 +3,6 @@ package com.dimalab.storymodengine.client.model.animator;
 import com.dimalab.storymodengine.api.model.LayerBlendMode;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimationExpression;
 
-/**
- * Plays one named clip. {@code referencePose}, when set, names another clip sampled at time 0 to
- * blend an {@link LayerBlendMode#ADDITIVE} layer's delta against instead of the bind pose — see
- * {@code AnimationPose.applyTo}'s 4-arg overload.
- */
 public record ClipAnimationLayerSpec(
         String id,
         String animation,
@@ -23,7 +18,6 @@ public record ClipAnimationLayerSpec(
         boolean removeOnEnd
 ) implements AnimatorLayerSpec {
 
-    /** {@code removeOnEnd} defaults to {@code playMode == ONCE}, matching HollowEngine's own default. */
     public static ClipAnimationLayerSpec of(String id, String animation) {
         return new ClipAnimationLayerSpec(id, animation, AnimationPlayMode.ONCE, AnimationExpression.ONE,
                 AnimationExpression.ONE, 0, LayerBlendMode.OVERRIDE, BoneMask.FULL, 0f, 0f, null, true);

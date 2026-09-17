@@ -10,25 +10,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 
 import java.util.function.BiPredicate;
 
-/**
- * Waits for one specific event, through the existing {@code EventBus} — not a second event system.
- * {@link #onStart} calls {@code Events.bus().subscribe(eventType, ...)} (the same dynamic-listener
- * extension {@code EventWaiter} was the reason to add) and completes the instant a matching event
- * arrives — genuinely push-based, never polling for the event itself; only an optional {@link
- * Timeout} is ticked, which is bookkeeping, not polling. Built via {@code
- * Flow.waitForEvent(Class, BiPredicate)} / {@code Flow.waitForEvent(Class, BiPredicate, Timeout)}.
- *
- * <p>The filter is a {@code BiPredicate<FlowContext, E>}, not a bare {@code Predicate<E>} — every
- * {@code EventBus} subscription is engine-wide, not per-player, so a multiplayer-safe filter
- * usually needs to check the event against {@code context.player()} (e.g. "is this event about
- * *my* player") — a bare {@code Predicate<E>} would have no way to do that.
- *
- * <p>Always unsubscribes exactly once — on a match, on timeout, and on {@link #onCancel} — so a
- * {@code Parallel} sibling that cancels this waiter (see {@code Parallel}'s Javadoc) never leaks a
- * live subscription. Restoring a flow parked here simply re-subscribes via the same {@link
- * #onStart} the leaf {@code Node#restore} default already calls — correct, not a limitation: a
- * pending subscription has no "progress" to lose the way {@link Wait}'s counter does.
- */
 public final class EventWaiter<E extends Event> extends Node {
 
     private final Class<E> eventType;

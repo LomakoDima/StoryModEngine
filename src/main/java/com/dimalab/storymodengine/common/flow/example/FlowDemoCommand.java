@@ -15,13 +15,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme flowdemo start|status|choice <id>|signal|pause|resume|cancel} — the
- * required demonstration of the expanded runtime, exercising {@code Choice}, {@code Wait}, {@code
- * SubFlow}, and {@code EventWaiter} together in one Flow ({@link FlowDemoScenario#DEMO}, found
- * automatically via {@code @AutoFlow} — nothing here registers it). {@code pause}/{@code resume}/
- * {@code cancel} exercise {@link FlowHandle} directly against whichever flow is currently active.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class FlowDemoCommand {
 

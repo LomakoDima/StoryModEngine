@@ -11,20 +11,10 @@ import org.joml.Matrix4f
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
-/** A point in GUI coordinates. */
 data class UiPoint(val x: Float, val y: Float)
 
-/**
- * Immediate drawing primitives for code that paints straight onto the screen rather than through a UI tree — overlays
- * such as the transform gizmo, drawn from `RenderGuiEvent`.
- *
- * Lines are anti-aliased capsules: one rounded rect of the framework's own SDF batch ([UiRectBatch]), as long as the
- * segment plus its width and rotated onto it, so no line shader is needed. Filled polygons go through vanilla's own
- * position-colour shader. Call [flush] once the overlay is done, before anything else draws.
- */
 object UiPainter {
 
-    /** A segment from ([x1], [y1]) to ([x2], [y2]) with round caps, [width] across. */
     fun line(graphics: GuiGraphics, x1: Float, y1: Float, x2: Float, y2: Float, width: Float, color: Int) {
         val dx = x2 - x1
         val dy = y2 - y1
@@ -53,10 +43,6 @@ object UiPainter {
         }
     }
 
-    /**
-     * A filled polygon, fanned from its first point — exact for convex shapes and for a sector fanned from its centre.
-     * Drawn immediately, so everything batched before it is flushed first to keep painter's order.
-     */
     fun polygon(graphics: GuiGraphics, points: List<UiPoint>, color: Int) {
         if (points.size < 3 || color ushr 24 == 0) {
             return
@@ -86,7 +72,6 @@ object UiPainter {
         RenderSystem.enableDepthTest()
     }
 
-    /** A small readout: [text] on a rounded dark plate whose top-left corner is ([x], [y]). */
     fun label(graphics: GuiGraphics, text: String, x: Float, y: Float) {
         val font = Minecraft.getInstance().font
         val width = font.width(text) + 10f
@@ -101,7 +86,6 @@ object UiPainter {
         graphics.drawString(font, text, (x + 5f).toInt(), (y + 4f).toInt(), 0xFFF0F5FF.toInt(), false)
     }
 
-    /** Draws everything batched so far — vanilla's buffered GUI draws first, then the framework's own batches. */
     fun flush(graphics: GuiGraphics) {
         graphics.flush()
         UiRectBatch.draw()

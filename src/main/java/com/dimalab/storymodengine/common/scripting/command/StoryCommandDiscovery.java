@@ -12,11 +12,6 @@ import java.lang.reflect.Modifier;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * Finds every {@code @StoryCommand} method in one mod's own jar via Forge's {@code ModFileScanData}
- * — byte-for-byte the same shape as {@code common.event.discovery.EventListenerDiscovery}, just
- * targeting {@link StoryCommand} instead of {@code @SubscribeEvent}.
- */
 public final class StoryCommandDiscovery {
 
     private static final org.objectweb.asm.Type STORY_COMMAND = org.objectweb.asm.Type.getType(StoryCommand.class);

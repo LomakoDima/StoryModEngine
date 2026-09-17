@@ -4,11 +4,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 
-/**
- * A narrow, read-only view of one running dialogue — mirrors {@code flow.FlowHandle} deliberately:
- * no {@link DialogueContext}/{@code Flow}/{@code Node} reachable from here, just enough for a
- * caller (a command, in the demo) to observe what's currently showing.
- */
 public final class DialogueHandle {
 
     private final DialogueInstance instance;

@@ -8,9 +8,6 @@ in vec2 vUv;
 
 out vec4 fragColor;
 
-// One axis of a separable gaussian; UiBlur runs it horizontally then vertically. The caller
-// downsamples first so Sigma stays small in texels, which keeps the tap count bounded however large
-// the requested blur is.
 void main() {
     float sigma = max(Sigma, 0.0001);
     int taps = int(min(ceil(sigma * 3.0), 16.0));

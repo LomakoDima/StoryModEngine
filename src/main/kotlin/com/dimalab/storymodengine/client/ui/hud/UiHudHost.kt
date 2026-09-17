@@ -21,19 +21,6 @@ import org.lwjgl.glfw.GLFW
 import org.lwjgl.opengl.GL11
 import kotlin.math.max
 
-/**
- * Shows, draws and routes input to HUD overlays ([UiHudSurface]) — the HUD counterpart of opening a screen, modelled on
- * HollowEngine's `UiScriptHudHost`.
- *
- * <b>Layers.</b> [UiHudLayer.BELOW_HUD], [UiHudLayer.HUD] and [UiHudLayer.ABOVE_HUD] are Forge GUI overlays of their own
- * (`UiHudOverlayRegistration`), so vanilla's order places them; [UiHudLayer.TOP] draws at the end of the frame with its own
- * GUI projection, over any screen and under F1 too. Within a layer, overlays draw by `order`, then in the order shown.
- *
- * <b>Pointer.</b> Overlays take no input until one asks for the pointer ([HudPointerCapture]). While it holds it and no
- * screen is open: the cursor is freed, mouse buttons and the wheel go to that overlay instead of the world, the arrow
- * keys, Enter and the hotbar digits go to it as key presses (the digits without switching slots), and the crosshair is
- * hidden. Movement keys still reach the player. Text typing and Escape stay vanilla's — text entry belongs on a screen.
- */
 object UiHudHost {
 
     private const val POINTER_SUPPRESSION = "hud_pointer"
@@ -54,12 +41,8 @@ object UiHudHost {
     private val cursorX = DoubleArray(1)
     private val cursorY = DoubleArray(1)
 
-    /** Where HUD content can go without covering vanilla's own HUD; refreshed every frame the HUD draws. */
     internal val safeAreaState = mutableStateOf(HudSafeArea(0f, 0f, 4f, 45f, 4f))
 
-    // ---- showing ----
-
-    /** Shows [definition], replacing any overlay already shown under its id. */
     @JvmStatic
     fun show(definition: UiHudDefinition, sessionId: Int?, state: CompoundTag) {
         hide(definition.id)
@@ -73,7 +56,6 @@ object UiHudHost {
         }
     }
 
-    /** Hides whatever is shown under server session [sessionId]; true when there was one. */
     @JvmStatic
     fun hideSession(sessionId: Int): Boolean {
         val matching = surfaces.filter { it.sessionId == sessionId }
@@ -91,7 +73,6 @@ object UiHudHost {
     @JvmStatic
     fun isShown(id: String): Boolean = surfaces.any { it.definition.id == id }
 
-    /** Whether some overlay holds the pointer — anything else that frees the cursor (the prop gizmo) keeps out meanwhile. */
     @JvmStatic
     fun capturesPointer(): Boolean = pointerOwners.isNotEmpty()
 
@@ -110,7 +91,6 @@ object UiHudHost {
         surface.dispose()
     }
 
-    /** Leaving a world: overlays owned by that server's sessions go, and the engine's own overlays forget what they showed. */
     @JvmStatic
     fun onLogout() {
         for (surface in surfaces.filter { it.sessionId != null }) {
@@ -133,9 +113,6 @@ object UiHudHost {
         }
     }
 
-    // ---- drawing ----
-
-    /** Draws every overlay of [layer] into [graphics], which is set up for GUI drawing. */
     @JvmStatic
     fun renderLayer(layer: UiHudLayer, graphics: GuiGraphics) {
         ensureBuiltins()
@@ -168,10 +145,6 @@ object UiHudHost {
         }
     }
 
-    /**
-     * The [UiHudLayer.TOP] layer, at the end of the frame — after screens, toasts and overlays, before the frame reaches
-     * the window. Vanilla's GUI projection is rebuilt here exactly as `GameRenderer.render` builds it, and restored after.
-     */
     @JvmStatic
     fun renderTop() {
         if (surfaces.none { it.definition.layer == UiHudLayer.TOP } && builtinsShown) {
@@ -208,7 +181,6 @@ object UiHudHost {
         }
     }
 
-    /** Reads vanilla's HUD extent after its rows have drawn: how much of the bottom the hotbar, health, food and armour take. */
     @JvmStatic
     fun updateSafeArea(leftHeight: Int, rightHeight: Int, width: Int, height: Int) {
         val next = HudSafeArea(width.toFloat(), height.toFloat(), 4f, max(leftHeight, rightHeight) + 6f, 4f)
@@ -217,9 +189,6 @@ object UiHudHost {
         }
     }
 
-    // ---- pointer ----
-
-    /** Each frame, before the world draws: keeps the cursor free for the overlay holding the pointer, and follows a held button. */
     @JvmStatic
     fun onRenderTickStart() {
         val minecraft = Minecraft.getInstance()
@@ -242,7 +211,6 @@ object UiHudHost {
         if (minecraft.screen != null) {
             return
         }
-        // Vanilla captures the mouse again whenever a screen closes; while the HUD holds the pointer it is freed again here.
         if (minecraft.mouseHandler.isMouseGrabbed) {
             minecraft.mouseHandler.releaseMouse()
         }
@@ -256,7 +224,6 @@ object UiHudHost {
         }
     }
 
-    /** A mouse button with the HUD holding the pointer; true means it was taken and vanilla must not see it. */
     @JvmStatic
     fun onMouseButton(button: Int, action: Int): Boolean {
         val owner = pointerOwners.lastOrNull() ?: return false
@@ -279,7 +246,6 @@ object UiHudHost {
                 owner.mouseReleased(x, y, button)
             }
         }
-        // Every button stays with the HUD: one reaching vanilla would capture the mouse again or act on the world.
         return true
     }
 
@@ -295,10 +261,6 @@ object UiHudHost {
         return true
     }
 
-    /**
-     * At the start of the client tick, before vanilla handles its key bindings: hotbar digits are taken as key presses for
-     * the overlay holding the pointer, and the arrow keys and Enter are polled for it.
-     */
     @JvmStatic
     fun onClientTickStart() {
         val minecraft = Minecraft.getInstance()

@@ -6,15 +6,6 @@ import com.dimalab.storymodengine.common.scripting.command.StoryCommandRegistry;
 
 import java.util.List;
 
-/**
- * Every {@code command_name arg...} call, checked against {@link StoryCommandRegistry} — unknown
- * name, wrong argument count, or an argument whose literal type can't coerce to the declared Java
- * parameter type. A {@link RefExprNode} argument (a bareword the parser couldn't classify) is only
- * checked against {@code String} parameters here — whether it turns out to be a variable read or a
- * literal string is resolved later, at compile time, by {@code ActionCallCompiler}; either way it
- * always produces a {@code String}-shaped value, so treating it as {@code SmeValueType.STRING} for
- * this dry-run check can never disagree with what compilation actually does.
- */
 public final class CommandArityPass {
 
     private CommandArityPass() {

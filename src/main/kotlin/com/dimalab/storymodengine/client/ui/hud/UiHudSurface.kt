@@ -2,7 +2,9 @@ package com.dimalab.storymodengine.client.ui.hud
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.dimalab.storymodengine.client.ui.DragLayer
 import com.dimalab.storymodengine.client.ui.LocalUiData
+import com.dimalab.storymodengine.client.ui.LocalUiDrag
 import com.dimalab.storymodengine.client.ui.UiBoxMode
 import com.dimalab.storymodengine.client.ui.UiComposition
 import com.dimalab.storymodengine.client.ui.UiData
@@ -17,14 +19,8 @@ import com.dimalab.storymodengine.client.ui.render.SmeUiRenderer
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.nbt.CompoundTag
 
-/** The surface a HUD composable is running in — what [HudPointerCapture] asks the host about. */
 internal val LocalHudSurface = staticCompositionLocalOf<UiHudSurface?> { null }
 
-/**
- * One shown HUD overlay: its own composition, data, input controller and popups — the HUD counterpart of
- * `SmeUiScreen`, running the same frame (hover, recompose, layout, draw) from a HUD layer instead of a screen. Nothing
- * here depends on `Minecraft.screen`, which is what lets an overlay live on while screens open and close over it.
- */
 class UiHudSurface internal constructor(
     val definition: UiHudDefinition,
     val sessionId: Int?,
@@ -41,8 +37,9 @@ class UiHudSurface internal constructor(
     init {
         val scope = UiScope(sessionId)
         composition.setContent {
-            CompositionLocalProvider(LocalUiData provides data, LocalHudSurface provides this) {
+            CompositionLocalProvider(LocalUiData provides data, LocalHudSurface provides this, LocalUiDrag provides input.drag) {
                 definition.content(scope)
+                DragLayer()
             }
         }
     }
@@ -51,7 +48,6 @@ class UiHudSurface internal constructor(
         data.applyPatch(patch, removed)
     }
 
-    /** One frame at the given screen size; the pointer is off-screen (negative) unless this surface holds it. */
     internal fun render(graphics: GuiGraphics, width: Float, height: Float, pointerX: Float, pointerY: Float, nowNanos: Long) {
         input.updateHover(root, popups, pointerX, pointerY)
         composition.sendFrame(nowNanos)
@@ -68,10 +64,6 @@ class UiHudSurface internal constructor(
 
     internal fun mouseScrolled(x: Float, y: Float, delta: Float) = input.mouseScrolled(root, popups, x, y, delta)
 
-    /**
-     * A key for this overlay: to its focused node first, as on a screen. A HUD usually has nothing focused, so the key is
-     * then offered to every node declaring `onKeyInput`, in tree order, until one takes it.
-     */
     internal fun keyPressed(key: Int, modifiers: Int): Boolean {
         if (input.keyPressed(root, popups, key, modifiers)) {
             return true

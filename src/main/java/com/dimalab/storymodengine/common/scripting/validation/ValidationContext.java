@@ -11,7 +11,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Shared, mutable state one file's worth of validation passes read and write — built once per {@link StoryNode}, discarded after {@link SmeValidator#validate} returns. */
 public final class ValidationContext {
 
     private final String file;

@@ -12,19 +12,6 @@ import com.dimalab.storymodengine.common.trigger.Trigger;
 import com.dimalab.storymodengine.common.trigger.TriggerRegistry;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * The one lookup path shared by validation ({@code ReferenceResolutionPass}) and compilation (every
- * {@code *Compiler}) for a cross-reference to a dialogue/quest/cutscene/trigger/sequence — every
- * {@code *Registry.get} underneath is verified to return {@code null} on a missing id, never throw,
- * matching how {@code DialogueCommand.playCutscene} etc. already null-check.
- *
- * <p>Also owns the two id-namespacing conventions this subsystem needs: an SME-authored id (a
- * dialogue/quest/trigger/sequence declared in a {@code .sme} file) defaults to the {@code
- * storymodengine} namespace when unqualified, exactly matching {@code Trigger.Builder}'s own
- * existing convention (verified in {@code common.trigger.Trigger}); a *content* id (an item/entity/
- * block id passed to a built-in command or objective) defaults to {@code minecraft} instead, since
- * those almost always name vanilla registry entries.
- */
 public final class ScriptingRegistryFacade {
 
     private ScriptingRegistryFacade() {

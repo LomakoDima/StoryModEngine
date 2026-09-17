@@ -6,7 +6,6 @@ import com.dimalab.storymodengine.api.network.PacketHandler;
 import com.dimalab.storymodengine.api.network.annotation.Packet;
 import com.dimalab.storymodengine.common.network.context.PacketContext;
 
-/** The other half of {@link PingServer}'s round trip — server → client, prints the latency. */
 @Packet
 public record PongClient(long clientTimeMillis, long serverTimeMillis) implements ClientboundPacket, PacketHandler {
 

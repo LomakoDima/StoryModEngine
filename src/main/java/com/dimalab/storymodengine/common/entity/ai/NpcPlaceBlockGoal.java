@@ -17,22 +17,8 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
-/**
- * {@code npc_place_block} — walks the NPC to a script-chosen position, then places whatever block item
- * is actually in its main hand at that moment (checked here, not passed in as an id — see the
- * command's own doc for why). Placing itself is a single real {@code Item.useOn(UseOnContext)} call
- * through {@link NpcEntity#fakePlayer()} (no vanilla multi-tick mechanic behind placement the way
- * breaking has one), so unlike {@link NpcDestroyBlockGoal} there is no "channel" phase — arriving in
- * reach, swinging, and placing all happen the same tick, matching how a real player's right-click
- * plays the identical arm swing for placing as for attacking.
- *
- * <p>Claims {@code Flag.LOOK} alongside {@code Flag.MOVE} for the same reason {@link
- * NpcDestroyBlockGoal} does: without it, {@link NpcLookAtGoal} fights this goal over {@code
- * LookControl.setLookAt} every tick.
- */
 public final class NpcPlaceBlockGoal extends Goal {
 
-    /** Vanilla's own default block-interaction reach for a non-creative player. */
     private static final double REACH = 4.5D;
 
     private final NpcEntity npc;

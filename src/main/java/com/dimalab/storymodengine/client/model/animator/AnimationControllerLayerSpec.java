@@ -5,7 +5,6 @@ import com.dimalab.storymodengine.client.model.animator.expr.AnimationExpression
 
 import java.util.List;
 
-/** A finite state machine over clips — see {@link AnimationController} for the runtime that drives it. */
 public record AnimationControllerLayerSpec(
         String id,
         List<AnimationControllerStateSpec> states,

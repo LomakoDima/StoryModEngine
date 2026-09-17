@@ -7,13 +7,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Runs another {@link Flow} as a single logical step of this one — composition, not a second
- * runtime: {@link #onStart} instantiates the inner {@code Flow} exactly the way any other node's
- * child is instantiated, and every lifecycle method (tick/cancel/collect/restore) delegates to that
- * inner root, the same delegation pattern {@link Branch}/{@link Choice} already use for their
- * chosen child. Built via {@code Flow.subFlow(Flow)}.
- */
 public final class SubFlow extends Node {
 
     private final Flow inner;

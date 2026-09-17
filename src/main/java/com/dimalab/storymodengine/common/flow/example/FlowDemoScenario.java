@@ -8,28 +8,10 @@ import com.dimalab.storymodengine.api.flow.annotation.AutoFlow;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * The required demonstration of the expanded runtime — {@code Choice} → {@code Wait} → {@code
- * SubFlow} → {@code EventWaiter} in one Flow, run via {@code /sme flowdemo}.
- *
- * <pre>
- * Sequence
- *  ├─ Action:    "Flow started"
- *  ├─ Choice("optionA" → set var "path"=A → Wait 60 ticks,
- *             "optionB" → set var "path"=B → Wait 60 ticks)
- *  ├─ Action:    report which path was taken (Blackboard read-back)
- *  ├─ SubFlow:   a short nested Sequence (proves composition, not a second runtime)
- *  ├─ Action:    "SubFlow completed"
- *  ├─ Action:    "Waiting for event..."
- *  ├─ EventWaiter(FlowDemoSignalEvent, scoped to this player)
- *  └─ Action:    "Event received"
- * </pre>
- */
 public final class FlowDemoScenario {
 
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath("storymodengine", "flow_demo");
 
-    /** {@code @AutoFlow}-registered — proves the discovery mechanism, not manually registered anywhere. */
     @AutoFlow
     public static final FlowDefinition DEMO = new FlowDefinition(ID, Flow.sequence(
             Flow.action(ctx -> EngineLog.channel("Flow").success("Flow started").toChat(ctx.player())),

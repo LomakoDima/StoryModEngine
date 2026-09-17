@@ -9,13 +9,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/**
- * The UI half of the {@code math} foundation's usage examples: the same {@link Interpolators#FLOAT}
- * and {@link Easing} used to shape camera-path progress in {@link CameraPathCommand} here slide a
- * button in from off-screen with an overshoot-and-settle ({@link Easing#EASE_OUT_BACK}), driven by
- * {@code render}'s own {@code partialTick} rather than a fixed frame-rate-dependent step — open it
- * with {@code /sme mathui} ({@link MathUiCommand}).
- */
 public final class EasingDemoScreen extends Screen {
 
     private static final float ANIMATION_SECONDS = 0.6f;

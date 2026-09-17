@@ -2,12 +2,6 @@ package com.dimalab.storymodengine.client.model.animator;
 
 import com.dimalab.storymodengine.client.model.animator.expr.AnimationExpression;
 
-/**
- * One candidate move from {@code from} (or {@link #ANY_STATE}) to {@code to}, taken once {@code
- * condition} evaluates true and — if set — the source state has played at least {@code exitTime}
- * seconds. Among simultaneously-eligible transitions, {@link AnimationController} picks the highest
- * {@code priority}, tie-broken by the lexicographically smaller {@code to}.
- */
 public record AnimationControllerTransitionSpec(
         String from,
         String to,

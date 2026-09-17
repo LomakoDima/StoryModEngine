@@ -10,35 +10,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Compiles a {@link DialogueDefinition} into an ordinary {@code Flow} — the whole adapter layer
- * this system exists to be. Every {@link DialogueEntry} maps onto an existing {@code flow}
- * primitive, never a new {@code Node} subtype:
- *
- * <ul>
- *   <li>{@link DialogueLine} → show it, then {@code Flow.choice(new Transition("continue", next))}
- *       — "wait for Continue" is just a one-option {@code Choice}, the same primitive a real branch
- *       uses.</li>
- *   <li>{@link DialogueChoiceGroup} → show it, then {@code Flow.choice(...)} with one {@code
- *       Transition} per offered {@link DialogueChoice}.</li>
- *   <li>{@link DialogueAction} → {@code Flow.action(...)} running the wrapped {@link
- *       DialogueCommand}.</li>
- *   <li>{@link DialogueConditionEntry} → {@code Flow.condition(...)} directly.</li>
- *   <li>{@link DialogueJump}/a choice's {@code targetNodeId} → {@code Flow.lazy(() ->
- *       nodeFlows.get(targetId))}, resolved only once the whole definition has finished compiling —
- *       see {@code Flow.lazy}'s own Javadoc for why a forward/cyclic node reference needs this.</li>
- *   <li>{@link DialogueEnd}, or simply running out of entries → a terminal {@code Flow.action(...)}
- *       marking the dialogue complete.</li>
- * </ul>
- *
- * <p>Compiled once per {@link DialogueDefinition} and cached by {@link DialogueSystem} — the same
- * shared {@code Flow} value backs every player's independent run, exactly the property {@code Flow}
- * itself is built around. Every generated {@code Flow.action} looks up "whichever {@link
- * DialogueInstance} is currently active for this context's player" via {@link
- * DialogueSystem#activeInstance} at the moment it actually runs, rather than capturing one
- * instance at compile time — the compiled {@code Flow} is shared across players and across repeated
- * runs, so nothing about it may close over one specific run's mutable state.
- */
 final class DialogueRunner {
 
     private DialogueRunner() {
@@ -59,11 +30,6 @@ final class DialogueRunner {
 
         DialogueEntry entry = entries.get(index);
         int nextIndex = index + 1;
-        // Eager, not Flow.lazy: this recursion stays within one node's own finite entry list (no
-        // cross-node reference, so no cycle risk), and computing it once here lets the resulting
-        // Flow value be shared as-is across every Transition that falls through to it, instead of
-        // recompiling an equivalent subtree on every Flow.lazy resolution (see that method's Javadoc
-        // — it exists specifically for the genuinely cyclic/forward case, node-to-node jumps below).
         Flow continuation = compileEntries(definition, nodeId, entries, nextIndex, nodeFlows);
 
         if (entry instanceof DialogueLine line) {

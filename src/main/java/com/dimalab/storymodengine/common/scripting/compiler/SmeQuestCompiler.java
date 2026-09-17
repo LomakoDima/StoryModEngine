@@ -7,13 +7,6 @@ import com.dimalab.storymodengine.common.scripting.ast.QuestDeclNode;
 import com.dimalab.storymodengine.common.scripting.ast.RewardNode;
 import com.dimalab.storymodengine.common.scripting.registry.ScriptingRegistryFacade;
 
-/**
- * {@code quest <id> { ... }} → {@code Quest.define(id)}'s builder — named {@code SmeQuestCompiler}
- * (not {@code QuestCompiler}) specifically to avoid a same-simple-name collision with the existing
- * {@code common.quest.QuestCompiler} (which compiles an already-built {@code QuestDefinition} into a
- * {@code Flow} — a completely different job from this class, which builds the {@code QuestDefinition}
- * itself from AST).
- */
 public final class SmeQuestCompiler {
 
     private SmeQuestCompiler() {

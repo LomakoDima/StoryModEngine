@@ -17,20 +17,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * The public runtime facade — every quest-start path in the task (§14: player action, event,
- * command, prerequisite completion, another quest, automatic) funnels through {@link #start}, which
- * does nothing but validate, compile-and-cache a {@link Flow} (never a second runtime), and hand it
- * to {@link FlowManager}. Same "cache the compiled Flow per-definition-id, re-register into {@code
- * FlowRegistry} on every start" pattern {@code DialogueSystem} already uses.
- *
- * <p>{@link #complete}/{@link #fail} are deliberately **not** exposed as externally-callable methods
- * (see the design doc §10) — a quest reaches {@code COMPLETED} only as the natural result of its own
- * compiled Flow satisfying every objective, never by a bare API call skipping straight past them
- * (server-authoritative in the same sense {@code DialogueSystem.selectChoice} validates against the
- * instance's own offered choices rather than trusting a raw request). {@link #stop} is the one
- * external termination path, and it produces {@code FAILED}, not {@code COMPLETED}.
- */
 public final class QuestSystem {
 
     private static final Map<ResourceLocation, Flow> COMPILED = new ConcurrentHashMap<>();
@@ -39,12 +25,6 @@ public final class QuestSystem {
     private QuestSystem() {
     }
 
-    /**
-     * Starts {@code questId} for {@code player} — {@code null} if the id isn't registered, the quest
-     * is already active for this player, or an unmet {@link QuestDefinition#prerequisites()} entry
-     * blocks it (checked here, never compiled into the Flow — a rejected start never creates a Flow
-     * instance at all, see the design doc §7).
-     */
     public static QuestHandle start(ServerPlayer player, ResourceLocation questId) {
         QuestDefinition definition = QuestRegistry.get(questId);
         if (definition == null) {
@@ -80,16 +60,6 @@ public final class QuestSystem {
         return new QuestHandle(player, questId);
     }
 
-    /**
-     * Externally cancels an active quest — produces {@link com.dimalab.storymodengine.common.quest.event.QuestFailedEvent}, not completion.
-     * {@code FlowHandle#cancel()} now routes through {@code FlowManager#cancel}, which runs the same
-     * cleanup a {@code tick()}-driven transition would (persist, unregister from {@code
-     * FlowManager}'s own active-instance map) — the gap where a direct {@code FlowInstance#cancel()}
-     * call skipped that cleanup entirely has been fixed at the {@code flow} layer. Quest's own
-     * bookkeeping below (removing from Quest's *own* {@code instancesFor} map, setting quest/objective
-     * state, posting {@code QuestFailedEvent}) is separate quest-level state, not a workaround for
-     * that flow-layer gap.
-     */
     public static void stop(ServerPlayer player, ResourceLocation questId) {
         FlowHandle handle = instancesFor(player).remove(questId);
         if (handle == null) {
@@ -114,7 +84,6 @@ public final class QuestSystem {
         return QuestProgressStore.get(player, questId);
     }
 
-    /** Called from the compiled Flow's own final step ({@link QuestCompiler}) — drops the now-finished handle from {@link #ACTIVE} so it doesn't accumulate forever; correctness of {@link #isActive} never depended on this (a completed {@code FlowHandle} already reports {@code isRunning() == false} on its own), this is bookkeeping hygiene only. */
     static void notifyCompleted(ServerPlayer player, ResourceLocation questId) {
         instancesFor(player).remove(questId);
     }

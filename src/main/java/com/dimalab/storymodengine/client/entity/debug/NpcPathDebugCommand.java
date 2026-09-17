@@ -11,12 +11,6 @@ import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme npc pathdebug} — registers under the same shared {@code storymodengine} root
- * {@code ModelCommand}/{@code NpcCommand}/etc. already do (Brigadier merges every {@code register()}
- * call under one literal, already relied on elsewhere in this codebase). A client command, since the
- * renderer it toggles ({@link NpcPathDebugRenderer}) only exists on {@code Dist.CLIENT}.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class NpcPathDebugCommand {
 

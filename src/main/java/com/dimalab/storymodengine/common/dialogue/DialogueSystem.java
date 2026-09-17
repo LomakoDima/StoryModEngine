@@ -22,21 +22,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * The public entry point to this whole system — everything else ({@link DialogueRunner}, {@link
- * DialogueInstance}, the compiled {@code Flow}) is reached through here. One dialogue at a time per
- * player (starting a new one cancels whatever's running, the same policy {@code CinematicManager}
- * already uses for cutscenes/title cards). Two players starting the *same* {@link
- * DialogueDefinition} get two fully independent {@link DialogueInstance}s for free: the compiled
- * {@code Flow} is cached once per definition and registered once in the *existing* {@link
- * FlowRegistry}; {@link FlowManager#start} already gives every caller its own private {@code Node}
- * tree from one shared {@code Flow} value.
- *
- * <p>Deliberately has no {@code tick()}/{@code advance()} of its own — {@code
- * flow.FlowManager}'s existing tick already drives every dialogue step (see {@link DialogueRunner}
- * for how a step compiles to ordinary {@code Flow} nodes); adding a second driver here would be
- * exactly the second execution engine this whole package exists to avoid.
- */
 public final class DialogueSystem {
 
     private static final Map<ResourceLocation, Flow> COMPILED = new ConcurrentHashMap<>();
@@ -45,7 +30,6 @@ public final class DialogueSystem {
     private DialogueSystem() {
     }
 
-    /** Starts {@code definition} for {@code player}, cancelling any dialogue already running for them. */
     public static DialogueHandle start(ServerPlayer player, DialogueDefinition definition) {
         stop(player);
 
@@ -66,19 +50,11 @@ public final class DialogueSystem {
         return new DialogueHandle(instance);
     }
 
-    /** The dialogue currently active for {@code player}, or {@code null}. */
     public static DialogueHandle getActive(ServerPlayer player) {
         DialogueInstance instance = activeInstance(player);
         return instance == null ? null : new DialogueHandle(instance);
     }
 
-    /**
-     * Resolves {@code player}'s currently-offered choice or "continue" — the one server-authoritative
-     * entry point {@link com.dimalab.storymodengine.common.dialogue.network.DialogueChoicePacket} calls.
-     * Rejects anything not currently offered (wrong dialogue, unknown id, or a real choice whose
-     * condition failed and was never included in what was offered) before ever touching the
-     * underlying {@code Flow} — a client can only ever select what the server itself sent it.
-     */
     public static boolean selectChoice(ServerPlayer player, ResourceLocation dialogueId, String transitionId) {
         DialogueInstance instance = activeInstance(player);
         if (instance == null || !instance.dialogueId().equals(dialogueId)) {
@@ -108,7 +84,6 @@ public final class DialogueSystem {
         return true;
     }
 
-    /** Cancels {@code player}'s active dialogue, if any. A no-op if none is running. */
     public static void stop(ServerPlayer player) {
         DialogueInstance instance = activeInstance(player);
         if (instance == null) {
@@ -120,19 +95,16 @@ public final class DialogueSystem {
         instance.markCancelled();
     }
 
-    /** Read by {@link DialogueRunner}'s compiled closures — the compiled {@code Flow} is shared, so it looks this up fresh every time rather than closing over one instance. */
     static DialogueInstance activeInstance(ServerPlayer player) {
         return player == null ? null : ACTIVE.get(player.getUUID());
     }
 
-    /** Called by {@link DialogueInstance#showLine}/{@link DialogueInstance#showChoices} the moment either actually happens — see their Javadoc for why timing can't be assumed by the caller of {@link #start}/{@link #selectChoice}. */
     static void notifyStep(DialogueInstance instance) {
         List<String> choiceIds = instance.currentChoices().stream().map(DialogueChoice::id).toList();
         Network.sendToPlayer(instance.player(), new DialogueStepPacket(
                 instance.dialogueId(), instance.currentNodeId(), instance.currentEntryIndex(), choiceIds));
     }
 
-    /** Called by {@link DialogueInstance#markCompleted}/{@link DialogueInstance#markCancelled}. */
     static void notifyFinished(DialogueInstance instance, boolean cancelled) {
         ACTIVE.remove(instance.player().getUUID(), instance);
         if (cancelled) {

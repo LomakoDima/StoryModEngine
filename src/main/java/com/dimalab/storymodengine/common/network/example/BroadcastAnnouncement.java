@@ -11,10 +11,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Demonstrates {@code String}/{@code List<T>}/{@code Optional<T>} (this engine's nullable-value
- * convention)/a JOML math type all serializing automatically in one record, sent {@code sendToAll}.
- */
 @Packet
 public record BroadcastAnnouncement(
         String message,

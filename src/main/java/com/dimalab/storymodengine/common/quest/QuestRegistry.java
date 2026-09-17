@@ -5,7 +5,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 
-/** A simple {@code id -> QuestDefinition} lookup — populated automatically via {@code @AutoQuest} discovery, or by a JSON-loaded quest. Same shape as {@code dialogue.registry.DialogueRegistry}/{@code cinematic.registry.CutsceneRegistry}. */
 public final class QuestRegistry {
 
     private static final Map<ResourceLocation, QuestDefinition> DEFINITIONS = new ConcurrentHashMap<>();

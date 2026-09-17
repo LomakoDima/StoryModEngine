@@ -19,15 +19,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Optional;
 
-/**
- * {@code /sme multiblock build|check|clear} — the required live demonstration of the
- * multiblock system, exercising {@link MultiblockExamples#DEMO}. {@code build} places the demo
- * structure with a fixed physical layout at the player's feet; {@code check} runs {@link
- * MultiblockExamples#DEMO}'s {@code find} (trying all four {@link PatternRotation}s) and reports
- * the match (or its absence); {@code clear} resets the footprint to air so the demo can be
- * re-run without manual cleanup. All three purely call into the public {@code multiblock} API —
- * nothing here is part of the system itself, exactly like {@code FlowDemoCommand} for {@code flow}.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class MultiblockDemoCommand {
 

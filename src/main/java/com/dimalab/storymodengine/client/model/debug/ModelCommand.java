@@ -27,22 +27,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
-/**
- * {@code /sme model list|load|test|selftest|materials} — mirrors {@code
- * raycast.example.RaycastDemoCommand}'s {@code test|debug|selftest} shape. A client command (see
- * MODEL_SYSTEM_DESIGN.md's command surface): model loading/rendering is entirely client-side, so
- * there's no {@code ServerPlayer} for a server command to act on.
- *
- * <p>{@code load}/{@code test} take a short bare name (e.g. {@code test}, not a full resource path)
- * — the same {@code StringArgumentType.word()} + "assume the {@code storymodengine} namespace"
- * convention {@code trigger.example.TriggerDemoCommand}/{@code dialogue.example.DialogueDemoCommand}
- * already use, rather than {@code ResourceLocationArgument} (which defaults an unqualified name to
- * the {@code minecraft} namespace and treats it as a literal resource path — the exact mismatch that
- * produced "Could not read minecraft:test" the first time this command shipped). The name is resolved
- * against the same {@code storymodengine/models/} directory {@code ModelReloadListener} scans, trying
- * {@code .gltf} then {@code .glb}, so a model registered by a real {@code /reload} and one force-
- * loaded via {@code /model load} end up under the identical {@link ResourceLocation} key.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class ModelCommand {
 
@@ -71,11 +55,6 @@ public final class ModelCommand {
                                         .executes(context -> materials(StringArgumentType.getString(context, "name")))))));
     }
 
-    /**
-     * Shows every loaded model with its full stats, then every id {@code /reload} found on disk but
-     * nothing has asked to load yet — models are parsed on demand now (see {@link LazyModelLoader}),
-     * so most of what's on disk is normally in this second group until something spawns it.
-     */
     private static int list() {
         var models = ModelRegistry.all();
         var knownIds = ModelRegistry.knownIds();
@@ -96,21 +75,6 @@ public final class ModelCommand {
         return models.size() + notYetLoaded;
     }
 
-    /**
-     * Delegates the actual off-thread read+parse to {@link LazyModelLoader#request} (the same
-     * on-demand path {@code NpcEntity} triggers on spawn — see its own doc) instead of driving its own
-     * {@code Async} chain, which fixed a real gap this command used to have: going through {@code
-     * GltfModelParser.parse} directly here, rather than {@code ModelLoading.load}, meant a model
-     * loaded via this command never picked up its own {@code .smemeta} (rig/aliases/animation
-     * controller) — {@link LazyModelLoader} always goes through {@code ModelLoading.load}, so that
-     * asymmetry with a real {@code /reload} is gone.
-     *
-     * <p>Subscribes to the model's {@link ModelLoadState} flow rather than the old one-shot {@code
-     * thenMain}/{@code onFailure} pair; since a {@code StateFlow} replays its current value
-     * immediately, an already-loaded model reports success right away without re-parsing anything, and
-     * the listener unsubscribes itself the moment it sees a terminal ({@code LOADED}/{@code FAILED})
-     * state so repeated {@code /sme model load} calls don't accumulate listeners.
-     */
     private static int load(String name) {
         ResourceLocation resolved = resolveOnDisk(name);
         if (resolved == null) {
@@ -190,13 +154,6 @@ public final class ModelCommand {
         return passed;
     }
 
-    /**
-     * Dumps every distinct material the model actually uses (walked from its nodes' primitives, not a
-     * separate materials list — this engine doesn't keep one) as converted LabPBR PNGs under {@code
-     * <gameDir>/sme-debug/materials/<name>/} via {@link MaterialDebugDump} — see that
-     * class's own doc for why this is the same debug-artifact pattern {@code OculusSMECompat} already
-     * established, not a new mechanism.
-     */
     private static int materials(String name) {
         ModelDefinition definition = resolveRegistered(name);
         if (definition == null) {
@@ -225,7 +182,6 @@ public final class ModelCommand {
         return dumped;
     }
 
-    /** Tries {@code storymodengine/models/<name>.gltf} then {@code .glb} against the actual resource manager — used by {@code load}, which reads bytes off disk/pack itself. */
     private static ResourceLocation resolveOnDisk(String name) {
         for (String extension : EXTENSIONS) {
             ResourceLocation candidate = new ResourceLocation(StoryModEngine.MODID, DIRECTORY + "/" + name + extension);
@@ -236,7 +192,6 @@ public final class ModelCommand {
         return null;
     }
 
-    /** Same resolution, but against {@link ModelRegistry} — used by {@code test}, since a model already registered by a real {@code /reload} doesn't need its file to be re-checked. */
     private static ModelDefinition resolveRegistered(String name) {
         for (String extension : EXTENSIONS) {
             ModelDefinition definition = ModelRegistry.get(new ResourceLocation(StoryModEngine.MODID, DIRECTORY + "/" + name + extension));

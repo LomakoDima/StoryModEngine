@@ -28,26 +28,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * {@code /sme cinematic camrecord start|stop <name>} — records the local player's
- * position/rotation once per client tick into an in-memory list, then writes it out as a ready-to-
- * edit JSON cutscene (the exact schema {@code cinematic.json.CutsceneJsonLoader} reads) once
- * stopped. Deliberately commands only, no GUI screen — the task this was built from explicitly
- * asked to keep it that way, since a full in-game editor was already built once in this project and
- * explicitly removed at the user's request; this is a narrower, single-purpose capture tool, not a
- * reintroduction of that editor.
- *
- * <p>Only camera keyframes are captured — no actors, subtitles, or audio. The written file lives
- * under the game directory (not inside any data pack), so it does *not* auto-load through the
- * normal {@code CutsceneJsonLoader}/reload path by itself — {@code /sme cutscene
- * playjson <name>} (see {@code cinematic.example.CutscenePlayJsonCommand}) plays it directly off
- * disk for quick iteration, no copying or {@code /reload} needed (this project's own {@code
- * runClient}/{@code runServer} Gradle tasks share one {@code run/} directory, so the file the
- * client writes and the file the server reads are the same file). A cutscene meant to ship
- * permanently should still be promoted into an actual data pack's {@code
- * data/<namespace>/storymodengine/cutscenes/} folder eventually, so it loads automatically on every
- * boot rather than only when someone remembers to run the preview command.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT)
 public final class CameraRecorderCommands {
 

@@ -11,20 +11,6 @@ import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
-/**
- * Wires one mod's discovered {@code @Packet} records into a real {@link SimpleChannel} — the only
- * place {@code SimpleChannel} is mentioned outside {@code net.minecraftforge.network} itself. Runs
- * synchronously from {@code EngineBootstrap.init(modEventBus)}, in the mod's own constructor,
- * because channel creation (like {@code DeferredRegister}) must happen before Forge's registration
- * phase locks (verified against {@code NetworkRegistry} source: {@code createInstance} throws once
- * {@code lock} is set) — there is no event to defer this to, nor does one exist for {@code
- * SimpleChannel} the way there is for content registration.
- *
- * <p>No {@code Dist.CLIENT} gate here, unlike {@code AutoParticleRegistration}: creating a channel
- * and registering messages are common-side Forge APIs that behave identically on a dedicated
- * server (verified against source — nothing in {@code NetworkRegistry}/{@code SimpleChannel}'s
- * registration path touches a client-only class).
- */
 public final class NetworkBootstrap {
 
     private static final String PROTOCOL_VERSION = "1";
@@ -32,7 +18,6 @@ public final class NetworkBootstrap {
     private NetworkBootstrap() {
     }
 
-    /** Call once, from {@code EngineBootstrap.init(modEventBus)} — same shape as {@code ContentDiscovery.run}/{@code ResourcePacks.register}. */
     public static void init(IEventBus modEventBus) {
         String modId = ModLoadingContext.get().getContainer().getModId();
         PacketRegistry registry = PacketDiscovery.run(modId);

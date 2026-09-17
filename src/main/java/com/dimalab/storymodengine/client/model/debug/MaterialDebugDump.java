@@ -12,25 +12,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/**
- * Writes every material's converted LabPBR normal/specular map to {@code <gameDir>/
- * storymodengine-debug/materials/<model>/material_<n>_n.png}/{@code _s.png} for direct inspection —
- * the same "temporary debug aid, write intermediate artifacts to disk under the game directory,
- * best-effort, swallow write failures" pattern {@code OculusSMECompat}'s own {@code
- * dumpMergedSourceForDebugging} already established for merged shader source, copied here rather
- * than invented fresh. Backing {@link ModelCommand}'s {@code storymodengine model materials <name>}.
- *
- * <p>Runs the exact same {@link LabPbrConverter} conversion the real render path uses (via {@code
- * ModelTextureLoader}) — this dump exists specifically so a wrong channel value (a backwards green
- * flip, a metalness value that landed in LabPBR's "predefined real metal" band) is visible by opening
- * a PNG, rather than only inferable from how a model looks lit under a shader pack.
- */
 final class MaterialDebugDump {
 
     private MaterialDebugDump() {
     }
 
-    /** @return how many materials were successfully dumped (partial failures on individual materials are logged, not thrown). */
     static int dumpAll(String modelName, List<MaterialData> materials) {
         Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("storymodengine-debug").resolve("materials").resolve(modelName);
         int dumped = 0;

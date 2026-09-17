@@ -9,10 +9,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
 
-/**
- * The exact packet from the task's own minimal-DX example — {@code UUID}/{@code Vec3}/{@code
- * float}, server → client, purely a demonstration handler (logs what it received).
- */
 @Packet
 public record SyncPlayerState(UUID playerId, Vec3 position, float health) implements ClientboundPacket, PacketHandler {
 

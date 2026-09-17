@@ -12,28 +12,18 @@ import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30
 import java.nio.FloatBuffer
 
-/**
- * Accumulates every box the UI tree wants drawn this pass and submits them as one
- * `glDrawArrays` through [UiRectShader], instead of one `GuiGraphics.fill` per box.
- *
- * Owning a real VAO/VBO here rather than going through `BufferBuilder` is what makes the per-rect
- * shader parameters possible at all: `BufferBuilder`'s fluent API only knows vanilla's fixed element
- * usages, so there is no way to hand it a corner radius or a gradient direction per vertex. The same
- * raw-GL approach is already proven in this codebase by the model layer's own instanced buffers.
- *
- * Node transforms (rotate/scale/translate) are folded into the corner positions on the CPU, so a
- * rotated node still batches together with everything around it — the GPU never needs to know which
- * rect came from which subtree.
- */
 object UiRectBatch {
 
-    private const val FLOATS_PER_VERTEX = 23
+    private const val FLOATS_PER_VERTEX = 30
     private const val VERTICES_PER_RECT = 6
     private const val FLOATS_PER_RECT = FLOATS_PER_VERTEX * VERTICES_PER_RECT
     private const val STRIDE_BYTES = FLOATS_PER_VERTEX * Float.SIZE_BYTES
     private const val INITIAL_RECTS = 256
 
-    /** Two triangles as corner signs: top-left, bottom-left, bottom-right, top-left, bottom-right, top-right. */
+    private const val MODE_RECT = 0f
+    private const val MODE_OUTER = 1f
+    private const val MODE_INSET = 2f
+
     private val CORNER_X = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f)
     private val CORNER_Y = floatArrayOf(-1f, 1f, 1f, -1f, 1f, -1f)
 
@@ -45,15 +35,8 @@ object UiRectBatch {
 
     val pendingBounds = UiBatchBounds()
 
-    /** False until the shader has compiled and linked; callers fall back to `GuiGraphics` while it is. */
     fun isAvailable(): Boolean = UiRectShader.get() != null
 
-    /**
-     * @param pose the caller's current `GuiGraphics` pose — applied here on the CPU, so this rect can
-     *   still share a draw call with differently-transformed ones.
-     * @param fillColor ARGB; also the gradient's start colour when [gradientDirX]/[gradientDirY] is non-zero.
-     * @param gradientDirX unit-vector gradient direction, or `0,0` for a flat fill.
-     */
     fun append(
         pose: Matrix4f,
         x: Float,
@@ -71,12 +54,85 @@ object UiRectBatch {
         if (width <= 0f || height <= 0f) {
             return
         }
-        ensureCapacity(FLOATS_PER_RECT)
-
         val halfWidth = width / 2f
         val halfHeight = height / 2f
-        val centerX = x + halfWidth
-        val centerY = y + halfHeight
+        appendQuad(
+            pose, x + halfWidth, y + halfHeight, 0f, 0f, halfWidth, halfHeight,
+            fillColor, borderColor, gradientColor, halfWidth, halfHeight, cornerRadius, borderWidth, gradientDirX, gradientDirY,
+            0f, 0f, 0f, 0f, 0f, MODE_RECT, 0f,
+        )
+    }
+
+    fun appendShadow(
+        pose: Matrix4f,
+        x: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        cornerRadius: Float,
+        offsetX: Float,
+        offsetY: Float,
+        blur: Float,
+        spread: Float,
+        color: Int,
+        inset: Boolean,
+    ) {
+        if (width <= 0f || height <= 0f || color ushr 24 == 0) {
+            return
+        }
+        val boxHalfWidth = width / 2f
+        val boxHalfHeight = height / 2f
+        val originX = x + boxHalfWidth + offsetX
+        val originY = y + boxHalfHeight + offsetY
+        val softness = blur.coerceAtLeast(0f)
+        if (inset) {
+            appendQuad(
+                pose, originX, originY, -offsetX, -offsetY, boxHalfWidth, boxHalfHeight,
+                color, 0, 0,
+                (boxHalfWidth - spread).coerceAtLeast(0f), (boxHalfHeight - spread).coerceAtLeast(0f),
+                (cornerRadius - spread).coerceAtLeast(0f), 0f, 0f, 0f,
+                -offsetX, -offsetY, boxHalfWidth, boxHalfHeight, softness, MODE_INSET, cornerRadius,
+            )
+        } else {
+            val shapeHalfWidth = boxHalfWidth + spread
+            val shapeHalfHeight = boxHalfHeight + spread
+            if (shapeHalfWidth <= 0f || shapeHalfHeight <= 0f) {
+                return
+            }
+            appendQuad(
+                pose, originX, originY, 0f, 0f, shapeHalfWidth + softness, shapeHalfHeight + softness,
+                color, 0, 0, shapeHalfWidth, shapeHalfHeight, (cornerRadius + spread).coerceAtLeast(0f), 0f, 0f, 0f,
+                -offsetX, -offsetY, boxHalfWidth, boxHalfHeight, softness, MODE_OUTER, cornerRadius,
+            )
+        }
+    }
+
+    private fun appendQuad(
+        pose: Matrix4f,
+        originX: Float,
+        originY: Float,
+        quadOffsetX: Float,
+        quadOffsetY: Float,
+        quadHalfWidth: Float,
+        quadHalfHeight: Float,
+        fillColor: Int,
+        borderColor: Int,
+        gradientColor: Int,
+        shapeHalfWidth: Float,
+        shapeHalfHeight: Float,
+        cornerRadius: Float,
+        borderWidth: Float,
+        gradientDirX: Float,
+        gradientDirY: Float,
+        boxCenterX: Float,
+        boxCenterY: Float,
+        boxHalfWidth: Float,
+        boxHalfHeight: Float,
+        softness: Float,
+        mode: Float,
+        boxRadius: Float,
+    ) {
+        ensureCapacity(FLOATS_PER_RECT)
 
         val fillR = red(fillColor); val fillG = green(fillColor); val fillB = blue(fillColor); val fillA = alpha(fillColor)
         val borderR = red(borderColor); val borderG = green(borderColor); val borderB = blue(borderColor); val borderA = alpha(borderColor)
@@ -92,10 +148,10 @@ object UiRectBatch {
         var quadMaxY = -Float.MAX_VALUE
 
         for (corner in 0 until VERTICES_PER_RECT) {
-            val localX = CORNER_X[corner] * halfWidth
-            val localY = CORNER_Y[corner] * halfHeight
-            val pointX = centerX + localX
-            val pointY = centerY + localY
+            val localX = quadOffsetX + CORNER_X[corner] * quadHalfWidth
+            val localY = quadOffsetY + CORNER_Y[corner] * quadHalfHeight
+            val pointX = originX + localX
+            val pointY = originY + localY
 
             val screenX = m00 * pointX + m10 * pointY + m30
             val screenY = m01 * pointX + m11 * pointY + m31
@@ -113,26 +169,19 @@ object UiRectBatch {
             floats.put(gradR); floats.put(gradG); floats.put(gradB); floats.put(gradA)
 
             floats.put(localX); floats.put(localY)
-            floats.put(halfWidth); floats.put(halfHeight); floats.put(cornerRadius); floats.put(borderWidth)
+            floats.put(shapeHalfWidth); floats.put(shapeHalfHeight); floats.put(cornerRadius); floats.put(borderWidth)
             floats.put(gradientDirX); floats.put(gradientDirY)
+            floats.put(boxCenterX); floats.put(boxCenterY); floats.put(boxHalfWidth); floats.put(boxHalfHeight)
+            floats.put(softness); floats.put(mode); floats.put(boxRadius)
         }
         rectCount++
 
-        // This box lands on top of glyphs the text batch is still holding, so those have to reach the
-        // screen first — see UiBatchBounds for why this is checked rather than flushed unconditionally.
         if (UiTexturedBatch.pendingBounds.overlaps(quadMinX, quadMinY, quadMaxX, quadMaxY)) {
             UiTexturedBatch.draw()
         }
         pendingBounds.add(quadMinX, quadMinY, quadMaxX, quadMaxY)
     }
 
-    /**
-     * Draws everything appended since the last call and empties the batch.
-     *
-     * Callers must keep painter's order themselves: flush this batch before drawing anything through
-     * `GuiGraphics` (text, items, entities) and flush `GuiGraphics` before calling this, since the two
-     * pipelines buffer independently — see `SmeUiRenderer.flushRects`.
-     */
     fun draw() {
         val count = rectCount
         rectCount = 0
@@ -149,32 +198,18 @@ object UiRectBatch {
         floats.flip()
 
         RenderSystem.enableBlend()
-        // Submission order is already painter's order here (the tree is walked back-to-front and the
-        // batch is flushed around every GuiGraphics draw), so depth testing could only reject
-        // correctly-ordered pixels against whatever depth the surrounding screen happens to have left.
         RenderSystem.disableDepthTest()
-        // A node scaled negatively on one axis flips its quad's winding; nothing here is a closed
-        // solid, so culling has nothing useful to do either way.
         RenderSystem.disableCull()
 
         shader.MODEL_VIEW_MATRIX?.set(RenderSystem.getModelViewMatrix())
         shader.PROJECTION_MATRIX?.set(RenderSystem.getProjectionMatrix())
         shader.apply()
-        // Vanilla's default blend overwrites destination alpha, which is fine on an opaque screen but
-        // wrong inside a layer that starts fully transparent and must accumulate its own coverage. Set
-        // after apply(), which replays the JSON's vanilla blend node — see UiBlurShader for why that node
-        // must stay vanilla's.
+        RenderSystem.enableBlend()
         RenderSystem.blendFuncSeparate(
             GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
             GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
         )
 
-        // BufferUploader remembers which VertexBuffer it bound last and skips re-binding that
-        // buffer's VAO when the next draw uses the same one. Binding our own VAO behind its back and
-        // leaving none bound therefore makes vanilla's *next* draw run with no vertex array active at
-        // all — GL rejects it with "Array object is not active" and it silently renders nothing.
-        // That is precisely what swallowed this UI's button labels. invalidate() is vanilla's own way
-        // of saying that cached binding no longer holds.
         BufferUploader.invalidate()
         GlStateManager._glBindVertexArray(vertexArray)
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vertexBuffer)
@@ -213,6 +248,8 @@ object UiRectBatch {
         attribute(UiRectShader.LOC_LOCAL_POS, 2)
         attribute(UiRectShader.LOC_RECT_PARAMS, 4)
         attribute(UiRectShader.LOC_GRADIENT_DIR, 2)
+        attribute(UiRectShader.LOC_SHADOW_BOX, 4)
+        attribute(UiRectShader.LOC_SHADOW_PARAMS, 3)
 
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0)
         VertexBuffer.unbind()

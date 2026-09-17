@@ -10,42 +10,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraftforge.common.capabilities.ICapabilityProvider;
 
-/**
- * The entire public API for reading and synchronizing {@code @Capability} data — everything a mod
- * author writes after declaring a data class. {@code Capability<T>}, {@code LazyOptional}, {@code
- * AttachCapabilitiesEvent}, and every other Forge capability type stay behind this facade.
- *
- * <pre>{@code
- * StoryPlayerData data = Capabilities.get(player, StoryPlayerData.class);
- * data.storyPoints += 10;
- * Capabilities.markDirty(player, StoryPlayerData.class);
- * Capabilities.sync(player, StoryPlayerData.class);
- * }</pre>
- *
- * {@code owner} is typed as {@code ICapabilityProvider} rather than {@code Object} — {@code
- * Entity}, {@code BlockEntity}, and {@code Level} all satisfy it directly (verified against
- * source: all three extend Forge's own {@code CapabilityProvider<B>}), so no cast or wrapper is
- * needed at any call site regardless of owner kind.
- */
 public final class Capabilities {
 
     private Capabilities() {
     }
 
-    /** The owner's own instance of {@code dataType}, or {@code null} if that type was never registered or never attached here. */
     public static <T> T get(ICapabilityProvider owner, Class<T> dataType) {
         CapabilityStorage storage = storageOf(owner);
         return storage == null ? null : storage.get(dataType);
     }
 
-    /**
-     * Marks {@code dataType} changed on {@code owner}. Dirty state today is a call-site signal, not
-     * an automatically-tracked flag (proxying arbitrary mutable field writes isn't something this
-     * engine attempts — see {@code ARCHITECTURE.md}); the actual point of calling it is so intent
-     * reads clearly at the call site even before automatic tracking exists to act on it. Persistence
-     * itself needs no dirty flag at all — {@code Entity}/{@code BlockEntity} save unconditionally
-     * whenever the game saves, and so does {@code CapabilityStorage} inside them.
-     */
     public static void markDirty(ICapabilityProvider owner, Class<?> dataType) {
         if (get(owner, dataType) == null) {
             EngineLog.channel("Capabilities").warn(
@@ -53,7 +27,6 @@ public final class Capabilities {
         }
     }
 
-    /** Same as {@link #get}/{@link #sync}, taking the field's own handle instead of repeating its data type. */
     public static <T> T get(ICapabilityProvider owner, CapabilityData<T> handle) {
         return get(owner, handle.descriptor().dataType());
     }
@@ -66,12 +39,6 @@ public final class Capabilities {
         sync(owner, handle.descriptor().dataType());
     }
 
-    /**
-     * Pushes {@code owner}'s current value of {@code dataType} to the appropriate client(s) via the
-     * existing {@code network} system — only ever server → client (see the class doc and {@code
-     * ARCHITECTURE.md}'s security model). No-ops with a warning if {@code dataType} wasn't declared
-     * {@code @Capability(sync = true)}.
-     */
     public static void sync(ICapabilityProvider owner, Class<?> dataType) {
         CapabilityDescriptor<?> descriptor = CapabilityRegistry.forType(dataType);
         if (descriptor == null) {
@@ -106,8 +73,6 @@ public final class Capabilities {
                 if (entity instanceof ServerPlayer player) {
                     Network.sendToPlayer(player, packet);
                 }
-                // Non-player owner: OWNER means "only the owner, and only if it's a player" — matches
-                // HollowEngine's own Sync.OWNER semantics, a deliberate no-op here, not a fallback.
             }
             case TRACKING -> Network.sendToTracking(entity, packet);
             case AUTO -> {

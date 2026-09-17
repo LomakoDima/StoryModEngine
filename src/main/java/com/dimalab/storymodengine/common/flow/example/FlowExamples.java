@@ -9,19 +9,6 @@ import com.dimalab.storymodengine.common.flow.Transition;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * The task's own required example scenario, built entirely from {@link Flow}'s public factories —
- * Flow itself never learns anything about "Story Points" here; that's just what this particular
- * {@code Action}/{@code Condition} choose to do with the existing {@code Capabilities} facade.
- *
- * <pre>
- * Sequence
- *  ├─ Action:    "Story Flow started"
- *  ├─ Action:    +1 Story Point
- *  ├─ Condition: Story Points >= 1?  (fails the sequence outright if not)
- *  └─ Choice("accept" → +5 points, "decline" → -1 point)
- * </pre>
- */
 public final class FlowExamples {
 
     public static final ResourceLocation STORY_TEST_ID = ResourceLocation.fromNamespaceAndPath("storymodengine", "flow_test");

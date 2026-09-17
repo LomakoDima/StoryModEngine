@@ -5,7 +5,6 @@ import com.dimalab.storymodengine.common.raycast.Raycast;
 import com.dimalab.storymodengine.common.scripting.ast.RaycastIfStmtNode;
 import com.dimalab.storymodengine.common.scripting.ast.RaycastTarget;
 
-/** {@code RaycastIfStmtNode}'s condition → an {@code Evaluator<Boolean>} wrapping the existing {@code Raycast.from(...)} query API — no new raycast implementation. */
 public final class RaycastCompiler {
 
     private RaycastCompiler() {

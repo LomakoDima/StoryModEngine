@@ -11,16 +11,6 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.Optional;
 
-/**
- * {@code entity_follow_player}/{@code entity_stop_follow}/{@code entity_look_at_nearest}/{@code
- * entity_stop_look_at} — the script-facing side of {@link GenericBehaviorSystem}: attach follow/look-at
- * behavior to <b>any</b> entity a script can name, not just an NPC. {@code target} accepts either an
- * NPC's own script name or a bare UUID (what {@code find_nearest_entity} binds into a variable) via the
- * existing {@link EntityTargeting#resolve}, unchanged — the same "a bad script call costs that call, not
- * the story" discipline every other command in this codebase already follows: a target that doesn't
- * resolve, or resolves to something that isn't a {@link Mob} (no navigation/look control to drive),
- * warns and returns rather than throwing.
- */
 public final class GenericBehaviorCommands {
 
     private GenericBehaviorCommands() {

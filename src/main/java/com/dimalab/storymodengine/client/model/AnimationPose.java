@@ -12,16 +12,6 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * A sampled pose: what each animated bone's delta-from-rest is at one instant. This is the unit
- * animation blending works in — {@link #sample} produces one, {@link #mix} combines two, and {@link
- * #applyTo} writes the result onto a live {@link RuntimeNode} tree.
- *
- * <p>Blending only works because clips store deltas rather than absolute transforms (see {@code
- * gltf.GltfAnimationImporter}): mixing two deltas is meaningful, and a bone animated by only one of
- * the two clips correctly blends toward *identity* for the other rather than toward some arbitrary
- * absolute value.
- */
 public final class AnimationPose {
 
     private final Map<Integer, BonePose> bones = new LinkedHashMap<>();
@@ -42,11 +32,6 @@ public final class AnimationPose {
         bones.clear();
     }
 
-    /**
-     * Samples {@code clip} at {@code time}. {@code boneMask}, when non-null, restricts sampling to
-     * those node indices — that's how a layer animates only the upper body while a walk cycle drives
-     * the legs underneath it.
-     */
     public static AnimationPose sample(AnimationClip clip, float time, Set<Integer> boneMask) {
         AnimationPose pose = new AnimationPose();
         for (Map.Entry<Integer, AnimationData> entry : clip.nodes().entrySet()) {
@@ -69,11 +54,6 @@ public final class AnimationPose {
         return pose;
     }
 
-    /**
-     * Cross-fades two poses. A bone present in only one of them is blended against that channel's
-     * identity delta, which is what makes a fade between clips that animate different bone sets look
-     * right instead of popping.
-     */
     public static AnimationPose mix(AnimationPose first, AnimationPose second, float factor) {
         float t = Math.min(1f, Math.max(0f, factor));
         AnimationPose result = new AnimationPose();
@@ -110,27 +90,10 @@ public final class AnimationPose {
         return result;
     }
 
-    /**
-     * Writes this pose onto live runtime nodes. Equivalent to {@link #applyTo(Map, LayerBlendMode,
-     * float, AnimationPose)} with no reference pose — an additive layer then blends its delta against
-     * identity, exactly as before this method gained a 4-arg overload. Kept so every pre-existing call
-     * site keeps compiling unchanged.
-     */
     public void applyTo(Map<Integer, RuntimeNode> nodes, LayerBlendMode blendMode, float weight) {
         applyTo(nodes, blendMode, weight, null);
     }
 
-    /**
-     * Writes this pose onto live runtime nodes.
-     *
-     * <p>{@link LayerBlendMode#OVERRIDE} reconstitutes the absolute target ({@code bind ⊕ delta}) and
-     * moves the node's current pose toward it by {@code weight} — so weight 1 replaces, and anything
-     * less cross-fades with whatever earlier layers left there. {@link LayerBlendMode#ADDITIVE} takes
-     * the delta between this pose and {@code reference} (identity on any channel where {@code
-     * reference} is null or doesn't touch that bone — reproducing the old always-against-identity
-     * behavior exactly), scales that delta toward zero by {@code weight}, and composes it onto the
-     * current pose, leaving the underlying animation intact.
-     */
     public void applyTo(Map<Integer, RuntimeNode> nodes, LayerBlendMode blendMode, float weight, AnimationPose reference) {
         if (isEmpty() || weight <= 0f) {
             return;
@@ -167,14 +130,6 @@ public final class AnimationPose {
         }
     }
 
-    /**
-     * {@code reference} is the bone's own delta in some other pose to blend against instead of
-     * identity — e.g. a clip's reference pose sampled at t=0 (see {@code
-     * client.model.ClipLayer.referencePose}). When null (or when {@code reference} doesn't touch a
-     * given channel), that channel's reference is identity — translation {@code (0,0,0)}, rotation
-     * identity, scale {@code (1,1,1)} — which makes {@code delta == pose} exactly, reproducing the
-     * pre-existing always-against-identity formula bit-for-bit.
-     */
     private static void applyAdditive(RuntimeNode node, BonePose pose, float weight, BonePose reference) {
         if (pose.translation != null) {
             Vector3f referenceTranslation = reference != null && reference.translation != null

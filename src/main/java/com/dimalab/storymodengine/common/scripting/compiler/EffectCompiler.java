@@ -15,20 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * Compiles a <em>flat, synchronous</em> {@code List<StmtNode>} into one {@code Consumer<FlowContext>}
- * — used only for a dialogue choice/action body, which runs inside a single {@code
- * DialogueCommand.execute(DialogueContext)} call and cannot suspend. {@code
- * validation.ReferenceResolutionPass} already rejects {@code wait}/{@code wait event}/{@code call}/
- * {@code return} anywhere inside a dialogue body (would need real {@code Flow} suspension), so this
- * compiler never has to handle them. {@code jump}/{@code end} are handled separately by {@link
- * DialogueCompiler} (as a trailing {@code .gotoNode(...)} call), not as a runtime effect here.
- *
- * <p>{@code DialogueContext.flowContext()} (verified accessor) is what lets this reuse the exact
- * same {@code Consumer<FlowContext>}-shaped effects {@link SequenceCompiler} builds for {@code
- * Flow.action(...)} — a dialogue's {@code DialogueCommand.of(dctx -> compiled.accept(dctx.flowContext()))}
- * is the one bridging line, not a second, parallel effect system.
- */
 public final class EffectCompiler {
 
     private final ExprCompiler exprCompiler;
@@ -87,8 +73,6 @@ public final class EffectCompiler {
         if (stmt instanceof ActionCallStmtNode call) {
             return ActionCallCompiler.compile(call);
         }
-        // JumpStmtNode/EndStmtNode: handled by DialogueCompiler's own trailing-jump/end detection,
-        // never reached as a runtime effect (see that class's choice-body compilation).
         return fc -> {
         };
     }

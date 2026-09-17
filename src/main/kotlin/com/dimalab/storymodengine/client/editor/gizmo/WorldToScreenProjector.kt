@@ -5,17 +5,10 @@ import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
 import org.joml.Vector4f
 
-/** A world point projected into GUI coordinates; [depth] is the clip-space w (distance along the view). */
 data class ScreenPoint(val x: Float, val y: Float, val depth: Float, val onScreen: Boolean)
 
-/** A world-space ray reconstructed by un-projecting a screen point. */
 data class WorldRay(val origin: Vec3, val direction: Vec3)
 
-/**
- * World ↔ screen for the gizmo — a port of HollowEngine's `WorldToScreenProjector`. The camera is captured at
- * `RenderLevelStageEvent.AFTER_WEATHER` (projection, camera rotation, camera position) and used while the GUI draws the
- * same frame, in GUI-scaled coordinates — the units `RenderGuiEvent` paints in.
- */
 object WorldToScreenProjector {
 
     private const val NEAR_PLANE_EPSILON = 0.05f
@@ -31,7 +24,6 @@ object WorldToScreenProjector {
     var isCaptured = false
         private set
 
-    /** [view] is the camera's rotation only; world points are made camera-relative before it applies. */
     fun capture(view: Matrix4f, projection: Matrix4f, cameraPosition: Vec3) {
         combined.set(projection).mul(view)
         combined.invert(inverse)
@@ -65,7 +57,6 @@ object WorldToScreenProjector {
         return ScreenPoint(screenX, screenY, depth = w, onScreen = true)
     }
 
-    /** Un-projects a GUI point into a world-space ray starting on the near plane. */
     fun screenRay(screenX: Float, screenY: Float): WorldRay? {
         val ndcX = screenX / width * 2f - 1f
         val ndcY = 1f - screenY / height * 2f
@@ -89,14 +80,12 @@ object WorldToScreenProjector {
         return Vec3(scratch.x / w + camX, scratch.y / w + camY, scratch.z / w + camZ)
     }
 
-    /** World units covered by one GUI unit at [world]'s distance — what keeps handles a constant size on screen. */
     fun worldPerPixel(world: Vec3): Float {
         val screenHeight = height
         if (screenHeight <= 0f) {
             return 0.05f
         }
         val distance = world.distanceTo(cameraPosition).toFloat()
-        // A perspective projection's m11 is 1 / tan(fovY / 2), so this is 2·tan(fovY/2)·distance / height.
         return (2f * distance / (projectionM11 * screenHeight)).coerceAtLeast(1.0e-5f)
     }
 }

@@ -7,7 +7,6 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Matches any block belonging to a {@link TagKey}, e.g. {@code BlockTags.STONE}. */
 public record TagBlockMatcher(TagKey<Block> tag) implements PatternMatcher {
 
     @Override

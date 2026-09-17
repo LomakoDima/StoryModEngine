@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.dimalab.storymodengine.client.ui.motion.UiEasing
 
-/** Every colour the built-in widgets paint with, ARGB. */
 data class UiThemeColors(
     val surface: Int,
     val surfaceRaised: Int,
@@ -29,16 +28,12 @@ data class UiThemeColors(
     val tooltip: Int,
 )
 
-/**
- * How the built-in widgets look. Every widget builds its default look from the theme in [LocalUiTheme] and applies the
- * caller's `modifier` after it, so any property — hover and focus looks included — can still be overridden per widget;
- * [UiThemeProvider] changes it for a whole subtree.
- */
 data class UiTheme(
     val colors: UiThemeColors,
     val radius: Float = 4f,
     val transitionMillis: Long = 120L,
     val disabledOpacity: Float = 0.45f,
+    val fontFamily: String? = null,
 ) {
     companion object {
         val Dark = UiTheme(
@@ -70,25 +65,34 @@ data class UiTheme(
 
 val LocalUiTheme = staticCompositionLocalOf { UiTheme.Dark }
 
-/** Gives [content] a different [theme]. */
 @Composable
 fun UiThemeProvider(theme: UiTheme, content: UiContent) {
-    CompositionLocalProvider(LocalUiTheme provides theme, content = content)
+    val family = theme.fontFamily
+    if (family == null) {
+        CompositionLocalProvider(LocalUiTheme provides theme, content = content)
+    } else {
+        CompositionLocalProvider(LocalUiTheme provides theme) {
+            Box(modifier = Modifier.fontFamily(family), content = content)
+        }
+    }
 }
 
-/** A ring around a control focused from the keyboard. */
+fun UiTheme.elevation(level: Int): Modifier = when {
+    level <= 0 -> Modifier.shadows()
+    level == 1 -> Modifier.shadow(offsetY = 2f, blur = 5f, color = 0x50000000)
+    level == 2 -> Modifier.shadows(UiShadow(offsetY = 4f, blur = 12f, color = 0x60000000), UiShadow(offsetY = 1f, blur = 3f, color = 0x40000000))
+    else -> Modifier.shadows(UiShadow(offsetY = 10f, blur = 28f, color = 0x80000000.toInt()), UiShadow(offsetY = 2f, blur = 6f, color = 0x50000000))
+}
+
 internal fun UiTheme.focusRing(radius: Float = this.radius): Modifier =
     Modifier.focusVisible { border(1.5f, colors.focusRing, radius) }
 
-/** A control that cannot be used: faded, with the not-allowed pointer. */
 internal fun UiTheme.disabledLook(): Modifier =
     Modifier.disabled { opacity(disabledOpacity).cursor(UiCursorShape.NOT_ALLOWED) }
 
-/** The theme's timing for the given transition names. */
 internal fun UiTheme.transitions(vararg properties: String): Modifier =
     Modifier.transition(*properties.map { UiTransitionSpec(it, transitionMillis, UiEasing.EASE_OUT) }.toTypedArray())
 
-/** Straight-alpha ARGB interpolation, channel by channel. */
 fun lerpColor(from: Int, to: Int, t: Float): Int {
     val clamped = t.coerceIn(0f, 1f)
     fun channel(shift: Int): Int {
@@ -99,5 +103,4 @@ fun lerpColor(from: Int, to: Int, t: Float): Int {
     return channel(24) or channel(16) or channel(8) or channel(0)
 }
 
-/** [color] with its alpha replaced by [alpha] (0–255). */
 fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha.coerceIn(0, 255) shl 24)

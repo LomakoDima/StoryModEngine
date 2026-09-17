@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
-/** The {@code persistent()} half of {@code TriggerFiredTracker} — read/write/dirty through the existing {@code capabilities} system only, exactly the {@code QuestProgressStore} idiom. */
 public final class TriggerStateStore {
 
     private TriggerStateStore() {

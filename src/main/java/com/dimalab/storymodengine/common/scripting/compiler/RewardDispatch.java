@@ -4,7 +4,6 @@ import com.dimalab.storymodengine.api.quest.reward.Reward;
 import com.dimalab.storymodengine.common.scripting.ast.*;
 import com.dimalab.storymodengine.common.scripting.registry.ScriptingRegistryFacade;
 
-/** {@code item/xp/command/unlock_quest} reward entries → {@code api.quest.reward.Reward}'s matching factories — mirrors {@link ObjectiveDispatch}. */
 public final class RewardDispatch {
 
     private RewardDispatch() {

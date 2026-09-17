@@ -10,15 +10,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Holds which model a placed {@link ModelBlock} shows. Only the <b>name</b> is stored and synced —
- * geometry never crosses the network, since both sides already have the file; the same principle
- * {@code ModelEntity} and {@code DialogueStepPacket} follow.
- *
- * <p>{@link #getUpdatePacket}/{@link #getUpdateTag} are what make a placed block appear for players
- * who weren't nearby when it was set: without them the client would have a block entity with an
- * empty model name and draw nothing.
- */
 public class ModelBlockEntity extends BlockEntity {
 
     private String modelName = "";
@@ -35,7 +26,6 @@ public class ModelBlockEntity extends BlockEntity {
         this.modelName = modelName;
         setChanged();
         if (level != null) {
-            // Re-send to nearby clients and make the collision shape re-resolve for the new model.
             level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
         }
     }

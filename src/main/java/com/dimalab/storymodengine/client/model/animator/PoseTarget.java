@@ -9,12 +9,6 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * What one {@code ModelInstance}'s layers pose against: its node tree (by index and by name/path) and
- * its named clips. Built once per {@code ModelInstance} and reused every frame — safe, and an
- * efficiency win over HollowEngine (which rebuilds the equivalent object per {@code applyTo} call),
- * since neither the node tree nor the clip set changes over an instance's lifetime.
- */
 public final class PoseTarget {
 
     private final Map<Integer, RuntimeNode> nodesByIndex;
@@ -37,17 +31,14 @@ public final class PoseTarget {
         return nodesByIndex;
     }
 
-    /** Resolves a bone by its own name or by its full dotted path — null if nothing matches. */
     public RuntimeNode node(String name) {
         return nodesByName.get(name);
     }
 
-    /** Null if no clip of that name exists on this model. */
     public AnimationClip animation(String name) {
         return animations.get(name);
     }
 
-    /** Resolves (and caches) {@code mask} to the set of node indices it matches on this model's tree. */
     public Set<Integer> mask(BoneMask mask) {
         return maskCache.computeIfAbsent(mask, this::resolveMask);
     }

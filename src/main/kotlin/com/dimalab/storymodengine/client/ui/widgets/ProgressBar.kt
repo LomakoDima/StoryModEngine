@@ -10,10 +10,6 @@ import androidx.compose.runtime.withFrameNanos
 import com.dimalab.storymodengine.client.ui.motion.UiEasing
 import kotlinx.coroutines.isActive
 
-/**
- * How far something has got: [progress] from 0 to 1, easing to each new value. `null` means it cannot be told — a
- * segment then sweeps across the bar for as long as that lasts.
- */
 @Composable
 fun ProgressBar(progress: Float?, id: String? = null, modifier: Modifier = Modifier) {
     val theme = LocalUiTheme.current
@@ -21,7 +17,6 @@ fun ProgressBar(progress: Float?, id: String? = null, modifier: Modifier = Modif
     var width by remember { mutableStateOf(0f) }
     var phase by remember { mutableStateOf(0f) }
     if (progress == null) {
-        // Counted in frames: the composition runs on an unconfined dispatcher, where delay() would resume off the client thread.
         LaunchedEffect(Unit) {
             val start = withFrameNanos { it }
             while (isActive) {

@@ -4,13 +4,6 @@ import com.dimalab.storymodengine.common.scripting.ast.*;
 
 import java.util.*;
 
-/**
- * Non-blocking ({@link com.dimalab.storymodengine.common.scripting.diagnostics.Severity#WARNING})
- * checks only — the hard "does this jump target exist at all" check already lives in {@link
- * ReferenceResolutionPass} (an {@code ERROR}, since it would misbehave at runtime, not just waste
- * content). This pass finds a dialogue node no reachable path ever jumps to, and a choice whose
- * {@code when} condition is a literal {@code false} (so it can never actually be offered).
- */
 public final class UnreachablePass {
 
     private UnreachablePass() {

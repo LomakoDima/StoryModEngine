@@ -6,11 +6,6 @@ import com.dimalab.storymodengine.client.model.animator.expr.AnimExpr;
 
 import java.util.Set;
 
-/**
- * A layer described by an {@link AnimatorLayerSpec}: it takes its priority, weight expression,
- * fade-in and mask from the spec, tracks how long it's existed (for fade-in), and leaves only
- * sampling itself to the subclass.
- */
 public abstract class SpecLayer implements AnimationLayer {
 
     private AnimatorLayerSpec spec;
@@ -39,12 +34,10 @@ public abstract class SpecLayer implements AnimationLayer {
         return spec.blendMode();
     }
 
-    /** Where this layer is in its own clip/state, for {@code query.layer_time} — {@code 0} unless a subclass tracks a clock ({@link ClipLayer}, {@link ControllerLayer}). */
     public float time() {
         return 0f;
     }
 
-    /** Applies a new description without discarding this layer's own playback — {@code false} (no change made) if {@code next} names a different id or the subclass rejects its type. */
     public boolean reconfigure(AnimatorLayerSpec next) {
         if (!next.id().equals(spec.id()) || !accepts(next)) {
             return false;

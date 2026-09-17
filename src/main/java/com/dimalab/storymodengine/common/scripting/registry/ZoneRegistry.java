@@ -6,12 +6,6 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * {@code name -> (center, radius)} for {@code when player enters "<zoneName>"} / the {@code
- * teleport} built-in command — SME's grammar deliberately has no coordinate literal (out of scope,
- * "no general-purpose language"), so a mod author registers named zones from Java instead, the same
- * way {@code @StoryCommand} lets them extend the command vocabulary.
- */
 public final class ZoneRegistry {
 
     private static final Map<String, Zone> ZONES = new ConcurrentHashMap<>();

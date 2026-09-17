@@ -1,33 +1,46 @@
 package com.dimalab.storymodengine.common.shop;
 
+import com.dimalab.storymodengine.common.StoryModEngine;
 import com.dimalab.storymodengine.common.logging.EngineLog;
-import com.dimalab.storymodengine.common.network.Network;
-import com.dimalab.storymodengine.common.shop.network.ShopEntrySnapshot;
-import com.dimalab.storymodengine.common.shop.network.ShopOpenPacket;
+import com.dimalab.storymodengine.common.ui.UiSession;
+import com.dimalab.storymodengine.common.ui.UiSessionManager;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Server-side shop logic — deliberately stateless: unlike {@code dialogue.DialogueSystem}, there is
- * no per-player "active shop" to track, because a shop supports repeated purchases without closing
- * (pick another item, buy again), which doesn't fit dialogue's "pick one option, consume it, advance"
- * model. Every {@link #buy} call re-validates against the player's live inventory from scratch, so
- * there's nothing to leak or desync if the player disconnects mid-session.
- *
- * <p>Currency is a real, countable vanilla item — the same convention villager trading already uses
- * — not a new persisted virtual-balance capability; {@link net.minecraft.world.Container#countItem}
- * reads it, {@link ContainerHelper#clearOrCountMatchingItems} atomically deducts it (verified against
- * the decompiled Forge sources — the exact utility {@code Inventory.clearOrCountMatchingItems} itself
- * calls).
- */
+@Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class ShopSystem {
+
+    public static final String SCREEN_ID = "storymodengine:shop";
+
+    private static final int BALANCE_REFRESH_TICKS = 10;
+    private static final int MAX_QUANTITY = 640;
+
+    private static final class OpenShop {
+        final String shopId;
+        int balance;
+        int serial;
+
+        OpenShop(String shopId, int balance) {
+            this.shopId = shopId;
+            this.balance = balance;
+        }
+    }
+
+    private static final Map<UiSession, OpenShop> OPEN = new ConcurrentHashMap<>();
+
+    private static int ticks;
 
     private ShopSystem() {
     }
@@ -38,60 +51,127 @@ public final class ShopSystem {
             EngineLog.channel("Shop").warn("open_shop: no shop declared under the name '{}'", shopId);
             return;
         }
-        sendSnapshot(player, shop);
+        if (resolveItem(shop.currencyItemId()) == null) {
+            EngineLog.channel("Shop").warn("open_shop: shop '{}' uses unknown currency item '{}'", shopId, shop.currencyItemId());
+            return;
+        }
+        UiSessionManager.open(player, SCREEN_ID, session -> {
+            session.putString("title", shop.name());
+            session.putString("currency", shop.currencyItemId());
+            session.put("entries", catalog(shop));
+            int balance = balanceOf(player, shop);
+            session.putInt("balance", balance);
+            session.onEvent(payload -> {
+                if ("buy".equals(payload.getString("action"))) {
+                    buy(session, shopId, payload.getInt("entry"), payload.getInt("quantity"));
+                }
+            });
+            session.onClose(() -> OPEN.remove(session));
+            OPEN.put(session, new OpenShop(shopId, balance));
+        });
     }
 
-    public static void buy(ServerPlayer player, String shopId, int entryIndex, int quantity) {
+    private static void buy(UiSession session, String shopId, int entryIndex, int quantity) {
+        ServerPlayer player = session.player();
         ShopDefinition shop = ShopDefinitionRegistry.get(shopId);
-        if (shop == null) {
-            EngineLog.channel("Shop").warn("ShopBuyPacket: no shop declared under the name '{}'", shopId);
+        if (shop == null || entryIndex < 0 || entryIndex >= shop.entries().size() || quantity < 1) {
+            EngineLog.channel("Shop").warn("buy: entry {} / quantity {} not available in shop '{}'", entryIndex, quantity, shopId);
+            sendResult(session, shop, "unavailable", "", 0, 0);
             return;
         }
-        if (entryIndex < 0 || entryIndex >= shop.entries().size() || quantity < 1) {
-            EngineLog.channel("Shop").warn("ShopBuyPacket: entry {} / quantity {} out of range for shop '{}'", entryIndex, quantity, shopId);
-            return;
-        }
+        quantity = Math.min(quantity, MAX_QUANTITY);
         ShopEntry entry = shop.entries().get(entryIndex);
         Item currency = resolveItem(shop.currencyItemId());
         Item reward = resolveItem(entry.itemId());
         if (currency == null || reward == null) {
-            EngineLog.channel("Shop").warn("ShopBuyPacket: shop '{}' references an unknown item id", shopId);
+            EngineLog.channel("Shop").warn("buy: shop '{}' references an unknown item id", shopId);
+            sendResult(session, shop, "unavailable", entry.itemId(), 0, 0);
             return;
         }
 
         int totalCost = entry.price() * quantity;
-        int balance = player.getInventory().countItem(currency);
-        if (balance < totalCost) {
-            // Refresh rather than silently drop — the client's own balance may be stale (another
-            // purchase, or the currency item was spent/dropped elsewhere) since this screen opened.
-            sendSnapshot(player, shop);
+        int count = entry.count() * quantity;
+        if (player.getInventory().countItem(currency) < totalCost) {
+            sendResult(session, shop, "insufficient", entry.itemId(), count, totalCost);
             return;
         }
 
         ContainerHelper.clearOrCountMatchingItems(player.getInventory(), stack -> stack.getItem() == currency, totalCost, false);
-        ItemStack rewardStack = new ItemStack(reward, entry.count() * quantity);
+        ItemStack rewardStack = new ItemStack(reward, count);
+        boolean dropped = false;
         if (!player.getInventory().add(rewardStack)) {
             player.drop(rewardStack, false);
+            dropped = true;
         }
-        sendSnapshot(player, shop);
+        sendResult(session, shop, dropped ? "dropped" : "bought", entry.itemId(), count, totalCost);
     }
 
-    private static void sendSnapshot(ServerPlayer player, ShopDefinition shop) {
-        Item currency = resolveItem(shop.currencyItemId());
-        int balance = currency == null ? 0 : player.getInventory().countItem(currency);
-        List<ShopEntrySnapshot> snapshots = new ArrayList<>(shop.entries().size());
-        for (ShopEntry entry : shop.entries()) {
-            snapshots.add(new ShopEntrySnapshot(entry.itemId(), entry.price(), entry.count()));
+    private static void sendResult(UiSession session, ShopDefinition shop, String kind, String itemId, int count, int cost) {
+        OpenShop open = OPEN.get(session);
+        if (open == null) {
+            return;
         }
-        Network.sendToPlayer(player, new ShopOpenPacket(shop.name(), shop.currencyItemId(), List.copyOf(snapshots), balance));
+        CompoundTag result = new CompoundTag();
+        result.putInt("serial", ++open.serial);
+        result.putString("kind", kind);
+        result.putString("item", itemId);
+        result.putInt("count", count);
+        result.putInt("cost", cost);
+        int balance = shop == null ? open.balance : balanceOf(session.player(), shop);
+        open.balance = balance;
+        session.edit(batch -> {
+            batch.put("result", result);
+            batch.putInt("balance", balance);
+        });
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || OPEN.isEmpty() || ++ticks % BALANCE_REFRESH_TICKS != 0) {
+            return;
+        }
+        for (Map.Entry<UiSession, OpenShop> entry : OPEN.entrySet()) {
+            UiSession session = entry.getKey();
+            OpenShop open = entry.getValue();
+            ServerPlayer player = session.player();
+            if (!session.isOpen() || player.hasDisconnected()) {
+                OPEN.remove(session);
+                continue;
+            }
+            ShopDefinition shop = ShopDefinitionRegistry.get(open.shopId);
+            if (shop == null) {
+                continue;
+            }
+            int balance = balanceOf(player, shop);
+            if (open.balance != balance) {
+                open.balance = balance;
+                session.putInt("balance", balance);
+            }
+        }
+    }
+
+    private static ListTag catalog(ShopDefinition shop) {
+        ListTag entries = new ListTag();
+        for (ShopEntry entry : shop.entries()) {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("item", entry.itemId());
+            tag.putInt("price", entry.price());
+            tag.putInt("count", entry.count());
+            if (entry.category() != null) {
+                tag.putString("category", entry.category());
+            }
+            entries.add(tag);
+        }
+        return entries;
+    }
+
+    private static int balanceOf(ServerPlayer player, ShopDefinition shop) {
+        Item currency = resolveItem(shop.currencyItemId());
+        return currency == null ? 0 : player.getInventory().countItem(currency);
     }
 
     private static Item resolveItem(String rawId) {
-        return ForgeRegistries.ITEMS.getValue(id(rawId));
-    }
-
-    /** Same "unqualified id defaults to minecraft" convention {@code BuiltinStoryCommands#id} already uses. */
-    private static ResourceLocation id(String raw) {
-        return raw.contains(":") ? new ResourceLocation(raw) : new ResourceLocation("minecraft", raw);
+        ResourceLocation id = ResourceLocation.tryParse(rawId.contains(":") ? rawId : "minecraft:" + rawId);
+        return id == null || !ForgeRegistries.ITEMS.containsKey(id) ? null : ForgeRegistries.ITEMS.getValue(id);
     }
 }

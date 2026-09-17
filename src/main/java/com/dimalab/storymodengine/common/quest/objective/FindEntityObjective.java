@@ -12,12 +12,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.registries.ForgeRegistries;
 
-/**
- * {@code Objective.findEntity(entityTypeId, radius)} — "get near a live entity of this type," as
- * distinct from {@link LocationObjective} (fixed coordinates) and {@link KillObjective} (must kill
- * it). Same {@code Flow.lazy}/{@code Flow.branch} polling technique as {@link LocationObjective},
- * for the same reason (no natural Forge "entity is nearby" event to hook).
- */
 final class FindEntityObjective implements Objective {
 
     private static final int CHECK_INTERVAL_TICKS = 20;

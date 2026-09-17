@@ -4,12 +4,6 @@ import com.dimalab.storymodengine.api.cinematic.annotation.AutoCutscene;
 import com.dimalab.storymodengine.common.cinematic.CutsceneDefinition;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * The one hand-written cutscene {@code prologue.sme}'s {@code play cinematic village_welcome} step
- * references — full {@code cinematic <id> { ... }} authoring is out of SME's own MVP scope, so the
- * demo needs a real, Java-authored definition to reference, exactly the pattern the design doc's
- * fallback describes.
- */
 public final class DemoCutscenes {
 
     @AutoCutscene

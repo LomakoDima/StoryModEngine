@@ -5,7 +5,6 @@ import com.dimalab.storymodengine.client.model.animator.expr.AnimEvalContext;
 
 import java.util.Set;
 
-/** Wraps an {@link AnimationController} as another {@link AnimationLayer}. */
 public final class ControllerLayer extends SpecLayer {
 
     private final AnimationController controller;

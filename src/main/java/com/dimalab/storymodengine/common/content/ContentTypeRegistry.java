@@ -42,16 +42,6 @@ public final class ContentTypeRegistry {
         BINDINGS.put(type, binding);
     }
 
-    /**
-     * Same as {@link #register}, for a registry keyed on a generic type (e.g. {@code
-     * ParticleType<?>}) whose raw {@code Class} literal (what {@link ContentDiscovery} actually has
-     * to work with — a field's runtime type argument, read via reflection, is erased) can never
-     * satisfy {@code register}'s {@code Class<T>}/{@code ContentRegistryBinding<T>} pairing at
-     * compile time: {@code ParticleType.class} is {@code Class<ParticleType>}, never {@code
-     * Class<ParticleType<?>>}. The mismatch is inherent to raw class literals, not fixable by
-     * calling this differently — hence a dedicated, deliberately unchecked entry point rather than
-     * a workaround at each call site.
-     */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void registerRaw(Class type, ContentRegistryBinding binding) {
         register(type, binding);

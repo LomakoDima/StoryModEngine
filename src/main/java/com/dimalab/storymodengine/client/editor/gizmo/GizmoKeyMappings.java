@@ -9,11 +9,6 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * The transform gizmo's keys (see {@code PropGizmo}): turn it on and off, cycle Move → Rotate → Scale, and switch the
- * pointer between the mouse cursor and the crosshair. Defaults are keys vanilla leaves unbound; all can be rebound in
- * Controls like any other.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GizmoKeyMappings {
 

@@ -19,17 +19,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Collection;
 
-/**
- * {@code /sme model attach|clear <targets> [model]} — the generic path: any entity in the world,
- * not just an NPC or the dedicated prop entity, can be told to wear a glTF model. Server-side, same
- * reasoning as {@code PropCommand}/{@code NpcCommand}: a vanilla mob only actually looks different
- * once the server agrees to it, since the client-side render hook ({@code
- * mixin.client.LivingEntityRendererMixin}) only fires for an entity that carries this data.
- *
- * <p>Unlike {@code NpcCommand}/{@code PropCommand} (both "the nearest thing I just spawned"), this
- * uses a real target selector ({@code EntityArgument.entities()}) — "any entity" is the whole point
- * here, not a convenience shortcut for a freshly-spawned one.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class ModelAttachCommand {
 

@@ -7,16 +7,6 @@ import com.dimalab.storymodengine.common.scripting.diagnostics.SmeDiagnostic;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Hand-written, single-pass tokenizer — no external lexer-generator dependency, matching this
- * codebase's own "every DSL here is hand-rolled" convention (Flow/Dialogue/Quest/Trigger/Cinematic
- * are all fluent Java builders, nothing code-generated anywhere in the project).
- *
- * <p>Never throws on malformed input: an unterminated string or an unrecognized character is
- * recorded as an {@code SME0xx} diagnostic and lexing <em>resyncs</em> at the next whitespace, so
- * one bad line doesn't swallow every other diagnostic in the file — the collect-don't-abort
- * discipline this whole subsystem uses at every stage (see {@code DiagnosticReporter}).
- */
 public final class SmeLexer {
 
     private final String file;
@@ -155,22 +145,20 @@ public final class SmeLexer {
             int ticks = (int) (amount * switch (suffix) {
                 case 's' -> 20;
                 case 'm' -> 1200;
-                default -> 1; // 't' — raw ticks
+                default -> 1;
             });
             tokens.add(new Token(TokenType.DURATION, sb.toString() + suffix, ticks, start));
             return;
         }
 
         if (pos < len && isIdentPart(src.charAt(pos))) {
-            // A digit run directly followed by an unrecognized letter — not a valid number or
-            // duration suffix. Record and recover by treating what's consumed so far as the token.
             error(start, "SME002", "Invalid number literal near '" + sb + src.charAt(pos) + "'");
         }
         tokens.add(new Token(TokenType.INT, sb.toString(), Long.parseLong(sb.toString()), start));
     }
 
     private void lexString(SourcePos start) {
-        advance(); // opening quote
+        advance();
         StringBuilder sb = new StringBuilder();
         boolean closed = false;
         while (pos < len) {
@@ -181,7 +169,7 @@ public final class SmeLexer {
                 break;
             }
             if (c == '\n') {
-                break; // never consume across a raw newline — unterminated
+                break;
             }
             if (c == '\\' && pos + 1 < len) {
                 char next = src.charAt(pos + 1);
@@ -245,9 +233,6 @@ public final class SmeLexer {
                     advance();
                     emit(start, TokenType.MINUS_EQ, "-=");
                 } else {
-                    // A signed numeric literal (coordinates are routinely negative) — not a general
-                    // subtraction operator, since the grammar has no binary arithmetic at all; the
-                    // parser only accepts this immediately before an INT/DOUBLE literal.
                     emit(start, TokenType.MINUS, "-");
                 }
             }

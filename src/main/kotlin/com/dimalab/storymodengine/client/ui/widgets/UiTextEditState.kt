@@ -1,5 +1,7 @@
 package com.dimalab.storymodengine.client.ui
 
+import com.dimalab.storymodengine.client.ui.text.font.UiFontFace
+import com.dimalab.storymodengine.client.ui.text.font.UiFonts
 import com.dimalab.storymodengine.client.ui.layout.UiTransforms
 import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
@@ -12,14 +14,11 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Which text a field lets through; checked against the whole result of every edit, so a paste cannot sneak past it. */
 enum class UiTextFilter {
     ANY,
 
-    /** An optional leading minus, then digits. */
     INTEGER,
 
-    /** An optional leading minus, digits and one decimal point. */
     DECIMAL;
 
     fun accepts(text: String): Boolean = when (this) {
@@ -32,24 +31,10 @@ enum class UiTextFilter {
 private val INTEGER_PATTERN = Regex("-?\\d+")
 private val DECIMAL_PATTERN = Regex("-?\\d*\\.?\\d*")
 
-/** One laid-out line: the text from [start] until [end]. A wrap's dropped space or a newline sits between one line's end and the next one's start. */
 data class UiTextLine(val start: Int, val end: Int)
 
-/**
- * Everything a TextField keeps between frames: its caret and selection, undo history, scroll position and the lines it
- * was last laid out into. The value itself belongs to the caller — edits are reported through `onValueChange` and the
- * field shows whatever value comes back.
- *
- * Edits build on [text], which is the last composed value plus any edit reported since, so several keys handled before
- * the caller recomposes do not overwrite each other. At the next layout a composed value that differs from the last one
- * reported is the caller's decision — a refusal or a rewrite — and is adopted as it is ([reconcile]).
- *
- * Line breaking comes from vanilla's own `StringSplitter.splitLines`, the one `MultilineTextField` uses, so wrapped lines
- * carry their exact index ranges into the text.
- */
 class UiTextEditState {
 
-    // ---- configuration, written by TextField on every composition ----
     internal var value: String = ""
     internal var placeholder: String = ""
     internal var singleLine: Boolean = true
@@ -65,7 +50,6 @@ class UiTextEditState {
     internal var selectionColor: Int = 0x735F8CCD
     internal var placeholderColor: Int = 0xFF8A94A6.toInt()
 
-    // ---- editing ----
     var text: String = ""
         private set
     private var reported: String = ""
@@ -81,7 +65,6 @@ class UiTextEditState {
     internal var caretChangedAt: Long = System.nanoTime()
     private val editable: Boolean get() = enabled && !readOnly
 
-    // ---- layout ----
     internal var node: UiNode? = null
     var lines: List<UiTextLine> = listOf(UiTextLine(0, 0))
         private set
@@ -99,7 +82,6 @@ class UiTextEditState {
     private var revealCaret = true
     private var preferredX: Float? = null
 
-    // ---- pointer selection ----
     private var dragClicks = 1
     private var dragFrom = 0
     private var dragTo = 0
@@ -143,10 +125,8 @@ class UiTextEditState {
         this.placeholderColor = placeholderColor
     }
 
-    /** What is drawn and measured: the text, or one `*` per character for a password. */
     internal fun shown(): String = if (password) "*".repeat(text.length) else text
 
-    /** Adopts the composed value when it is not the one this state last reported. */
     internal fun reconcile() {
         if (value == reported) {
             return
@@ -164,9 +144,6 @@ class UiTextEditState {
         revealCaret = true
     }
 
-    // ---- edits ----
-
-    /** Replaces the text with [next] and reports it; false when the filter, the length limit or read-only refuses it. */
     private fun edit(next: String, nextCaret: Int, typed: Boolean): Boolean {
         if (!editable) {
             return false
@@ -181,7 +158,6 @@ class UiTextEditState {
         if (!filter.accepts(next)) {
             return false
         }
-        // Typing within a short window is one undo step, the way text editors group it.
         val now = System.nanoTime()
         if (!typed || lastTypedAt == Long.MIN_VALUE || now - lastTypedAt > MERGE_WINDOW_NANOS) {
             undoStack.addLast(Snapshot(text, caret, anchor))
@@ -212,7 +188,6 @@ class UiTextEditState {
         return edit(text.substring(0, start) + fitted + text.substring(end), start + fitted.length, typed)
     }
 
-    /** Inserts [raw] over the selection, keeping only characters chat allows — plus newlines in a multi-line field. */
     fun insert(raw: String, typed: Boolean = false): Boolean {
         val clean = buildString {
             for (c in raw) {
@@ -234,7 +209,6 @@ class UiTextEditState {
             return false
         }
         insert(c.toString(), typed = true)
-        // Taken even when the filter refuses it: the character was meant for this field and must not act elsewhere.
         return true
     }
 
@@ -374,8 +348,6 @@ class UiTextEditState {
         onValueChange?.invoke(text)
     }
 
-    // ---- caret movement ----
-
     private fun moveCaret(target: Int, extend: Boolean) {
         caret = target.coerceIn(0, text.length)
         if (!extend) {
@@ -394,16 +366,14 @@ class UiTextEditState {
         touch()
     }
 
-    /** Keeps the horizontal position of the first vertical move, so passing a short line does not drag the caret left. */
     private fun moveVertically(delta: Int, extend: Boolean) {
-        val font = Minecraft.getInstance().font
         val line = lineOf(caret)
-        val x = preferredX ?: widthBetween(font, lines[line].start, caret)
+        val x = preferredX ?: widthBetween(lines[line].start, caret)
         val targetLine = line + delta
         val index = when {
             targetLine < 0 -> 0
             targetLine > lines.lastIndex -> text.length
-            else -> indexInLine(font, targetLine, x)
+            else -> indexInLine(targetLine, x)
         }
         moveCaret(index, extend)
         preferredX = x
@@ -442,9 +412,6 @@ class UiTextEditState {
         return i
     }
 
-    // ---- pointer ----
-
-    /** A press at screen point ([screenX], [screenY]): places the caret, or selects a word (double) or a line (triple). */
     internal fun pointerPressed(screenX: Float, screenY: Float, clickCount: Int, extend: Boolean) {
         val index = indexAt(screenX, screenY)
         dragClicks = clickCount
@@ -469,7 +436,6 @@ class UiTextEditState {
         }
     }
 
-    /** Extends the selection to the pointer — by whole words after a double click. */
     internal fun pointerDragged(screenX: Float, screenY: Float) {
         val index = indexAt(screenX, screenY)
         if (dragClicks == 2) {
@@ -483,7 +449,6 @@ class UiTextEditState {
         }
     }
 
-    /** Scrolls a multi-line field by three lines a notch; false when there is nowhere to go, so the wheel passes on. */
     internal fun wheel(delta: Float): Boolean {
         if (singleLine) {
             return false
@@ -497,29 +462,26 @@ class UiTextEditState {
         return true
     }
 
-    /** The text index nearest a screen point, through the edit node's transform. */
     private fun indexAt(screenX: Float, screenY: Float): Int {
         val owner = node ?: return caret
         val local = UiTransforms.toLocal(owner, screenX, screenY, scratch) ?: return caret
         val x = local.x - owner.layoutRect.x + scrollX
         val y = local.y - owner.layoutRect.y + scrollY
         val lineIndex = if (singleLine) 0 else floor(y / lineHeight).toInt().coerceIn(0, lines.lastIndex)
-        return indexInLine(Minecraft.getInstance().font, lineIndex, x)
+        return indexInLine(lineIndex, x)
     }
 
-    /** The boundary nearest [x] (in GUI units from the line's start) on line [lineIndex]. */
-    private fun indexInLine(font: Font, lineIndex: Int, x: Float): Int {
+    private fun indexInLine(lineIndex: Int, x: Float): Int {
         val line = lines[lineIndex]
         val segment = shown().substring(line.start, line.end)
         val units = x / scale
         if (units <= 0f || segment.isEmpty()) {
             return line.start
         }
-        val before = font.splitter.plainIndexAtWidth(segment, floor(units).toInt(), Style.EMPTY).coerceIn(0, segment.length)
+        val before = face.indexAtWidth(segment, floor(units)).coerceIn(0, segment.length)
         if (before < segment.length) {
-            // Past the middle of the character the pointer is on, the boundary after it is nearer.
-            val left = font.width(segment.substring(0, before))
-            val right = font.width(segment.substring(0, before + 1))
+            val left = face.width(segment, 0, before)
+            val right = face.width(segment, 0, before + 1)
             if (units - left > right - units) {
                 return line.start + before + 1
             }
@@ -527,7 +489,6 @@ class UiTextEditState {
         return line.start + before
     }
 
-    /** The line an index is drawn on; an index shared by a line's end and the next one's start belongs to the later line. */
     internal fun lineOf(index: Int): Int {
         var result = 0
         for (i in lines.indices) {
@@ -536,55 +497,50 @@ class UiTextEditState {
         return result
     }
 
-    internal fun widthBetween(font: Font, start: Int, end: Int): Float {
+    internal fun widthBetween(start: Int, end: Int): Float {
         val shown = shown()
         val from = start.coerceIn(0, shown.length)
         val to = end.coerceIn(from, shown.length)
-        return font.width(shown.substring(from, to)) * scale
+        return face.width(shown, from, to) * scale
     }
 
-    // ---- layout ----
+    internal var face: UiFontFace = UiFonts.face(null, bold = false, italic = false)
+        private set
 
-    /**
-     * Lays the text out for a width of [maxWidth] and returns the size it wants: one line for a single-line field, or the
-     * wrapped lines up to [maxLines] for a multi-line one (more lines scroll).
-     */
-    internal fun layout(owner: UiNode, font: Font, style: UiComputedStyle, maxWidth: Float): FloatArray {
+    internal fun layout(owner: UiNode, style: UiComputedStyle, maxWidth: Float): FloatArray {
         node = owner
         reconcile()
-        scale = ((style.fontSize ?: font.lineHeight.toFloat()) / font.lineHeight).coerceAtLeast(0.01f)
-        lineHeight = font.lineHeight * scale
+        face = UiFonts.face(style.fontFamily, style.fontBold, style.fontItalic)
+        scale = ((style.fontSize ?: face.lineHeight) / face.lineHeight).coerceAtLeast(0.01f)
+        lineHeight = face.lineHeight * scale
         val shown = shown()
         if (singleLine) {
             lines = listOf(UiTextLine(0, text.length))
-            contentWidth = font.width(shown) * scale
+            contentWidth = face.width(shown) * scale
         } else {
             val result = ArrayList<UiTextLine>()
             if (text.isNotEmpty()) {
-                val wrapWidth = if (maxWidth.isFinite()) floor((maxWidth - CARET_WIDTH) / scale).toInt().coerceAtLeast(1) else Int.MAX_VALUE
-                font.splitter.splitLines(shown, wrapWidth, Style.EMPTY, false) { _, start, end -> result += UiTextLine(start, end) }
+                val wrapWidth = if (maxWidth.isFinite()) floor((maxWidth - CARET_WIDTH) / scale).coerceAtLeast(1f) else Float.POSITIVE_INFINITY
+                face.splitLines(shown, wrapWidth) { start, end -> result += UiTextLine(start, end) }
             }
-            // Vanilla's splitter gives no line after a trailing newline, but the caret has to be able to sit there.
             if (result.isEmpty() || text.endsWith('\n')) {
                 result += UiTextLine(text.length, text.length)
             }
             lines = result
-            contentWidth = result.maxOf { font.width(shown.substring(it.start, it.end)) } * scale
+            contentWidth = result.maxOf { face.width(shown, it.start, it.end) } * scale
         }
         val width = if (maxWidth.isFinite()) maxWidth else contentWidth + CARET_WIDTH
         val visibleLines = if (singleLine) 1 else lines.size.coerceIn(1, maxLines.coerceAtLeast(1))
         return floatArrayOf(width, visibleLines * lineHeight)
     }
 
-    /** Records the final size and scrolls just enough to keep the caret in view after it moved. */
     internal fun setViewport(width: Float, height: Float) {
         viewportWidth = width
         viewportHeight = height
         if (revealCaret) {
             revealCaret = false
-            val font = Minecraft.getInstance().font
             val line = lineOf(caret)
-            val caretX = widthBetween(font, lines[line].start, caret)
+            val caretX = widthBetween(lines[line].start, caret)
             val caretY = line * lineHeight
             if (caretX < scrollX) scrollX = caretX
             if (caretX + CARET_WIDTH > scrollX + width) scrollX = caretX + CARET_WIDTH - width
@@ -595,7 +551,6 @@ class UiTextEditState {
         scrollY = scrollY.coerceIn(0f, max(0f, lines.size * lineHeight - height))
     }
 
-    /** Whether the caret is in the lit half of its blink; it stays lit right after it moves. */
     internal fun caretLit(nowNanos: Long): Boolean = ((nowNanos - caretChangedAt) / BLINK_NANOS) % 2L == 0L
 
     private companion object {

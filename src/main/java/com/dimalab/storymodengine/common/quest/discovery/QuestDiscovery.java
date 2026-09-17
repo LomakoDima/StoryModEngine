@@ -10,12 +10,6 @@ import net.minecraftforge.forgespi.language.ModFileScanData;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
-/**
- * Scans for {@code static QuestDefinition} fields annotated {@code @AutoQuest} — byte-for-byte the
- * same shape as {@code dialogue.discovery.DialogueDiscovery}/{@code flow.discovery.FlowDiscovery}
- * (verified against the real {@code DialogueDiscovery} source), copied deliberately rather than
- * invented fresh, per the task's own instruction not to guess this pattern.
- */
 public final class QuestDiscovery {
 
     private static final org.objectweb.asm.Type AUTO_QUEST = org.objectweb.asm.Type.getType(AutoQuest.class);

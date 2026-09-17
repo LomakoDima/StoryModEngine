@@ -4,7 +4,6 @@ import com.dimalab.storymodengine.common.flow.Flow;
 import com.dimalab.storymodengine.common.quest.bridgeevent.BlockInteractionEvent;
 import net.minecraft.resources.ResourceLocation;
 
-/** {@code Objective.interact(blockId)} — right-click on any block of this type, anywhere. */
 final class InteractObjective implements Objective {
 
     private final String id;

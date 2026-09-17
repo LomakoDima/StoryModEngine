@@ -2,18 +2,11 @@ package com.dimalab.storymodengine.client.ui.motion
 
 import com.dimalab.storymodengine.client.ui.UiComputedStyle
 import com.dimalab.storymodengine.client.ui.UiLength
+import com.dimalab.storymodengine.client.ui.UiShadow
 import com.dimalab.storymodengine.client.ui.UiTransitionSpec
 import com.dimalab.storymodengine.common.logging.EngineLog
 import kotlin.math.roundToInt
 
-/**
- * One style property that transitions and keyframe animations can move.
- *
- * Values are copied out of a [UiComputedStyle] into flat float channels (one per float or length, four per
- * colour) plus one int tag per property, so a node's whole motion state is a handful of preallocated arrays
- * instead of a style copy per frame. The tag holds what a float cannot: whether a colour is null, and which
- * unit a length is in.
- */
 internal class UiMotionProp(
     val names: Set<String>,
     val kind: Kind,
@@ -55,7 +48,6 @@ internal class UiMotionProp(
         destinationTags[index] = sourceTags[index]
     }
 
-    /** Lengths only animate within one unit: there is no in-between for `Fit` and `Px(200)`. */
     fun canInterpolate(fromTag: Int, toTag: Int): Boolean =
         kind != Kind.LENGTH || (fromTag == toTag && fromTag <= UiMotionProps.TAG_PERCENT)
 
@@ -67,8 +59,6 @@ internal class UiMotionProp(
             return
         }
         for (channel in 0 until kind.channels) {
-            // A null colour stands for its other end's colour at zero alpha, so a background fading in or out
-            // keeps its hue instead of passing through black.
             val a = if (fromNull && channel > 0) to[offset + channel] else from[offset + channel]
             val b = if (toNull && channel > 0) from[offset + channel] else to[offset + channel]
             out[offset + channel] = a + (b - a) * t
@@ -77,14 +67,6 @@ internal class UiMotionProp(
     }
 }
 
-/**
- * The table of animatable properties and the transition names each answers to.
- *
- * `all` matches every property; a specific name in the same transition list wins over `all`. Names:
- * `opacity`, `background` (`background-color` for the colour alone), `color`, `tint`, `border` (`border-color`,
- * `border-width`), `radius` (`border-radius`), `blur`, `backdrop-blur`, `transform` (`translate`, `rotate`,
- * `scale`), `size` (`width`, `height`), `padding`, `margin`, `gap`.
- */
 internal object UiMotionProps {
 
     const val TAG_VALUE = 0
@@ -104,13 +86,10 @@ internal object UiMotionProps {
         float("opacity", get = { it.opacity }, set = { s, v -> s.opacity = v })
 
         color("background", "background-color", get = { it.backgroundColor }, set = { s, v -> s.backgroundColor = v })
-        // A flat fill is a gradient whose two ends match, so a gradient can grow out of one and collapse back into it.
         color("background", get = { it.backgroundGradientColor ?: it.backgroundColor }, set = { s, v -> s.backgroundGradientColor = v })
         float("background", get = { it.backgroundGradientAngle }, set = { s, v -> s.backgroundGradientAngle = v })
 
-        // The renderer draws a null foreground as white and ignores its alpha (fading text is `opacity`'s job).
         color("color", get = { (it.foregroundColor ?: 0xFFFFFF) or OPAQUE }, set = { s, v -> s.foregroundColor = v })
-        // Same normalisation as SmeUiRenderer.drawImage: no tint is white, and a tint without an alpha byte is opaque.
         color("tint", get = { style -> style.tint?.let { if (it ushr 24 == 0) it or OPAQUE else it } ?: -1 }, set = { s, v -> s.tint = v })
 
         color("border", "border-color", get = { it.borderColor }, set = { s, v -> s.borderColor = v })
@@ -138,14 +117,32 @@ internal object UiMotionProps {
         float("margin", get = { it.marginRight }, set = { s, v -> s.marginRight = v })
         float("margin", get = { it.marginBottom }, set = { s, v -> s.marginBottom = v })
         float("gap", get = { it.gap }, set = { s, v -> s.gap = v })
+
+        for (slot in 0 until ANIMATED_SHADOWS) {
+            float("shadow", get = { it.shadows.getOrNull(slot)?.offsetX ?: 0f }, set = { s, v -> s.updateShadow(slot) { copy(offsetX = v) } })
+            float("shadow", get = { it.shadows.getOrNull(slot)?.offsetY ?: 0f }, set = { s, v -> s.updateShadow(slot) { copy(offsetY = v) } })
+            float("shadow", get = { it.shadows.getOrNull(slot)?.blur ?: 0f }, set = { s, v -> s.updateShadow(slot) { copy(blur = v) } })
+            float("shadow", get = { it.shadows.getOrNull(slot)?.spread ?: 0f }, set = { s, v -> s.updateShadow(slot) { copy(spread = v) } })
+            color("shadow", get = { it.shadows.getOrNull(slot)?.color }, set = { s, v -> s.updateShadow(slot) { copy(color = v ?: 0) } })
+        }
     }.props
+
+    private const val ANIMATED_SHADOWS = 2
+
+    private inline fun UiComputedStyle.updateShadow(slot: Int, change: UiShadow.() -> UiShadow) {
+        val list = ArrayList(shadows)
+        while (list.size <= slot) {
+            list += UiShadow(color = 0)
+        }
+        list[slot] = list[slot].change()
+        shadows = list
+    }
 
     val COUNT: Int = ALL.size
     val CHANNELS: Int = ALL.sumOf { it.kind.channels }
 
     private val knownNames: Set<String> = ALL.flatMapTo(HashSet()) { it.names } + "all"
 
-    /** What every property reads as on a [sentinelStyle] — see `UiKeyframes`' use of it. */
     val sentinelValues = FloatArray(CHANNELS)
     val sentinelTags = IntArray(COUNT)
 
@@ -158,7 +155,6 @@ internal object UiMotionProps {
 
     private val warned = HashSet<String>()
 
-    /** A style whose every animatable property holds a value no real style would use. */
     fun sentinelStyle(): UiComputedStyle {
         val style = UiComputedStyle()
         for (prop in ALL) {

@@ -29,32 +29,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.pos;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot;
 
-/**
- * {@code /sme cutscene demo} — the required live demonstration. Spawns a temporary
- * villager a few blocks ahead of the player, builds a two-shot, ten-second {@link
- * CutsceneDefinition} relative to the player's current position/facing (see {@link
- * CutsceneExamples}'s Javadoc for why this is built fresh here rather than as a static field), and
- * starts it through {@link CinematicManager} exactly like any other mod would.
- *
- * <pre>
- * 0.0s  camera starts behind the player
- * 2.0s  camera has moved close to the NPC
- * 2.5–3.25s  NPC turns to face the player
- * 3.5s  subtitle: "You're finally here."
- * 5.0s  second shot begins (reverse angle, beyond the NPC looking back)
- * 7.0s  subtitle: "We need to talk."
- * 10.0s cutscene completes, player regains control
- * </pre>
- *
- * <p>The spawned "Traveler" villager is temporary and demo-owned, not part of {@code cinematic}
- * itself: {@link #onCutsceneFinished} discards it as soon as *this* cutscene (matched by {@link
- * #DEMO_ID}) completes or is cancelled for the player it was spawned for, so repeated runs don't
- * leave villagers behind. Registered per-player in {@link #SPAWNED_NPCS} *after* {@code
- * CinematicManager.play} returns — deliberately after, not before: if a previous demo run is still
- * active for that player, {@code play} cancels it first (posting {@link CutsceneCancelledEvent}),
- * and that cleanup needs to see the *old* villager still in the map, not one already overwritten
- * by this new run.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class CutsceneDemoCommand {
 
@@ -111,9 +85,6 @@ public final class CutsceneDemoCommand {
         villager.setPos(npcPos.x, npcPos.y, npcPos.z);
         villager.setYRot(playerYaw);
         villager.setYHeadRot(playerYaw);
-        // Without this, the villager's own AI (wandering, looking at the player, pathing toward a
-        // workstation) keeps running server-side the whole time, fighting whatever the cutscene
-        // itself animates. setNoAi(true) disables the goal selector before it ever runs a goal.
         villager.setNoAi(true);
         villager.setCustomName(Component.literal("Traveler"));
         villager.setCustomNameVisible(true);

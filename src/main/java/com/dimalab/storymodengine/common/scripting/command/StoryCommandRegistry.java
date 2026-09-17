@@ -11,11 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * {@code name -> bound @StoryCommand}. Binds via {@code MethodHandles.lookup().unreflect(method)} —
- * the same idiom {@code common.event.EventBus#bind} already uses for {@code @SubscribeEvent}, for
- * consistency and to avoid {@code Method#invoke}'s per-call reflection overhead.
- */
 public final class StoryCommandRegistry {
 
     private static final Map<String, CommandHandle> COMMANDS = new ConcurrentHashMap<>();

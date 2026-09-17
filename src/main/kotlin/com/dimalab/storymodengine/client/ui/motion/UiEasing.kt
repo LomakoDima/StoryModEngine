@@ -3,13 +3,6 @@ package com.dimalab.storymodengine.client.ui.motion
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/**
- * Maps linear progress (0..1) onto eased progress — CSS `transition-timing-function`.
- *
- * The named curves are CSS's own cubic-bezier definitions, so a timing copied from a web stylesheet behaves
- * the same here. A bezier whose y control points leave 0..1 overshoots, and that is passed through on purpose:
- * it is how a "back" ease springs past its target.
- */
 sealed class UiEasing {
 
     abstract fun transform(progress: Float): Float
@@ -25,7 +18,6 @@ sealed class UiEasing {
             if (x == 0f || x == 1f) {
                 return x
             }
-            // x(t) is monotonic for x control points inside 0..1 (CSS requires that too), so bisection finds t.
             var low = 0f
             var high = 1f
             repeat(20) {

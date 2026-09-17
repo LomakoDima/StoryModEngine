@@ -9,12 +9,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * The layer stack for one model instance. Posing a frame is always the same three steps: reset every
- * node to its bind pose, then let each layer compose onto it in priority order, then recompute the
- * hierarchy's matrices once. Resetting first is what lets a bone that stopped being animated fall
- * back to rest instead of freezing wherever the last clip left it.
- */
 public final class ModelAnimator {
 
     private final List<AnimationLayer> layers = new ArrayList<>();
@@ -28,7 +22,6 @@ public final class ModelAnimator {
         return layer;
     }
 
-    /** Null if no layer with that id is currently in the stack. */
     public AnimationLayer layer(String id) {
         for (AnimationLayer layer : layers) {
             if (layer.id().equals(id)) {
@@ -46,13 +39,6 @@ public final class ModelAnimator {
         layers.clear();
     }
 
-    /**
-     * Applies every layer onto {@code target}'s nodes, highest-{@code priority} layer applied last
-     * (ties keep insertion order — {@link List#sort} is stable), then drops any layer that reports
-     * {@link AnimationLayer#finished()} — a one-shot clip past its fade-out cleans itself up rather
-     * than lingering in the stack forever. Caller is responsible for having reset the pose first —
-     * {@code ModelInstance.pose} does both.
-     */
     public void applyTo(PoseTarget target, AnimEvalContext context) {
         if (layers.isEmpty()) {
             return;

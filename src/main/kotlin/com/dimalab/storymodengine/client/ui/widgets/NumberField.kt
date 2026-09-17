@@ -11,11 +11,6 @@ import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-/**
- * A number between [min] and [max] with [decimals] places, typed or stepped by [step] — with the − and + buttons, the
- * arrow keys or the wheel (Shift steps ten times as far). While typing, every valid number in range is reported as it
- * appears; leaving the field or pressing Enter clamps and reformats whatever was typed.
- */
 @Composable
 fun NumberField(
     value: Double,

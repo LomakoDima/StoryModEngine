@@ -12,13 +12,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * Package-private bookkeeping — {@link AsyncDebug} is the public read surface over this, the same
- * "internal registry, public facade" split {@code trigger.TriggerFiredTracker}/{@code TriggerSystem}
- * already use. The live-task map and per-kind counters are always maintained (needed anyway for the
- * shutdown sweep — see {@code executor.AsyncExecutors#shutdown}); the settled-task history is the
- * one part that's genuinely optional (see {@link AsyncDebug#setEnabled}).
- */
 final class AsyncRegistry {
 
     private static final Map<Long, AsyncTask<?>> LIVE = new ConcurrentHashMap<>();
@@ -61,7 +54,6 @@ final class AsyncRegistry {
             case FAILED -> FAILED.get(task.kind()).increment();
             case CANCELLED -> CANCELLED.get(task.kind()).increment();
             default -> {
-                // PENDING/RUNNING are never the terminal state passed here
             }
         }
         if (AsyncDebug.isEnabled()) {

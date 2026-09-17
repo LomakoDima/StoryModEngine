@@ -5,12 +5,6 @@ import com.dimalab.storymodengine.client.model.animator.expr.AnimationExpression
 
 import java.util.List;
 
-/**
- * Poses named bones straight from expressions, with no clip behind them — see {@code
- * client.model.ProceduralLayer}. Default {@link LayerBlendMode#ADDITIVE}, matching HollowEngine —
- * deliberately different from {@link ClipAnimationLayerSpec}'s {@code OVERRIDE} default, since a
- * procedural gesture is meant to compose on top of whatever clip is already playing, not replace it.
- */
 public record ProceduralLayerSpec(
         String id,
         List<ProceduralBoneTransformSpec> transforms,

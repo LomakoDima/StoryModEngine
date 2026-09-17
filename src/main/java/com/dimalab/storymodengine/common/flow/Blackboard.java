@@ -6,22 +6,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Flow-scoped variables — explicitly not a persistence system. The line the task draws: {@code
- * Capabilities} owns persistent Minecraft state; {@code Blackboard} owns transient Flow execution
- * state. Nothing here is ever written to NBT — a node that needs a value to survive a save/reload
- * stores it through {@code Capabilities} instead (the required example already does exactly this
- * for Story Points), the same boundary {@link FlowContext}'s pre-existing scratch map already drew
- * before this class formalized it into {@link Scope}s.
- *
- * <p>{@link Scope#GLOBAL} and {@link Scope#FLOW} are process-lifetime, shared storage (one map for
- * the whole JVM, one per {@link FlowDefinition} id) — genuinely shared, not per-instance.
- * {@link Scope#INSTANCE} is this Blackboard's own private map (one per {@link FlowInstance}).
- * {@link Scope#NODE} is a separate map, but — deliberately, to avoid overengineering a scope
- * nothing here needs yet — does *not* automatically namespace by the calling node's own path (no
- * node lifecycle method threads its own path down to {@link FlowContext}); callers should use keys
- * that are unique enough on their own until that's worth building.
- */
 public final class Blackboard {
 
     private static final Map<String, Object> GLOBAL = new ConcurrentHashMap<>();

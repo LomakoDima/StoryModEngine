@@ -14,25 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Gives a flat, unrigged model a skeleton — by <b>rebuilding it as a real hierarchy</b> rather than
- * by carrying a separate animation-time indirection.
- *
- * <p>Why this exists: a Blockbench (or similar) export is typically a flat list of separate mesh
- * parts with no parent-child relationships and no skin. Each body part usually carries a sensible
- * pivot in its own node origin, but parts that must move <i>together</i> don't know about each other,
- * and accessory parts (armour, face details) often sit at the world origin with their geometry baked
- * in absolute coordinates. Rotating "the head" therefore leaves the helmet, brows and eyes behind.
- *
- * <p>Applying a rig inserts one group node per {@link RigBone} at that joint's pivot, and reparents
- * each member underneath with its translation made relative to that pivot. The result is an ordinary
- * {@link ModelDefinition} whose tree composes exactly like a natively-rigged model's would — so
- * {@code client.model.RuntimeNode}'s hierarchy pass, the renderer, and bone lookup for attachments
- * all work unchanged. Nothing downstream needs to know a rig was involved.
- *
- * <p>This is not skinning: parts stay rigid and move as wholes, which is precisely right for a
- * blocky, part-based model and costs none of the per-vertex work real skinning would.
- */
 public final class ModelRig {
 
     private ModelRig() {
@@ -45,7 +26,6 @@ public final class ModelRig {
         }
         warnOnDuplicateNames(source.id(), byName);
 
-        // Absolute pivot per bone, read from the anchor node's own origin.
         Map<String, Vector3f> pivots = new LinkedHashMap<>();
         for (RigBone bone : bones) {
             List<ModelNode> anchors = byName.get(bone.anchor());
@@ -65,7 +45,6 @@ public final class ModelRig {
         for (RigBone bone : bones) {
             Vector3f pivot = pivots.get(bone.name());
             Vector3f parentPivot = bone.parent() == null ? new Vector3f() : pivots.getOrDefault(bone.parent(), new Vector3f());
-            // A group's own translation is relative to its parent group, exactly as a glTF node's is.
             Vector3f local = pivot.sub(parentPivot, new Vector3f());
 
             ModelNode group = new ModelNode(nextIndex++, bone.name(), local, new Quaternionf(), new Vector3f(1f, 1f, 1f), null, null);
@@ -100,8 +79,6 @@ public final class ModelRig {
             }
         }
 
-        // Anything the rig didn't mention still has to render — hang it off the first root so it keeps
-        // its place instead of silently disappearing.
         List<ModelNode> orphans = new ArrayList<>();
         for (ModelNode node : source.allNodes()) {
             if (!claimed.contains(node) && node.mesh() != null) {
@@ -126,7 +103,6 @@ public final class ModelRig {
         return new ModelDefinition(source.id(), roots, source.animations(), source.metadata());
     }
 
-    /** A copy of {@code node} whose translation is relative to {@code pivot}; its mesh is shared, not duplicated. */
     private static ModelNode reparent(ModelNode node, Vector3f pivot, int index) {
         Vector3f local = node.bindTranslation().sub(pivot, new Vector3f());
         return new ModelNode(index, node.name(), local, new Quaternionf(node.bindRotation()),

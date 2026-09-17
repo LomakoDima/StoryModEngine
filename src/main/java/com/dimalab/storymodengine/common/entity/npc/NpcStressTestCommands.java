@@ -16,22 +16,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * A dev-only performance probe, not a gameplay feature: spawns a grid of {@code STATIONARY} NPCs
- * around a player, each looping a different animation clip, to answer the question a script author
- * actually asked — "what does a town of 50-100+ animated NPCs cost?" — with something they can spawn
- * and watch F3's frame time on, rather than guessing from code alone.
- *
- * <p>Behaviour is fixed at {@link NpcBehavior#STATIONARY} deliberately: this isolates render/skin/pose
- * cost (the thing the render-pipeline optimization pass did <em>not</em> touch — see {@code
- * client.model.gpu.GpuSkinBuffers}' own doc) from AI-goal-tick cost (pathfinding, look-at reacquisition
- * — see {@code NpcLookAtGoal}/{@code SmoothGroundNavigation}), which is a separate, still-open question
- * this tool doesn't answer. A walking/look-at variant would need its own probe.
- *
- * <p>Every clip name here is verified against {@code player_model.gltf}'s own real animation list (60
- * clips) — not guessed — and picked to avoid anything with a likely one-shot/terminal side effect
- * (skipping e.g. a "death" clip).
- */
 public final class NpcStressTestCommands {
 
     private static final String[] CLIP_CYCLE = {
@@ -43,7 +27,6 @@ public final class NpcStressTestCommands {
     private static final double SPACING = 2.5;
     static final String MODEL_NAME = "player_model";
 
-    /** Tracks every NPC this tool has spawned (across all levels/spawns) so {@code clear} can find them again without a marker tag or a script-declared name. */
     private static final Set<UUID> SPAWNED = new HashSet<>();
 
     private NpcStressTestCommands() {
@@ -61,12 +44,6 @@ public final class NpcStressTestCommands {
         EngineLog.channel("Npc").info("npc_clear_stress_test: removed {} NPC(s).", removed);
     }
 
-    /**
-     * Spawns {@code count} (clamped to {@code [1, MAX_COUNT]}) {@code STATIONARY} NPCs in a square grid
-     * centred on {@code player}, each set to loop a different clip from {@link #CLIP_CYCLE} (cycling
-     * once every 16). Returns however many actually spawned (never fails outright — a missing model
-     * would abort every spawn identically, so this only returns 0 in that one case).
-     */
     static int spawnGrid(ServerPlayer player, int count) {
         int clamped = Math.max(1, Math.min(MAX_COUNT, count));
         ServerLevel level = player.serverLevel();
@@ -102,7 +79,6 @@ public final class NpcStressTestCommands {
         return spawned;
     }
 
-    /** Discards every tracked NPC that's still alive in {@code level} (a dead/unloaded entry is just dropped, not an error) and forgets them all. */
     static int clearAll(ServerLevel level) {
         int removed = 0;
         for (UUID id : SPAWNED) {

@@ -10,16 +10,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Example/reference content for this framework, not part of it — server-side half of the
- * {@code "confirm_dialog"} screen (Kotlin content in {@code client/ui/screens/ConfirmDialogScreen.kt}).
- * Seeds the session's {@code message} and reacts to the client's {@code action} event. Registered
- * once at mod init (see {@code EngineBootstrap}) — {@code .sme} never implements this directly, it
- * only ever calls {@code open_ui "confirm_dialog"}.
- */
 public final class ConfirmDialogHandlers {
 
-    /** Open {@code hud_test} overlays, each pushed the world time once a second. */
     private static final Set<UiSession> HUD_TEST_SESSIONS = ConcurrentHashMap.newKeySet();
     private static int hudTestTicks;
 
@@ -27,8 +19,6 @@ public final class ConfirmDialogHandlers {
     }
 
     public static void registerAll() {
-        // Purely visual check of layered clipping (client/ui/screens/ClipTestScreen.kt) — it has no
-        // server-side state or events, but a screen still needs a handler to be openable at all.
         UiSessionHandlerRegistry.register("clip_test", (player, session) -> {
         });
         UiSessionHandlerRegistry.register("blur_test", (player, session) -> {
@@ -47,8 +37,15 @@ public final class ConfirmDialogHandlers {
         });
         UiSessionHandlerRegistry.register("widgets_test", (player, session) -> {
         });
+        UiSessionHandlerRegistry.register("richtext_test", (player, session) -> {
+        });
+        UiSessionHandlerRegistry.register("shadow_test", (player, session) -> {
+        });
+        UiSessionHandlerRegistry.register("interaction_test", (player, session) -> {
+        });
+        UiSessionHandlerRegistry.register("font_test", (player, session) -> {
+        });
 
-        // A HUD overlay fed live by the server (client/ui/screens/HudTestHud.kt).
         UiSessionHandlerRegistry.register("hud_test", (player, session) -> {
             session.putString("time", clockOf(player));
             HUD_TEST_SESSIONS.add(session);
@@ -76,7 +73,6 @@ public final class ConfirmDialogHandlers {
         });
     }
 
-    /** The in-game clock: day time 0 is 06:00. */
     private static String clockOf(ServerPlayer player) {
         long dayTime = player.level().getDayTime() % 24000L;
         long hours = (dayTime / 1000L + 6L) % 24L;

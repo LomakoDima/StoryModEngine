@@ -11,37 +11,13 @@ import org.joml.Vector3f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/**
- * Turns a model's triangles into the boxes a block's collision is made of, then hands them to the
- * existing {@code voxel} package — the result is an ordinary {@link ShapeDefinition}, so it inherits
- * that package's union, caching and {@code rotated(facing)} support for free rather than growing a
- * parallel shape system.
- *
- * <p><b>Why voxelize instead of using each mesh part's bounding box.</b> Per-part boxes are cheaper,
- * but they're only a good approximation when a model is authored as separate blocky parts; a single
- * organic mesh collapses to one box the size of the whole model, which collides as a crate. Marking
- * the cells the geometry actually passes through gives collision that follows the silhouette, and at
- * Minecraft's own 16-per-block grid the blocky result is exactly the feel of a vanilla block.
- *
- * <p>Three stages: rasterize triangles into a grid ({@link TriangleBoxOverlap}, exact), optionally
- * flood-fill the outside so enclosed space becomes solid rather than hollow, and greedily merge
- * runs of cells into as few boxes as possible — a naive box-per-cell shape would hand {@code
- * Shapes.or} thousands of boxes and make every collision query slow.
- */
 public final class ModelVoxelizer {
 
-    /** Minecraft's own model grid: 16 subdivisions per block. */
     public static final int DEFAULT_RESOLUTION = 16;
 
     private ModelVoxelizer() {
     }
 
-    /**
-     * Collision shape for a model placed as a block, fitted into the unit cube: scaled uniformly (so
-     * the model isn't distorted), centered horizontally, resting on the floor. A model taller than it
-     * is wide therefore ends up narrower than a full block, which is what "this object occupies one
-     * block space" should look like. Multi-block models are out of scope — see MODEL_SYSTEM_DESIGN.md.
-     */
     public static ShapeDefinition forBlock(ModelDefinition definition, int resolution, boolean solid) {
         ModelBounds bounds = ModelBounds.of(definition);
         if (bounds.isEmpty()) {
@@ -54,7 +30,6 @@ public final class ModelVoxelizer {
         }
         float scale = 1f / largest;
 
-        // Model space -> unit cube: scale uniformly, center X/Z, drop Y to the floor.
         Vector3f center = bounds.center(new Vector3f());
         Matrix4f fit = new Matrix4f()
                 .translate(0.5f, 0f, 0.5f)
@@ -145,11 +120,6 @@ public final class ModelVoxelizer {
         return Math.max(0, Math.min(resolution - 1, value));
     }
 
-    /**
-     * Flood-fills empty space reachable from outside the grid; whatever it can't reach is interior
-     * and becomes solid. Without this a closed mesh collides as a shell — a player could clip inside
-     * and stand in the middle of the object.
-     */
     private static void fillEnclosed(boolean[][][] grid, int resolution) {
         boolean[][][] outside = new boolean[resolution][resolution][resolution];
         Deque<int[]> queue = new ArrayDeque<>();
@@ -196,16 +166,7 @@ public final class ModelVoxelizer {
         }
     }
 
-    /**
-     * Greedy meshing, one Y layer at a time: extend a run along X as far as it goes, then extend that
-     * whole run along Z while every cell of it is still free. Cuts a 16³ shape from potentially
-     * thousands of boxes to a few dozen, which is the difference between a usable collision shape and
-     * one that stalls every {@code Shapes.or} query against it.
-     */
     private static ShapeDefinition toShape(boolean[][][] grid, int resolution) {
-        // ShapeDefinition.Builder speaks Minecraft's own model units (0..16) and does the /16 itself,
-        // so the grid index is scaled into that space rather than into [0,1] — one conversion, in the
-        // place the voxel package already owns it.
         double unit = 16.0 / resolution;
         ShapeDefinition.Builder builder = ShapeDefinition.builder();
 

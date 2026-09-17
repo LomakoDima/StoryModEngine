@@ -19,35 +19,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * {@code Class<?>}/generic {@code Type} → {@link Serializer}. Every {@code @Packet} field's
- * serializer ultimately comes from {@link #resolve}, whether it's a direct hit ({@code
- * register(Class, Serializer)} — the extension point the task calls for) or one of the composite
- * shapes this class knows how to build on demand: arrays, enums, {@code List}/{@code Set}/{@code
- * Map}, {@code Optional<T>} (this engine's nullable-value convention — see the class doc below),
- * arbitrary {@code record}s (delegated to {@link PacketSerializer}, which is what makes {@code
- * math.transform.Transform} and any other record type "just work" the moment its own components
- * resolve, with no entry needed here for the record itself), and — for the one shape a record
- * can't cover, data meant to be *mutated in place* — a plain class with a public no-arg
- * constructor and public non-final fields (delegated to {@link PojoSerializer}). This second
- * composing strategy is what {@code capabilities} data classes (e.g. {@code public int
- * experience;}) resolve through, without a separate serialization framework of their own.
- *
- * <p>Resolution is by {@link Type}, not just {@link Class}, specifically so {@code List<UUID>} and
- * {@code List<ItemStack>} — same raw class, different element serializer — resolve correctly; this
- * is exactly the same reflection this engine already leans on in {@code ContentDiscovery}
- * ({@code Field#getGenericType()}) to recover a generic type argument erased from the raw
- * {@code Class}.
- */
 public final class SerializerRegistry {
 
-    /**
-     * Defensive cap on any collection/map/array size read off the wire, applied before any
-     * per-element allocation happens. Not full rate limiting or a real DoS defense (see {@code
-     * ARCHITECTURE.md}/the routing layer for that extension point) — just the cheapest possible
-     * guard against a malformed or hostile length header driving an enormous allocation from a
-     * single packet.
-     */
     public static final int MAX_COLLECTION_SIZE = 65536;
 
     private static final Map<Class<?>, Serializer<?>> BY_CLASS = new ConcurrentHashMap<>();
@@ -63,12 +36,10 @@ public final class SerializerRegistry {
     private SerializerRegistry() {
     }
 
-    /** Registers (or overrides) the serializer used for {@code type} — the public extension point. */
     public static <T> void register(Class<T> type, Serializer<T> serializer) {
         BY_CLASS.put(type, serializer);
     }
 
-    /** Resolves the serializer for a field's declared type, recursing into generics as needed. */
     @SuppressWarnings("unchecked")
     public static Serializer<Object> resolve(Type type) {
         if (type instanceof Class<?> clazz) {

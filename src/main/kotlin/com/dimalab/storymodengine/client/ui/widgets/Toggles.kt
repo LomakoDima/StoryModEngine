@@ -4,10 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import org.lwjgl.glfw.GLFW
 
-/**
- * A checkbox, or a switch with [variant] `SWITCH`, with an optional [label] that is clickable too. Clicking it, or Space
- * or Enter while focused, reports the opposite of [checked] through [onCheckedChange]; it shows whatever [checked] says.
- */
 @Composable
 fun Checkbox(
     checked: Boolean,
@@ -30,7 +26,6 @@ fun Checkbox(
     }
 }
 
-/** One radio button; [onClick] is expected to select it. For a set of them, see [RadioGroup]. */
 @Composable
 fun RadioButton(
     selected: Boolean,
@@ -47,10 +42,6 @@ fun RadioButton(
     }
 }
 
-/**
- * One choice out of [options], shown as radio buttons. The group takes focus as a whole — its ring goes around all of
- * them — and the arrow keys move the selection, wrapping around.
- */
 @Composable
 fun <T> RadioGroup(
     options: List<T>,
@@ -105,7 +96,6 @@ fun <T> RadioGroup(
     }
 }
 
-/** The clickable row every toggle shares: its mark, then its label. */
 @Composable
 private fun ToggleRow(
     id: String?,
@@ -141,7 +131,6 @@ private fun ToggleRow(
     }
 }
 
-/** A tick drawn as two rotated bars — the font's own check glyph cannot be relied on. */
 @Composable
 private fun CheckMark(progress: Float, colors: UiThemeColors) {
     Box(

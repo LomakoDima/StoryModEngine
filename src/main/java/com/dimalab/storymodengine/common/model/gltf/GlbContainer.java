@@ -7,13 +7,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Splits a {@code .glb} file's binary container into its JSON chunk (as text) and optional BIN chunk
- * (as raw bytes) — a 12-byte header (magic/version/total length) followed by one or more
- * length-prefixed, type-tagged chunks, per the glTF 2.0 binary container spec. A plain {@code .gltf}
- * file (JSON only, no container) never goes through this class — {@code GltfModelParser} sniffs the
- * first 4 bytes for the {@code "glTF"} magic to decide which path to take.
- */
 public final class GlbContainer {
 
     private static final int MAGIC = 0x46546C67;
@@ -61,8 +54,6 @@ public final class GlbContainer {
             } else if (chunkType == CHUNK_TYPE_BIN) {
                 bin = chunkData;
             }
-            // Any other chunk type is forward-compatible padding/extension data — already consumed
-            // above by advancing the buffer past its declared length, nothing further to do.
         }
 
         if (json == null) {

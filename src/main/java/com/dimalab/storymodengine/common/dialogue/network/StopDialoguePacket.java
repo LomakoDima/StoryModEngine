@@ -6,7 +6,6 @@ import com.dimalab.storymodengine.api.network.PacketHandler;
 import com.dimalab.storymodengine.api.network.annotation.Packet;
 import com.dimalab.storymodengine.common.network.context.PacketContext;
 
-/** Closes {@link com.dimalab.storymodengine.client.dialogue.DialogueWindow}, if open — completion, cancellation, and failure all funnel through this one packet. */
 @Packet
 public record StopDialoguePacket() implements ClientboundPacket, PacketHandler {
 

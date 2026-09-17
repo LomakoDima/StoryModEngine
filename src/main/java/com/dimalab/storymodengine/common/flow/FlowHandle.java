@@ -3,12 +3,6 @@ package com.dimalab.storymodengine.common.flow;
 import com.dimalab.storymodengine.api.flow.FlowRunState;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * A lightweight, opaque reference to one running Flow — what {@link FlowManager#start} actually
- * returns. Deliberately narrower than {@link FlowInstance}/{@link FlowRuntime}: no {@code Node}
- * tree, no {@code FlowContext}, nothing internal is reachable from here — just enough for a caller
- * (a command, in the required example) to observe and control the flow it just started.
- */
 public final class FlowHandle {
 
     private final FlowInstance instance;
@@ -53,7 +47,6 @@ public final class FlowHandle {
         instance.resumeExecution();
     }
 
-    /** Routed through {@link FlowManager#cancel} — see its Javadoc for why {@link FlowInstance#cancel()} alone isn't enough. */
     public void cancel() {
         FlowManager.cancel(instance.runtime().player(), instance.flowId());
     }

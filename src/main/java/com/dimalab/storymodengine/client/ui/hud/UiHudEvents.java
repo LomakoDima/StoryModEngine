@@ -11,11 +11,6 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * Forwards the Forge events the HUD layer needs to {@code UiHudHost} and the engine's own HUD state. Kept in Java so
- * Forge's static-listener requirement stays out of the Kotlin objects. The GUI overlays themselves are registered by
- * {@link UiHudOverlayRegistration} on the mod bus.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class UiHudEvents {
 
@@ -40,7 +35,6 @@ public final class UiHudEvents {
         }
     }
 
-    /** Ahead of other listeners, so a HUD holding the pointer takes the button before anything acts on it. */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onMouseButton(InputEvent.MouseButton.Pre event) {
         if (UiHudHost.onMouseButton(event.getButton(), event.getAction())) {

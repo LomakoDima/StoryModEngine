@@ -13,14 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 
-/**
- * Server → client half of {@code Capabilities.sync}: one data type's current authoritative value,
- * for one entity, as bytes encoded by that data type's own {@code Serializer} — the exact same
- * encoding {@code CapabilityStorage} uses for NBT (see its Javadoc). Only ever sent for a {@code
- * @Capability(sync = true)} entry; the server decides when to send it, never the client — see
- * {@code ARCHITECTURE.md}'s security model for why there is deliberately no packet in the other
- * direction that carries a data *value*.
- */
 @Packet
 public record CapabilitySyncPacket(ResourceLocation dataId, int targetEntityId, byte[] payload)
         implements ClientboundPacket, PacketHandler {

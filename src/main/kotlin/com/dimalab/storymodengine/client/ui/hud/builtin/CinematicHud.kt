@@ -5,7 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.dimalab.storymodengine.client.ui.Box
 import com.dimalab.storymodengine.client.ui.Column
 import com.dimalab.storymodengine.client.ui.Modifier
-import com.dimalab.storymodengine.client.ui.Text
+import com.dimalab.storymodengine.client.ui.RichText
 import com.dimalab.storymodengine.client.ui.UiAlign
 import com.dimalab.storymodengine.client.ui.UiLength
 import com.dimalab.storymodengine.client.ui.align
@@ -29,18 +29,14 @@ import com.dimalab.storymodengine.client.ui.transition
 import com.dimalab.storymodengine.common.cinematic.state.Subtitle
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay
 
-/** Fade and title card: over every screen, and still drawn when F1 hides the HUD. */
 internal val CinematicTopHudDefinition = UiHudDefinition("storymodengine:cinematic", UiHudLayer.TOP) { CinematicTop() }
 
-/** Subtitles sit with the rest of the HUD, inside its safe area. */
 internal val SubtitleHudDefinition = UiHudDefinition("storymodengine:subtitles", UiHudLayer.HUD, order = 5) { Subtitles() }
 
 private const val TITLE_CARD_OWNER = "title_card"
 
-/** A title card is a full-screen moment: only the debug screen the developer opened stays. */
 private val TitleCardKeepVisible = listOf(VanillaGuiOverlay.DEBUG_TEXT, VanillaGuiOverlay.FPS_GRAPH, VanillaGuiOverlay.RECORD_OVERLAY)
 
-/** Opacity arrives once a tick; this smooths the steps between ticks without lagging behind them. */
 private const val TICK_SMOOTHING_MILLIS = 60L
 
 @Composable
@@ -74,9 +70,9 @@ private fun CinematicTop() {
                 .transition("opacity", TICK_SMOOTHING_MILLIS, UiEasing.LINEAR),
         ) {
             Column(modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER).alignItems(UiAlign.CENTER, UiAlign.START).gap(8f)) {
-                Text(card.title().string, modifier = Modifier.fontSize(18f).foreground(0xFFFFFFFF.toInt()).textWrap(false))
+                RichText(card.title().string, modifier = Modifier.fontSize(18f).foreground(0xFFFFFFFF.toInt()).textWrap(false))
                 card.subtitle().orElse(null)?.let { subtitle ->
-                    Text(subtitle.string, modifier = Modifier.foreground(0xFFD8D8D8.toInt()).textWrap(false))
+                    RichText(subtitle.string, modifier = Modifier.foreground(0xFFD8D8D8.toInt()).textWrap(false))
                 }
             }
         }
@@ -101,7 +97,7 @@ private fun Subtitles() {
                 .opacity(opacity)
                 .transition("opacity", TICK_SMOOTHING_MILLIS, UiEasing.LINEAR),
         ) {
-            Text(text, modifier = Modifier.foreground((0xFF shl 24) or (line.rgbColor() and 0xFFFFFF)).textWrap(false))
+            RichText(text, modifier = Modifier.foreground((0xFF shl 24) or (line.rgbColor() and 0xFFFFFF)).textWrap(false))
         }
     }
 }

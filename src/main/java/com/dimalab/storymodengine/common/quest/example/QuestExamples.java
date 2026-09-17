@@ -9,22 +9,8 @@ import com.dimalab.storymodengine.api.quest.reward.Reward;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
 
-/**
- * The required demonstration quests, built with the plain Java DSL — {@code @AutoQuest} registers
- * each automatically, no manual {@code QuestRegistry.register} call anywhere (proof by construction,
- * the same way {@code DialogueExamples}/{@code CutsceneExamples} prove their own {@code @Auto*}
- * annotations). This engine ships no custom entities/dialogues of its own for a quest to reference,
- * so real vanilla entity/item ids and the existing {@code dialogue.example.DialogueExamples
- * .VILLAGE_GUARD} definition stand in — same honest stance the {@code voxel}/{@code cinematic} demo
- * content already takes about shipping no bespoke art assets.
- */
 public final class QuestExamples {
 
-    /**
-     * Covers: multiple objectives (4, of 3 different kinds), a real {@code Objective.dialogue(...)}
-     * integration (starts the existing {@code village_guard} dialogue and waits for it), and
-     * multiple rewards — including {@link Reward#unlockQuest} chaining into {@link #VILLAGE_TRIAL}.
-     */
     @AutoQuest
     public static final QuestDefinition FIND_THE_RHINO = Quest.define(id("find_the_rhino"))
             .title("Find the Rhino")
@@ -38,13 +24,6 @@ public final class QuestExamples {
             .reward(Reward.unlockQuest(id("village_trial")))
             .build();
 
-    /**
-     * Covers: a {@link QuestDefinition.Builder#prerequisite} gate (won't start until {@link
-     * #FIND_THE_RHINO} is completed — demonstrated *twice* over, alongside that quest's own {@code
-     * Reward.unlockQuest} auto-start) and {@link QuestDefinition.Builder#branch} — donate if the
-     * player already has enough diamonds, otherwise go collect them, compiling straight to {@code
-     * Flow.branch} (see the design doc §4/§8).
-     */
     @AutoQuest
     public static final QuestDefinition VILLAGE_TRIAL = Quest.define(id("village_trial"))
             .title("The Village Trial")

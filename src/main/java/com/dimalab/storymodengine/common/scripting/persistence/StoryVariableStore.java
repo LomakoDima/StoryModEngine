@@ -6,21 +6,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Map;
 
-/**
- * The compiler-facing read/write facade over the two story-variable capabilities — a dotted name
- * starting with {@code "player."} routes to {@link StoryVariableData} (the player's own {@code
- * EntityCapability}); every other name routes to {@link StoryWorldVariableData} (a {@code
- * LevelCapability} on the player's current level). {@code village.reputation} is one literal key
- * string in that map, never nested field access.
- *
- * <p><b>Known MVP simplification</b>: a {@code var x = <initial>} declaration only establishes
- * {@code x}'s type for validation (see {@code validation.VariableUsagePass}) — it does not seed the
- * capability with that initial value at reload time. A never-{@code set} variable reads as its
- * type's natural zero value ({@code 0}/{@code false}/{@code 0.0}/{@code ""}) regardless of what
- * initial literal was authored. Every value in {@code prologue.sme} happens to declare a zero
- * initial, so this never produces an observably wrong result there; matching an arbitrary authored
- * initial (e.g. {@code var x = true}) is a documented fast-follow, not attempted in this pass.
- */
 public final class StoryVariableStore {
 
     private StoryVariableStore() {
@@ -54,7 +39,7 @@ public final class StoryVariableStore {
         return switch (current.type()) {
             case INT -> SmeValue.ofInt(add ? current.intVal() + delta.intVal() : current.intVal() - delta.intVal());
             case DOUBLE -> SmeValue.ofDouble(add ? current.doubleVal() + delta.doubleVal() : current.doubleVal() - delta.doubleVal());
-            case BOOL, STRING -> current; // rejected at validation time (VariableUsagePass) — defensive no-op
+            case BOOL, STRING -> current;
         };
     }
 

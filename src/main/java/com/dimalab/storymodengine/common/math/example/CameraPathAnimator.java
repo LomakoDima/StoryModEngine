@@ -20,26 +20,6 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Drives an active {@link CatmullRomSpline}{@code <Transform>} for a player, one server tick at a
- * time — the "object animation" half of the camera-path example in {@link CameraPathCommand}. What
- * this class demonstrates, concretely:
- *
- * <ul>
- *   <li>a single {@code CatmullRomSpline<Transform>} carries position <em>and</em> rotation
- *       together — sampling it once per tick is both the "camera path" and the "transform
- *       interpolation" pieces of the example, not two separate systems;</li>
- *   <li>{@link ArcLengthTable}, built from a {@code Curve<Vector3f>} view of that same spline
- *       (see {@link CameraPathCommand}), converts the eased overall progress into constant-speed
- *       travel instead of speeding through tight turns;</li>
- *   <li>{@link Easing} shapes the overall progress, not the per-segment blend — the path itself
- *       stays constant-speed, the whole traversal eases in and out.</li>
- * </ul>
- *
- * <p>This moves the player by teleporting every tick, which is intentionally simple for an
- * example — it will fight actual WASD input, and doesn't attempt to reconcile with normal
- * movement/anti-cheat handling the way a real cutscene-camera system eventually should.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class CameraPathAnimator {
 

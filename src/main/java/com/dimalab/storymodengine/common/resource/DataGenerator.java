@@ -11,25 +11,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Generates the {@code PackType.SERVER_DATA} counterpart to {@link AssetGenerator}: data a
- * discovered piece of content needs to actually function in the world, as opposed to render on
- * screen. Currently covers exactly one case — every discovered {@link PaintingVariant} is added
- * to vanilla's {@code minecraft:placeable} tag ({@code data/minecraft/tags/painting_variant/placeable.json}).
- * Without it, {@code Painting#create} (verified against source) only ever draws candidates from
- * that tag when a player places a painting item, so a registered variant absent from it would be a
- * real, loadable registry entry that no survival player could ever actually place.
- *
- * <p>Written the same way a mod author's own data pack would contribute to the tag — a {@code
- * "values"} array, {@code "replace": false} — so it merges with, rather than replaces, entries any
- * other pack (vanilla's own, another mod's, the world's own datapacks) contributes to the same tag.
- */
 final class DataGenerator {
 
     private DataGenerator() {
     }
 
-    /** Generates data-pack entries for every {@code modId}-namespaced descriptor. */
     static Map<ResourceLocation, byte[]> generate(String modId, List<ContentDescriptor<?>> discovered) {
         Map<ResourceLocation, byte[]> resources = new HashMap<>();
 

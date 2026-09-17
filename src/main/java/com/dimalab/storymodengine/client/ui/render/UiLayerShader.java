@@ -16,12 +16,6 @@ import org.lwjgl.opengl.GL20;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
-/**
- * Composites a subtree that was rendered off-screen back onto the UI: samples the layer's texture,
- * fades it by the subtree's opacity, and masks it with the same analytic rounded-box field the box
- * shader uses. See {@code UiLayerCompositor} for the geometry and {@code UiFramebuffer} for the
- * render target itself.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class UiLayerShader {
 
@@ -66,7 +60,6 @@ public final class UiLayerShader {
         return shader;
     }
 
-    /** Null until {@link RegisterShadersEvent} has fired and the shader compiled and linked cleanly. */
     public static ShaderInstance get() {
         return instance;
     }

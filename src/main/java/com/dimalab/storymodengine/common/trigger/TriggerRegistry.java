@@ -5,7 +5,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** A simple {@code id -> Trigger} lookup — populated automatically via {@code @AutoTrigger} discovery. Same shape as {@code quest.QuestRegistry}. */
 public final class TriggerRegistry {
 
     private static final Map<ResourceLocation, Trigger> TRIGGERS = new ConcurrentHashMap<>();

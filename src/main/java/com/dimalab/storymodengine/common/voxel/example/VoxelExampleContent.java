@@ -8,12 +8,6 @@ import net.minecraft.world.level.material.MapColor;
 
 import java.util.function.Supplier;
 
-/**
- * Registers {@link ExampleMachineBlock} the same way any mod author's own content would (see
- * {@code ModItems.java}) — {@code EXAMPLE_MACHINE} becomes id {@code example_machine}, and it gets
- * a {@code BlockItem} for free via {@code ContentTypeRegistry}'s existing {@code Block} expander.
- * No new registration machinery for the demo.
- */
 public final class VoxelExampleContent {
 
     @AutoContent

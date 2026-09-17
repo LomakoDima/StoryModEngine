@@ -11,12 +11,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme ui open <screenId>} and {@code /sme ui hud show|hide <hudId>} — the fast-iteration debug counterparts of
- * {@link UiStoryCommands}, same role every other script command's debug sibling already has (see {@code
- * shop.ShopCommand}, the exact template this mirrors). They act on the executing player directly — no {@code .sme}
- * trigger needed to test a screen or overlay.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class UiCommand {
 

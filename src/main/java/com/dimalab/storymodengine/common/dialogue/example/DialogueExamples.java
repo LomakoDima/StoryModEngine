@@ -10,22 +10,11 @@ import com.dimalab.storymodengine.common.dialogue.DialogueWindowAnimation;
 import com.dimalab.storymodengine.api.dialogue.annotation.AutoDialogue;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * The required demonstration dialogues, built with the plain Java DSL — {@code @AutoDialogue}
- * registers each automatically (proof by construction, the same way {@code FlowDemoScenario.DEMO}
- * proves {@code @AutoFlow}), no manual {@code DialogueRegistry.register} call anywhere.
- */
 public final class DialogueExamples {
 
-    /** A raw texture file path (note the {@code .png}), not an item model id — {@code GuiGraphics#blit} needs the actual file. */
     private static final String PLACEHOLDER_AVATAR = "minecraft:textures/item/diamond.png";
 
     static {
-        // No portrait registered here — this demo ships no art asset; DialoguePresenter falls back
-        // to the raw speaker id + DialogueStyle's default color when a DialogueSpeaker (or its
-        // portrait specifically) isn't registered, which is a fully supported, expected case. The
-        // ENCOUNTER dialogue below demonstrates an avatar by setting one directly on a DialogueLine
-        // instead (a vanilla item texture, clearly a placeholder — this engine ships no portrait art).
         DialogueSpeakerRegistry.register(new DialogueSpeaker("npc", "The Stranger", 0xFF66CCFF));
         DialogueSpeakerRegistry.register(new DialogueSpeaker("merchant", "Old Merchant", 0xFFDDAA33));
         DialogueSpeakerRegistry.register(new DialogueSpeaker("sphinx", "The Sphinx", 0xFFAA66FF));
@@ -46,14 +35,6 @@ public final class DialogueExamples {
                 .end()
             .build();
 
-    /**
-     * The visual showcase — every {@link DialogueWindow}/{@link DialogueMode}/{@link
-     * DialogueWindowAnimation} feature this round added, back to back: a plain line, one with an
-     * avatar, a deliberately long word-wrapping line, a {@code THOUGHT} (the task's own example —
-     * an internal thought attributed to the player), a {@code WHISPER}, a {@code SHOUT}, an
-     * explicit {@code SLIDE} entrance (everything else defaults to its style's {@code FADE}), then
-     * several short lines in a row before the existing three-option choice.
-     */
     @AutoDialogue
     public static final DialogueDefinition ENCOUNTER = DialogueDefinition.builder(id("encounter"))
             .title("The Encounter")
@@ -84,12 +65,6 @@ public final class DialogueExamples {
                 .end()
             .build();
 
-    /**
-     * A two-level branch, unlike {@link #VILLAGE_GUARD}'s single fork — {@code "price"} itself
-     * offers a further choice ({@code "haggle"}), and two different choices from two different
-     * nodes ({@code "price"} and {@code "haggle"}) both converge back on the same {@code "deal"}
-     * ending, demonstrating that a target node doesn't need to be reached from only one place.
-     */
     @AutoDialogue
     public static final DialogueDefinition MERCHANT = DialogueDefinition.builder(id("merchant"))
             .title("The Merchant")
@@ -114,14 +89,6 @@ public final class DialogueExamples {
                 .end()
             .build();
 
-    /**
-     * A wrong-answer branch that doesn't dead-end but loops back into a *second* choice ({@code
-     * "dontknow"} offers its own two options) rather than just ending — and both {@code "start"}
-     * and {@code "dontknow"} share the same {@code "correct"}/{@code "wrong"} outcome nodes, the
-     * same converging-targets idea as {@link #MERCHANT} taken one step further. Also mixes {@code
-     * SHOUT}/{@code WHISPER} modes into a choice-driven dialogue, not just the linear {@link
-     * #ENCOUNTER} showcase.
-     */
     @AutoDialogue
     public static final DialogueDefinition RIDDLE = DialogueDefinition.builder(id("riddle"))
             .title("The Sphinx's Riddle")

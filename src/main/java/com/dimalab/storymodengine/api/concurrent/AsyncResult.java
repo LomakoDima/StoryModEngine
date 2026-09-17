@@ -2,14 +2,6 @@ package com.dimalab.storymodengine.api.concurrent;
 
 import java.util.Optional;
 
-/**
- * The immutable terminal outcome of an {@code AsyncTask<T>} — what {@code onComplete(Consumer)}
- * receives, and what a {@code Flow.await} node hands to its result consumer on the main thread.
- * Not a future — a plain, safely-published value type (every field final), so it's always safe to
- * pass to any thread. Mirrors {@code RaycastResult}'s own "one type instead of switching on several
- * vanilla subclasses by hand" shape, one level more abstract (success/failure/cancellation instead
- * of block/entity/miss).
- */
 public final class AsyncResult<T> {
 
     private final TaskState state;

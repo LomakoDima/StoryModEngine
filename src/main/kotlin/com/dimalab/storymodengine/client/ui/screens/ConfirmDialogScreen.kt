@@ -21,12 +21,6 @@ import com.dimalab.storymodengine.client.ui.opacity
 import com.dimalab.storymodengine.client.ui.padding
 import com.dimalab.storymodengine.client.ui.size
 
-/**
- * Example/reference content, not part of the framework itself — the worked end-to-end example from
- * the approved plan. Server-side half (seeds `message`, reacts to `action`) is
- * `common/ui/screens/ConfirmDialogHandlers.java`; `.sme` trigger is one line: `open_ui
- * "confirm_dialog"`.
- */
 @UiScreen("confirm_dialog")
 fun defineConfirmDialog(): UiScreenDefinition = UiScreenDefinition(
     id = "confirm_dialog",

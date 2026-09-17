@@ -2,29 +2,6 @@ package com.dimalab.storymodengine.common.dialogue;
 
 import com.dimalab.storymodengine.api.dialogue.DialogueMode;
 import com.dimalab.storymodengine.api.dialogue.TextRevealMode;
-/**
- * One line of dialogue text. {@code portrait}/{@code emotion}/{@code voiceId}/{@code revealMode}/
- * {@code charactersPerTick}/{@code animation} are all nullable — {@code null} means "use the
- * dialogue's own {@link com.dimalab.storymodengine.client.dialogue.DialogueStyle} default," never a
- * sentinel value the renderer has to special-case beyond a null check. {@code portrait} overrides
- * whatever {@link DialogueSpeakerRegistry#get(String)} would resolve for {@code speaker} — set it
- * per-line only when a specific line needs a different portrait than that speaker's usual one; leave
- * it {@code null} to just use the registered speaker's (or show none, if that's unregistered too).
- * {@code durationTicks} is stored but not acted on by {@link DialogueRunner}'s compiler in this
- * version — every line waits for an explicit Continue; a future auto-advance mode can read it
- * without a shape change here. {@code mode} (see {@link DialogueMode}) and {@code animation} (see
- * {@link DialogueWindowAnimation}) are pure presentation hints resolved client-side — the compiler
- * never branches on either.
- *
- * <p>{@link #builder(String, String)} is the ergonomic path for anything beyond the plain
- * speaker+text case; {@link DialogueDefinition.Builder#line(DialogueLine)} accepts the result
- * directly alongside the shorthand {@code #line(String, String)} overload.
- *
- * <p>{@code nameColor} overrides whatever {@link DialogueSpeakerRegistry#get(String)} would resolve
- * for {@code speaker} (or the active {@code DialogueStyle}'s default, if that speaker isn't
- * registered either) — the same per-line-override shape as {@code portrait}, for a line that needs
- * a one-off name color without registering a whole {@link DialogueSpeaker}.
- */
 public record DialogueLine(
         String speaker,
         String text,
@@ -100,13 +77,11 @@ public record DialogueLine(
             return this;
         }
 
-        /** Overrides the active style's default entrance/exit animation for just this line. */
         public Builder animation(DialogueWindowAnimation animation) {
             this.animation = animation;
             return this;
         }
 
-        /** Overrides the registered {@link DialogueSpeaker}'s (or style default's) name color for just this line. */
         public Builder nameColor(int nameColor) {
             this.nameColor = nameColor;
             return this;

@@ -7,16 +7,6 @@ import com.dimalab.storymodengine.common.concurrent.executor.AsyncExecutors;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 
-/**
- * What {@code Async.cpu()}/{@code Async.io()}/{@code Async.scheduled()}/{@code Async.main()} return —
- * one {@link ExecutorKind} bound in, so {@code Async.io().supply(...).thenApply(...).thenMain(...)}
- * reads left-to-right as "start here, end there." Obtained only from {@link Async}; never
- * constructed directly.
- *
- * <p>Submitting directly to the {@code SCHEDULED} scope ties up the engine's single timer thread for
- * the duration of the body — prefer {@link Async#delay} or {@link Async#schedule}, which hand the
- * body to {@code CPU} and use {@code SCHEDULED} only for timekeeping.
- */
 public final class AsyncScope {
 
     private final ExecutorKind kind;

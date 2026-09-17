@@ -7,33 +7,20 @@ import net.minecraft.world.level.CollisionGetter;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Sampled-AABB-sweep feasibility checks shared between {@link SmoothGroundNavigation} (checking a
- * live {@code Level} on-tick) and {@link NpcNodeEvaluator} (checking a {@code PathNavigationRegion}
- * snapshot during {@code findPath}) — both are a {@link CollisionGetter} (confirmed: {@code Level}
- * via {@code LevelReader}, {@code PathNavigationRegion} directly), so one implementation serves both.
- * Every method here is a heuristic feasibility check for a shortcut the pathfinder or the
- * string-pulling steerer is considering, not a physics simulation: they answer "is there room and
- * footing," not "exactly how the mob would move through it."
- */
 final class NpcNavigationGeometry {
 
     private static final double HEIGHT_EPSILON = 1.0e-3;
-    /** Matches vanilla's own jump-height concept — see {@code WalkNodeEvaluator.getMobJumpHeight()}. */
     private static final double MIN_JUMP_HEIGHT = 1.125;
-    /** A single grid-cell diagonal is a short, bounded transition — a fixed small sample count is enough. */
     private static final int DIAGONAL_SAMPLES = 3;
 
     private NpcNavigationGeometry() {
     }
 
-    /** Same-level straight walk: body clearance the whole way, footing under the walk line throughout — the original {@code SmoothGroundNavigation.canMoveDirectly} body, unchanged. */
     static boolean canWalkDirectly(Mob mob, CollisionGetter level, Vec3 from, Vec3 to) {
         double step = mob.getStepHeight() + HEIGHT_EPSILON;
         return sweep(mob, level, from, to, from.y, step, true);
     }
 
-    /** A rise beyond a walkable step but within jump range: body clearance along a linear approach, footing only required at landing (a jump's arc has no continuous footing by definition). */
     static boolean canJumpTo(Mob mob, CollisionGetter level, Vec3 from, Vec3 to) {
         double step = mob.getStepHeight() + HEIGHT_EPSILON;
         double rise = to.y - from.y;
@@ -44,7 +31,6 @@ final class NpcNavigationGeometry {
         return sweep(mob, level, from, to, to.y, step, false);
     }
 
-    /** A controlled drop bounded by {@code maxSafeDrop}: body clearance along the way, footing only required at landing. */
     static boolean canDropTo(Mob mob, CollisionGetter level, Vec3 from, Vec3 to, double maxSafeDrop) {
         double step = mob.getStepHeight() + HEIGHT_EPSILON;
         double drop = from.y - to.y;
@@ -89,11 +75,6 @@ final class NpcNavigationGeometry {
         return !level.getBlockState(atFeet).getCollisionShape(level, atFeet).isEmpty();
     }
 
-    /**
-     * A single grid-cell diagonal transition vanilla's own {@code isDiagonalValid} would refuse:
-     * body clearance only, no continuous footing required mid-transit — matching how a corner is
-     * actually cut at speed rather than how a straight walk needs solid ground the whole way.
-     */
     static boolean canSqueezeDiagonally(Mob mob, CollisionGetter level, BlockPos node, BlockPos diagonal) {
         double fromX = node.getX() + 0.5;
         double fromZ = node.getZ() + 0.5;

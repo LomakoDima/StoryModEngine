@@ -9,23 +9,13 @@ import net.minecraft.world.phys.AABB;
 
 import java.util.UUID;
 
-/**
- * {@code npc_*} script commands' one way to turn a script name back into a live {@link NpcEntity} —
- * built on {@link NpcNameIndex} (a per-level {@code name -> UUID} capability). A stale or missing
- * mapping (server restart before the index was persisted, or a hand-spawned NPC that never went
- * through {@link #register}) self-heals via one full-level scan filtered by {@link
- * NpcEntity#scriptName()} — the same {@code getEntities} scan {@code NpcCommand.clear} already uses,
- * just level-wide instead of player-local, and only ever run on the rare miss, not per command call.
- */
 public final class NpcLookup {
 
-    /** Practical "whole level" bounds — vanilla's own world border maximum, full build height. */
     private static final AABB WHOLE_LEVEL = new AABB(-3.0E7, -512, -3.0E7, 3.0E7, 512, 3.0E7);
 
     private NpcLookup() {
     }
 
-    /** Null if no live NPC currently answers to {@code name} in this level. */
     public static NpcEntity resolve(ServerLevel level, String name) {
         NpcNameIndex index = Capabilities.get(level, ModNpcCapabilities.NAME_INDEX);
         UUID id = index == null ? null : index.byName.get(name);

@@ -11,66 +11,25 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Objects;
 import java.util.function.Function;
 
-/**
- * <b>Trigger answers "when"; {@link Flow} answers "what."</b> A {@code Trigger} owns exactly one
- * detection mechanism (a location region, a game-time window, or an existing engine {@link Event})
- * and, once that condition is met, hands a plain {@link Flow} to the already-existing {@code
- * FlowManager} — see {@code TriggerSystem}. There is no separate Trigger execution engine: firing a
- * trigger is nothing but one {@code FlowManager.start(flowId, player)} call, exactly like {@code
- * QuestSystem}/{@code DialogueSystem} already do for their own compiled flows.
- *
- * <pre>{@code
- * @AutoTrigger
- * public static final Trigger VILLAGE_ENTRY = Trigger.location("village_entry")
- *         .radius(new BlockPos(100, 64, 200), 5)
- *         .whenEntered()
- *         .once()
- *         .run(Flow.sequence(...));
- * }</pre>
- *
- * <p><b>Scope is inferred, never a builder call</b> — a {@code LOCATION} trigger and an {@code
- * EVENT} trigger whose event type exposes a {@code player()} (or the caller's own explicit
- * extractor via {@link Builder#on(Class, Function)}) fire per player: {@link TriggerPolicy#ONCE}
- * means "once per player." A {@code TIME} trigger, and an {@code EVENT} trigger whose event carries
- * no identifiable player, fire once for every currently-online player: {@code ONCE} there means
- * "once for the server, ever" — whichever players happen to be online at that moment each get an
- * independent {@link Flow} instance, a player who wasn't online never does. This mirrors how a
- * one-time world event actually reads in-game, and needs no scope parameter for a mod author to
- * get wrong.
- *
- * <p><b>Not related to</b> {@code cinematic.Trigger} (an unrelated, narrower type — "at cutscene
- * tick N, fire timeline cue X"). Different package, no collision, but don't import both into the
- * same file without qualifying one.
- */
 public final class Trigger {
 
-    /**
-     * How wide a window {@link #matchesTime} accepts around an exact {@link Builder#at} tick.
-     * {@code TIME} triggers are polled, not event-driven (no Forge "game time reached X" event
-     * exists) — see {@code integration.TriggerTickBridge}, which polls at exactly this interval, so
-     * an exact single-tick target could otherwise be stepped over entirely.
-     */
     public static final int TIME_CHECK_WINDOW_TICKS = 20;
 
     private final ResourceLocation id;
     private final TriggerKind kind;
 
-    // location
     private final Vec3 center;
     private final double radius;
     private final AABB aabb;
     private final boolean whenExited;
 
-    // time
     private final int atTime;
     private final int fromTime;
     private final int toTime;
 
-    // event
     private final Class<? extends Event> eventType;
     private final Function<Object, ServerPlayer> playerExtractor;
 
-    // shared
     private final TriggerPolicy policy;
     private final boolean persistent;
     private final Flow flow;
@@ -130,7 +89,6 @@ public final class Trigger {
         return eventType;
     }
 
-    /** Non-null only for an {@code EVENT} trigger whose player could be identified — see the class doc's scope-inference note. */
     public Function<Object, ServerPlayer> playerExtractor() {
         return playerExtractor;
     }
@@ -147,7 +105,6 @@ public final class Trigger {
         this.enabled = enabled;
     }
 
-    /** {@code LOCATION} only — whether {@code pos} falls inside this trigger's region. */
     public boolean containsPosition(Vec3 pos) {
         if (aabb != null) {
             return aabb.contains(pos);
@@ -158,7 +115,6 @@ public final class Trigger {
         return dx * dx + dy * dy + dz * dz <= radius * radius;
     }
 
-    /** {@code TIME} only — whether {@code dayTime} (already {@code % 24000}) falls in this trigger's configured point/range. */
     public boolean matchesTime(int dayTime) {
         if (atTime >= 0) {
             int windowEnd = (atTime + TIME_CHECK_WINDOW_TICKS) % 24000;
@@ -232,14 +188,12 @@ public final class Trigger {
             return this;
         }
 
-        /** An exact game-time tick (0–23999) — matched within a small window since this is polled, not event-driven; see {@link Trigger#matchesTime}. */
         public Builder at(int dayTime) {
             this.atTime = dayTime;
             this.fromTime = -1;
             return this;
         }
 
-        /** A game-time range, wrapping past midnight if {@code fromTime > toTime} (e.g. {@code between(13000, 23000)} for "night"). */
         public Builder between(int fromTime, int toTime) {
             this.fromTime = fromTime;
             this.toTime = toTime;
@@ -247,14 +201,12 @@ public final class Trigger {
             return this;
         }
 
-        /** Subscribes to {@code eventType} on the existing {@code EventBus}. The player (for per-player scope/ONCE-tracking) is looked up via a {@code player()} accessor if one exists on {@code eventType} — see {@link #on(Class, Function)} for events that don't follow that convention. */
         public <E extends Event> Builder on(Class<E> eventType) {
             this.eventType = eventType;
             this.playerExtractor = EventPlayerExtractor.tryFind(eventType);
             return this;
         }
 
-        /** Same as {@link #on(Class)}, but with an explicit player extractor — for an event whose player accessor doesn't follow the {@code player()} convention (e.g. {@code EntityKilledEvent.killer()}), or that carries no player at all (pass {@code null} to force global scope). */
         @SuppressWarnings("unchecked")
         public <E extends Event> Builder on(Class<E> eventType, Function<E, ServerPlayer> playerExtractor) {
             this.eventType = eventType;
@@ -272,13 +224,11 @@ public final class Trigger {
             return this;
         }
 
-        /** Whether "already fired" survives a reconnect/restart — via the existing {@code @Capability} system, not a new persistence framework. {@code false} (in-memory only) by default. */
         public Builder persistent() {
             this.persistent = true;
             return this;
         }
 
-        /** The {@link Flow} started once this trigger fires — an independent instance per firing, handed straight to the existing {@code FlowManager}. */
         public Trigger run(Flow flow) {
             this.flow = flow;
             return new Trigger(this);

@@ -16,14 +16,6 @@ import net.minecraft.util.profiling.ProfilerFiller;
 
 import java.util.Map;
 
-/**
- * Loads {@code QuestDefinition}s from {@code data/<namespace>/storymodengine/quests/*.json} — the
- * same {@code SimpleJsonResourceReloadListener} mechanism {@code DialogueJsonLoader}/{@code
- * CutsceneJsonLoader} already use, parsed through the *same* {@link Quest}/{@link QuestDefinition
- * .Builder} the Java DSL goes through (one validation path), then registered into the same {@link
- * QuestRegistry} {@code @AutoQuest} uses — no difference between a code-defined and a JSON-defined
- * quest from the rest of the system's point of view.
- */
 public final class QuestJsonLoader extends SimpleJsonResourceReloadListener {
 
     public QuestJsonLoader() {

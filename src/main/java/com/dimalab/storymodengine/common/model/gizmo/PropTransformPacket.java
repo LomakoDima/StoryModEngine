@@ -10,17 +10,10 @@ import net.minecraft.server.level.ServerPlayer;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * "Put prop {@code entityId} here, turned and scaled like this" — sent by the transform gizmo ({@code
- * client.editor.gizmo.PropGizmo}) while a handle is dragged and once more on release. A request, not a fact: only an
- * operator may move props, only one near them, and only to finite values; everything else is dropped. Clients learn the
- * result through the prop's own synced data and position tracking.
- */
 @Packet
 public record PropTransformPacket(int entityId, double x, double y, double z, Quaternionf rotation, Vector3f scale)
         implements ServerboundPacket, PacketHandler {
 
-    /** Operators, the level vanilla's own world-editing commands require. */
     public static final int PERMISSION_LEVEL = 2;
     private static final double MAX_DISTANCE = 64.0;
 

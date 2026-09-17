@@ -16,28 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Parses a {@code .smemeta} sidecar. Shape:
- *
- * <pre>{@code
- * {
- *   "facing": "auto",
- *   "rig": [
- *     { "name": "root",    "anchor": "body" },
- *     { "name": "head",    "parent": "root", "anchor": "golova",
- *       "members": ["golova", "Helmet", "leftBrow", "rightBrow"] }
- *   ]
- * }
- * }</pre>
- *
- * <p>A bone's {@code anchor} names the source node whose own origin is that joint's pivot — pivots
- * are read from real geometry rather than written as coordinates, so the description survives the
- * model being re-exported at a different offset or scale.
- *
- * <p>Malformed metadata is reported and skipped rather than thrown: a bad sidecar should cost the
- * model its rig, not its geometry — the same "log and keep going per resource" rule {@code
- * DialogueJsonLoader} already follows.
- */
 public final class ModelMetadataLoader {
 
     private static final Gson GSON = new Gson();
@@ -98,7 +76,6 @@ public final class ModelMetadataLoader {
         return List.copyOf(parsed);
     }
 
-    /** {@code "skinMaterial": 0} — a 0-based index into the glTF's own {@code materials} array, since Blockbench-exported materials often have no {@code name} at all to alias by. */
     private static Integer parseSkinMaterialIndex(ResourceLocation source, JsonObject root) {
         if (!root.has("skinMaterial") || root.get("skinMaterial").isJsonNull()) {
             return null;
@@ -111,7 +88,6 @@ public final class ModelMetadataLoader {
         }
     }
 
-    /** {@code "animationController": "storymodengine:standard_player"} — a Java-registered preset id, see {@code client.model.animator.AnimatorPresets}. */
     private static String parseAnimationController(JsonObject root) {
         if (!root.has("animationController") || root.get("animationController").isJsonNull()) {
             return null;
@@ -119,7 +95,6 @@ public final class ModelMetadataLoader {
         return GsonHelper.getAsString(root, "animationController");
     }
 
-    /** {@code "disableCulling": true} — see {@link ModelMetadata}'s own {@code @param} doc. Defaults to {@code false}, same as every other optional key here. */
     private static boolean parseDisableCulling(JsonObject root) {
         if (!root.has("disableCulling") || root.get("disableCulling").isJsonNull()) {
             return false;
@@ -132,7 +107,6 @@ public final class ModelMetadataLoader {
         }
     }
 
-    /** {@code "hitboxExcludeNodes": ["LeftArm", "RightArm"]} — this model's own node names, no fixed vocabulary. */
     private static List<String> parseHitboxExcludeNodes(ResourceLocation source, JsonObject root) {
         if (!root.has("hitboxExcludeNodes") || root.get("hitboxExcludeNodes").isJsonNull()) {
             return List.of();
@@ -145,7 +119,6 @@ public final class ModelMetadataLoader {
         return List.copyOf(parsed);
     }
 
-    /** {@code "forceRenderPath": "pipeline"} — see {@link ModelMetadata#forceRenderPath}'s own doc. Case-insensitive; an unrecognized value is reported and treated as absent (the automatic heuristic applies), not a hard failure. */
     private static RenderPath parseForceRenderPath(ResourceLocation source, JsonObject root) {
         if (!root.has("forceRenderPath") || root.get("forceRenderPath").isJsonNull()) {
             return null;

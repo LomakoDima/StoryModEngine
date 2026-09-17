@@ -17,15 +17,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme dialogue demo} — starts {@link DialogueExamples#ENCOUNTER}, the required
- * demonstration: several consecutive lines (one an {@code INTERNAL_THOUGHT}, rendered by the
- * non-modal {@code DialogueWindow} overlay with typewriter reveal), then a three-option branch that
- * opens the modal {@code DialogueScreen} and leads to a distinct closing line per choice. {@code
- * dialogue start <id>} starts any registered dialogue by id (a bare path under {@code
- * storymodengine:}, or the JSON demo's own namespaced id — e.g. {@code village_guard} or {@code
- * merchant}); {@code dialogue stop} cancels whatever's active.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class DialogueDemoCommand {
 

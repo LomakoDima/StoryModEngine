@@ -11,15 +11,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import java.util.function.Function;
 
-/**
- * {@code trigger <id> { when ... run { } }} → {@code Trigger.Builder}. {@code when player enters}
- * resolves a named zone via {@code ZoneRegistry} (SME's grammar has no coordinate literal — a
- * deliberate MVP boundary, see {@code ZoneRegistry}'s own doc). Compiled {@code Trigger}s register
- * into {@code TriggerRegistry} and get armed via {@code TriggerSystem.arm(...)} by {@code
- * SmeCompiler} — mirroring exactly what {@code @AutoTrigger}'s {@code TriggerDiscovery} already
- * does; no trigger JSON loader has ever existed, so this is the only non-annotation path this
- * subsystem has ever had.
- */
 public final class TriggerCompiler {
 
     private TriggerCompiler() {

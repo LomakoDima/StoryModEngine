@@ -5,10 +5,6 @@ import org.lwjgl.glfw.GLFW
 
 enum class UiButtonVariant { PRIMARY, SECONDARY, GHOST, DANGER }
 
-/**
- * A button with any [content] — text, an icon, both. Clicking it, or Enter or Space while it has focus, calls [onClick].
- * [variant] picks the theme's colours; the caller's [modifier] overrides any of the look.
- */
 @Composable
 fun Button(
     onClick: () -> Unit,
@@ -58,7 +54,6 @@ fun Button(
     Row(id = id, modifier = look then modifier, content = content)
 }
 
-/** A button labelled with [text]. */
 @Composable
 fun Button(
     text: String,
@@ -73,6 +68,5 @@ fun Button(
     }
 }
 
-/** Enter, keypad Enter or Space — the keys that press a focused button or toggle. */
 internal fun activatesControl(key: Int): Boolean =
     key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE

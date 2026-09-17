@@ -7,7 +7,6 @@ import net.minecraft.util.GsonHelper;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** {@code "type"} → {@link RewardJsonParser}, same registry shape as {@link QuestObjectiveJsonParsers}. {@code "action"} (a raw {@code Consumer<ServerPlayer>}) is Java-only, not registered here — {@link Reward#command} is its JSON-representable counterpart. */
 public final class QuestRewardJsonParsers {
 
     private static final Map<String, RewardJsonParser> PARSERS = new ConcurrentHashMap<>();

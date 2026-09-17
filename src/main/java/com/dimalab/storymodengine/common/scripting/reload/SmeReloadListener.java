@@ -26,22 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Loads {@code .sme} files from {@code data/<namespace>/storymodengine/stories/*.sme} — the same
- * {@code AddReloadListenerEvent} timing as {@code DialogueJsonLoader}/{@code QuestJsonLoader}/{@code
- * CutsceneJsonLoader}, but extending vanilla's more general {@code SimplePreparableReloadListener}
- * rather than {@code SimpleJsonResourceReloadListener} — {@code .sme} is not JSON, and that class is
- * hard-wired to {@code Gson} parsing. A real, load-bearing deviation from the three existing loaders,
- * not an oversight.
- *
- * <p>Runs the whole reload batch through three passes, so cross-file references resolve regardless
- * of file processing order and one bad file never blocks the rest: (1) lex + parse every file; (2)
- * claim every successfully-parsed declaration's id into {@link SmeSourceRegistry} up front, so a
- * reference into a file processed later in this same batch still resolves; (3) validate, then
- * compile, each story that has zero {@code ERROR}-severity diagnostics — a story that fails
- * validation is reported but simply never registered, exactly like a hand-authored {@code
- * DialogueDefinition} that was never built.
- */
 public final class SmeReloadListener extends SimplePreparableReloadListener<Map<ResourceLocation, String>> {
 
     private static final String DIRECTORY = "storymodengine/stories";
@@ -95,7 +79,6 @@ public final class SmeReloadListener extends SimplePreparableReloadListener<Map<
         EngineLog.channel("SME").info("[reload] {} file(s) processed, {} stor{} compiled, {} error(s)",
                 parsedFiles.size(), storiesCompiled, storiesCompiled == 1 ? "y" : "ies", errorCount);
 
-        // Clients keep their own copy of NPC templates' appearance for UI previews; a recompile may have changed them.
         NpcTemplateSync.broadcast();
     }
 

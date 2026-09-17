@@ -7,11 +7,6 @@ import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * Registers the three GUI overlays the HUD layers below {@link UiHudLayer#TOP} draw from, placed in vanilla's order:
- * under everything, over the HUD but under chat, and over everything. The {@code HUD} overlay runs after the health,
- * food and armour rows, so it is also where vanilla's current HUD height is read for the safe area.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class UiHudOverlayRegistration {
 

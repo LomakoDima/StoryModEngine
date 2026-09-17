@@ -21,26 +21,6 @@ import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
-/**
- * A glTF model existing as a real, solid object in the world: you collide with it, you can look at
- * it, and the server agrees you can't walk through it.
- *
- * <p><b>Only the model's name crosses the network</b> — never geometry. Both sides already have the
- * file (it ships in the mod jar), so a synced string is enough for the client to know what to draw
- * and for the server to know how big it is. That's the same principle {@code DialogueStepPacket}
- * already follows: send the id, not the content.
- *
- * <p><b>A full transform.</b> Besides its position, a prop carries a rotation (any axis) and a per-axis scale, both
- * synced — what the transform gizmo edits ({@code client.editor.gizmo.PropGizmo}). They apply about the prop's pivot: the
- * bottom-centre of the model's bind-pose extent, which sits at the entity position.
- *
- * <p><b>Collision is a single world-axis-aligned box.</b> Vanilla entities have no multi-box, mesh or rotated collision
- * in 1.20.1, so the box is the one that contains the turned and scaled footprint (see {@link ModelPhysics#footprint},
- * which — as for {@code NpcEntity} — leaves out whatever node subtrees the model's {@code .smemeta} names in
- * {@code hitboxExcludeNodes}), built from its 8 corners in {@link #makeBoundingBox()}. It follows the bind pose, not the
- * current animation: a hitbox that resized while a model animated would read as broken collision. Shaped, per-part
- * collision is only possible for blocks — see {@code model.block.ModelBlock}.
- */
 public class ModelEntity extends Entity {
 
     private static final EntityDataAccessor<String> MODEL_NAME =
@@ -53,9 +33,7 @@ public class ModelEntity extends Entity {
     public static final float MIN_SCALE = 0.01f;
     public static final float MAX_SCALE = 100f;
 
-    /** The collision footprint; {@code null} until set — vanilla builds the first box from inside the {@code Entity} constructor. */
     private ModelBounds footprint = ModelBounds.EMPTY;
-    /** The whole model's extent, whose bottom-centre is the pivot the renderer and the box both use. */
     private ModelBounds extent = ModelBounds.EMPTY;
 
     public ModelEntity(EntityType<? extends ModelEntity> entityType, Level level) {
@@ -79,12 +57,10 @@ public class ModelEntity extends Entity {
         refreshModelBounds();
     }
 
-    /** A copy of the prop's rotation about its pivot. */
     public Quaternionf modelRotation() {
         return new Quaternionf(this.entityData.get(MODEL_ROTATION));
     }
 
-    /** Sets the rotation (normalised); a non-finite quaternion is ignored. */
     public void setModelRotation(Quaternionfc rotation) {
         Quaternionf normalized = new Quaternionf(rotation);
         if (!Float.isFinite(normalized.x) || !Float.isFinite(normalized.y) || !Float.isFinite(normalized.z) || !Float.isFinite(normalized.w)
@@ -95,12 +71,10 @@ public class ModelEntity extends Entity {
         refreshBox();
     }
 
-    /** A copy of the prop's per-axis scale. */
     public Vector3f modelScale() {
         return new Vector3f(this.entityData.get(MODEL_SCALE));
     }
 
-    /** Sets the scale, each axis clamped to {@link #MIN_SCALE}..{@link #MAX_SCALE}; a non-finite scale is ignored. */
     public void setModelScale(Vector3fc scale) {
         if (!Float.isFinite(scale.x()) || !Float.isFinite(scale.y()) || !Float.isFinite(scale.z())) {
             return;
@@ -112,7 +86,6 @@ public class ModelEntity extends Entity {
         refreshBox();
     }
 
-    /** The rotation that faces a prop the way a plain yaw used to — what props saved before they had a full rotation get. */
     public static Quaternionf yawRotation(float yawDegrees) {
         return new Quaternionf().rotateY((float) Math.toRadians(-Mth.wrapDegrees(yawDegrees)));
     }
@@ -120,7 +93,6 @@ public class ModelEntity extends Entity {
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
-        // The client learns the model name only when this arrives, so that's when its hitbox is known.
         if (MODEL_NAME.equals(key)) {
             refreshModelBounds();
         } else if (MODEL_ROTATION.equals(key) || MODEL_SCALE.equals(key)) {
@@ -143,10 +115,6 @@ public class ModelEntity extends Entity {
         }
     }
 
-    /**
-     * Rebuilds the box straight from the transform. Deliberately not {@code refreshDimensions()} on every change: that
-     * can nudge a grown entity out of blocks it now overlaps, and a prop being posed has to stay exactly where it is put.
-     */
     private void refreshBox() {
         setBoundingBox(makeBoundingBox());
     }
@@ -160,10 +128,6 @@ public class ModelEntity extends Entity {
                 getX(), getY(), getZ());
     }
 
-    /**
-     * The world box containing {@code footprint} turned by {@code rotation} and scaled by {@code scale} about the pivot —
-     * the bottom-centre of {@code pivotExtent} — with that pivot at {@code (x, y, z)}.
-     */
     public static AABB transformedBox(ModelBounds footprint, ModelBounds pivotExtent, Quaternionfc rotation, Vector3fc scale,
                                       double x, double y, double z) {
         float pivotX = (pivotExtent.min().x + pivotExtent.max().x) * 0.5f;
@@ -192,7 +156,6 @@ public class ModelEntity extends Entity {
         return new AABB(x + minX, y + minY, z + minZ, x + maxX, y + maxY, z + maxZ);
     }
 
-    /** Width and height of the transformed box — the box itself comes from {@link #makeBoundingBox()}. */
     @Override
     public EntityDimensions getDimensions(Pose pose) {
         if (footprint == null || footprint.isEmpty()) {
@@ -202,7 +165,6 @@ public class ModelEntity extends Entity {
         return EntityDimensions.fixed((float) Math.max(box.getXsize(), box.getZsize()), (float) box.getYsize());
     }
 
-    /** What makes the player actually bump into this rather than walk through it — the same opt-in boats and shulkers use. */
     @Override
     public boolean canBeCollidedWith() {
         return true;
@@ -221,8 +183,6 @@ public class ModelEntity extends Entity {
     @Override
     public void tick() {
         super.tick();
-        // A static prop: no AI, no physics integration beyond staying put. Gravity is deliberately
-        // not applied — a display object should stay exactly where it was placed.
         this.setDeltaMovement(Vec3.ZERO);
     }
 
@@ -235,7 +195,6 @@ public class ModelEntity extends Entity {
         if (rotation.size() == 4) {
             setModelRotation(new Quaternionf(rotation.getFloat(0), rotation.getFloat(1), rotation.getFloat(2), rotation.getFloat(3)));
         } else {
-            // Saved before props had a full rotation: its yaw (already loaded by Entity.load) was the whole of it.
             setModelRotation(yawRotation(getYRot()));
         }
         ListTag scale = tag.getList("ModelScale", Tag.TAG_FLOAT);

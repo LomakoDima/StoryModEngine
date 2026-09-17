@@ -4,20 +4,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
 
-/**
- * Intercepts vanilla's text rendering and routes the glyphs into [UiTexturedBatch] instead of
- * vanilla's own buffers.
- *
- * Handing `Font.drawInBatch` a buffer source of our own means vanilla still does all the work worth
- * keeping — shaping the string, resolving styles, laying out glyph advances, managing and paging the
- * glyph atlas — while the resulting quads land in this framework's pipeline. So the UI gets one
- * batching and ordering model for everything it draws, without reimplementing font handling and
- * without reading vanilla's atlas internals.
- *
- * Positions arriving here are already in screen space: the glyph renderer applies the pose matrix it
- * was given before emitting a vertex, so scaling text for `fontSize` is a matter of handing it a
- * scaled matrix (see `SmeUiRenderer`).
- */
 object UiTextCapture : MultiBufferSource {
 
     override fun getBuffer(renderType: RenderType): VertexConsumer {
@@ -58,8 +44,6 @@ object UiTextCapture : MultiBufferSource {
             return this
         }
 
-        // Lightmap, overlay and normals carry nothing a flat UI quad can use: the shader samples the
-        // glyph atlas and multiplies by the vertex colour, with no lighting stage to feed.
         override fun overlayCoords(pU: Int, pV: Int): VertexConsumer = this
 
         override fun uv2(pU: Int, pV: Int): VertexConsumer = this

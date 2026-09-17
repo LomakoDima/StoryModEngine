@@ -14,16 +14,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
 
-/**
- * The vanilla/Minecraft type {@link Serializer}s. Where {@code FriendlyByteBuf} already has a
- * matching read/write pair ({@code UUID}, {@code ResourceLocation}, {@code BlockPos}, {@code
- * Component}, {@code ItemStack} via {@code readItem}/{@code writeItem}, {@code CompoundTag} via
- * {@code readNbt}/{@code writeNbt}) these delegate straight to it — verified against source, not
- * reimplemented. {@code Vec3}/{@code Vec2} have no such built-in (double/float component pairs,
- * written by hand); {@code BlockState} has none either — it goes through the same global
- * palette id every other part of the protocol uses ({@code Block.BLOCK_STATE_REGISTRY}, verified
- * against {@code Block} source), as a {@code VarInt}.
- */
 public final class MinecraftSerializers {
 
     private MinecraftSerializers() {

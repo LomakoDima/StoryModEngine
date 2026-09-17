@@ -37,14 +37,6 @@ import com.dimalab.storymodengine.client.ui.scrollable
 import com.dimalab.storymodengine.client.ui.size
 import com.dimalab.storymodengine.common.entity.npc.NpcEntity
 
-/**
- * Example/reference content, not part of the framework — NPCs in the UI, always drawn by the NPC renderer.
- *
- * Top left: the first loaded NPC following the mouse and turned by dragging (by script name when it has one). Top right:
- * the same NPC playing a clip chosen from its own model's clips, in the portrait only — the NPC in the world must carry
- * on unchanged. Bottom left: an NPC shown from its script template, which is how a character that is not loaded nearby
- * appears. Bottom right: the same portrait inside a scrolling list, at half opacity and scaled up.
- */
 @UiScreen("npc_test")
 fun defineNpcTest(): UiScreenDefinition = UiScreenDefinition(
     id = "npc_test",
@@ -147,11 +139,9 @@ fun defineNpcTest(): UiScreenDefinition = UiScreenDefinition(
     },
 )
 
-/** The clip names the NPC's own model carries, or none while the model is still loading. */
 private fun clipNamesOf(npc: NpcEntity): List<String> =
     LazyModelLoader.resolveOrRequestByName(npc.modelName())?.animations()?.map { it.name() } ?: emptyList()
 
-/** By script name when the NPC has one — the way a screen would normally address it — otherwise by the entity itself. */
 @Composable
 private fun portrait(
     npc: NpcEntity,

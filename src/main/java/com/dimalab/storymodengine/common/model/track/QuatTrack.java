@@ -3,21 +3,17 @@ package com.dimalab.storymodengine.common.model.track;
 import com.dimalab.storymodengine.api.math.interp.Interpolators;
 import org.joml.Quaternionf;
 
-/** Rotation keyframes. Blending delegates to {@code api.math.interp.Interpolators.QUATERNION_SLERP} — never a component-wise average of quaternions. */
 public final class QuatTrack extends Track<Quaternionf> {
 
     private final Quaternionf[] values;
-    /** Tangents are stored as raw 4-component tuples via {@link Quaternionf} for convenience — they are not themselves rotations (not unit-length), just a 4-float bundle. */
     private final Quaternionf[] inTangents;
     private final Quaternionf[] outTangents;
     private final TrackInterpolation interpolation;
 
-    /** LINEAR/STEP only — every existing caller (the non-cubic import path, and the many synthetic tracks built directly in {@code ModelSelfTest}) keeps using this unchanged. */
     public QuatTrack(float[] times, Quaternionf[] values, boolean step) {
         this(times, values, null, null, step ? TrackInterpolation.STEP : TrackInterpolation.LINEAR);
     }
 
-    /** CUBICSPLINE — {@code inTangents}/{@code outTangents} required (same length as {@code values}, one entry per keyframe); ignored for LINEAR/STEP. */
     public QuatTrack(float[] times, Quaternionf[] values, Quaternionf[] inTangents, Quaternionf[] outTangents, TrackInterpolation interpolation) {
         super(times);
         this.values = values;
@@ -45,11 +41,6 @@ public final class QuatTrack extends Track<Quaternionf> {
         };
     }
 
-    /**
-     * glTF's cubic Hermite spline (spec Appendix C), applied to (x,y,z,w) independently exactly as
-     * the spec requires, then normalized — the one difference from {@link Vec3Track}'s own version,
-     * needed because a component-wise Hermite blend of two unit quaternions isn't itself unit-length.
-     */
     private Quaternionf sampleCubicSpline(int i, float time) {
         float s = localT(i, time);
         float dt = times[i + 1] - times[i];

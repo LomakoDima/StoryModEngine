@@ -18,12 +18,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * {@code /sme nettest broadcast} and {@code /sme nettest sync} — server-side
- * halves of the networking smoke test; {@code /sme nettest ping} (client-side, since it
- * needs to run without a player having typed anything server-authoritative) is {@link
- * NetworkTestClientCommand}.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class NetworkTestCommand {
 

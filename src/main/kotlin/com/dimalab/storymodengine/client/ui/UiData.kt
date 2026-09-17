@@ -6,16 +6,10 @@ import net.minecraft.nbt.ByteTag
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.FloatTag
 import net.minecraft.nbt.IntTag
+import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
 
-/**
- * Client-side mirror of a session's server state. Backed by a real Compose `mutableStateMapOf` — a
- * write from [applyPatch] (driven by an incoming `PatchUiDataPacket`) automatically recomposes any
- * `@Composable` reading the affected key through Compose's own snapshot system, with zero manual
- * dirty-marking. This is HollowEngine's own real, proven reactive-sync design (`UiSession.kt`'s
- * `UiData`), re-implemented here for the client side in Kotlin.
- */
 class UiData(initial: CompoundTag) {
 
     private val values = mutableStateMapOf<String, Tag>().apply {
@@ -35,6 +29,11 @@ class UiData(initial: CompoundTag) {
 
     fun getBoolean(key: String, default: Boolean = false): Boolean =
         (values[key] as? ByteTag)?.let { it.asByte != 0.toByte() } ?: default
+
+    fun getCompound(key: String): CompoundTag? = values[key] as? CompoundTag
+
+    fun getList(key: String): List<CompoundTag> =
+        (values[key] as? ListTag)?.filterIsInstance<CompoundTag>() ?: emptyList()
 
     fun applyPatch(patch: CompoundTag, removed: List<String>) {
         for (key in patch.allKeys) {

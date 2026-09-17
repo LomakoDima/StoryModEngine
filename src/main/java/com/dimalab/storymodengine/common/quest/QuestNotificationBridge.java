@@ -10,17 +10,6 @@ import com.dimalab.storymodengine.common.quest.event.QuestStartedEvent;
 import com.dimalab.storymodengine.common.quest.network.QuestToastPacket;
 import com.dimalab.storymodengine.common.quest.objective.Objective;
 
-/**
- * Server-side only: translates the four {@code quest.event} classes into a short player-facing
- * string and sends {@link QuestToastPacket} — see the design doc §8's note on why this one packet
- * exists (capability sync covers state, never a one-shot "this just happened" notification). Static
- * {@code @SubscribeEvent} methods, auto-discovered by {@code event.discovery.EventListenerDiscovery}
- * the same way every other listener in this engine is.
- *
- * <p>Only {@code ACTIVE}/{@code COMPLETED} objective transitions toast (not every progress
- * increment) — continuous progress numbers are what {@code QuestTrackerOverlay} is for, not chat
- * spam from e.g. a kill-20 objective.
- */
 public final class QuestNotificationBridge {
 
     private QuestNotificationBridge() {

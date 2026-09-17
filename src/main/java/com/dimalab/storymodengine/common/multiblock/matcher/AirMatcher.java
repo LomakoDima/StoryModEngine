@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Matches only air — stateless, so one shared instance is enough (see {@link #INSTANCE}). */
 public final class AirMatcher implements PatternMatcher {
 
     public static final AirMatcher INSTANCE = new AirMatcher();

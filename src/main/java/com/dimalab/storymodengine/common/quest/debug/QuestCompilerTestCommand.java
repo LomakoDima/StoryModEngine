@@ -26,17 +26,6 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * {@code /sme quest test} — this project has no JUnit setup (verified: no {@code
- * src/test}, no test dependency in {@code build.gradle}), so this is the same in-game,
- * assert-and-report substitute every other subsystem's own {@code debug}/{@code selftest} command
- * uses (see {@code raycast.debug.RaycastSelfTestCommand}, {@code trigger.debug
- * .TriggerSelfTestCommand}). Two independent checks: {@link #testCompiler} (pure JVM —
- * does {@link QuestCompiler} produce a real, instantiable {@link Flow} for every step/reward shape,
- * including a branch) and {@link #testProgress} (exercises the real {@link QuestProgressStore}
- * against the invoking player, since a live {@code ServerPlayer}/capability is available here that
- * a pure-JVM test wouldn't have).
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class QuestCompilerTestCommand {
 
@@ -71,7 +60,6 @@ public final class QuestCompilerTestCommand {
         return failures.isEmpty() ? 1 : 0;
     }
 
-    /** Pure JVM: no player/capability/network touched — proves QuestCompiler produces a real, instantiable Flow for every step shape this system supports. */
     private static void testCompiler(List<String> failures) {
         QuestDefinition simple = Quest.define(TEST_QUEST_ID)
                 .title("Compiler Test")
@@ -112,7 +100,6 @@ public final class QuestCompilerTestCommand {
         }
     }
 
-    /** Exercises the real QuestProgressStore against the invoking player — increment clamping, state transitions, and the record-replacement semantics QuestProgress's own Javadoc promises. */
     private static void testProgress(ServerPlayer player, List<String> failures) {
         QuestProgressStore.startQuest(player, TEST_QUEST_ID);
         QuestProgress started = QuestProgressStore.get(player, TEST_QUEST_ID);

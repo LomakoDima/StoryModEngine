@@ -18,12 +18,14 @@ import com.dimalab.storymodengine.client.entity.ClientNpcLookup
 import com.dimalab.storymodengine.client.entity.ClientNpcTemplates
 import com.dimalab.storymodengine.client.ui.AnimatedVisibility
 import com.dimalab.storymodengine.client.ui.Box
+import com.dimalab.storymodengine.client.ui.elevation
 import com.dimalab.storymodengine.client.ui.Column
 import com.dimalab.storymodengine.client.ui.Image
 import com.dimalab.storymodengine.client.ui.LocalUiTheme
 import com.dimalab.storymodengine.client.ui.Modifier
 import com.dimalab.storymodengine.client.ui.Npc
 import com.dimalab.storymodengine.client.ui.Row
+import com.dimalab.storymodengine.client.ui.RichText
 import com.dimalab.storymodengine.client.ui.Text
 import com.dimalab.storymodengine.client.ui.UiAlign
 import com.dimalab.storymodengine.client.ui.UiCursorShape
@@ -71,10 +73,6 @@ internal val DialogueHudDefinition = UiHudDefinition("storymodengine:dialogue", 
 
 private const val SUPPRESSION_OWNER = "dialogue"
 
-/**
- * While a line is up, the text overlays that would fight it for the same screen space — chat foremost, plus vanilla's
- * subtitles and titles — are hidden. Everything the player needs to keep playing stays.
- */
 private val KeepVisible = listOf(
     VanillaGuiOverlay.HOTBAR, VanillaGuiOverlay.CROSSHAIR, VanillaGuiOverlay.PLAYER_HEALTH, VanillaGuiOverlay.ARMOR_LEVEL,
     VanillaGuiOverlay.FOOD_LEVEL, VanillaGuiOverlay.AIR_LEVEL, VanillaGuiOverlay.MOUNT_HEALTH, VanillaGuiOverlay.JUMP_BAR,
@@ -84,14 +82,6 @@ private val KeepVisible = listOf(
     VanillaGuiOverlay.FPS_GRAPH, VanillaGuiOverlay.RECORD_OVERLAY,
 )
 
-/**
- * The dialogue window: the speaker's portrait — the NPC itself when one by that name is loaded or declared, else the
- * portrait texture — their name, the line as the typewriter reveals it, and the choices when there are any. Placed by
- * the style's [DialogueLayout] inside the HUD safe area, entering and leaving with the style's animation.
- *
- * Choices take the pointer: hover or the arrow keys highlight one, and a click, Enter or its digit picks it, while the
- * player can still walk.
- */
 @Composable
 private fun DialogueHud() {
     val line = ClientDialogueHud.line
@@ -115,7 +105,6 @@ private fun DialogueHud() {
     val duration = if (animation == DialogueWindowAnimation.NONE) 0L else style.animationDurationMs().toLong()
 
     HudAnchor(anchorOf(layout), offsetX = layout.offsetX().toFloat(), offsetY = layout.offsetY().toFloat()) {
-        // The width cap: the panel inside is measured against it and hugs its content up to that.
         Box(modifier = Modifier.width(UiLength.Px(screenWidth * layout.maxWidthFraction()))) {
             AnimatedVisibility(
                 visible = showing,
@@ -140,7 +129,7 @@ private fun DialoguePanel(line: DialogueLine, style: DialogueStyle) {
     val portraitTexture = line.portrait() ?: speaker?.portrait()?.toString()
     val mode = line.mode()
     val choices = ClientDialogueHud.choices
-    val revealed = ClientDialogueHud.revealed
+    val typewriter = ClientDialogueHud.typewriter
     val backgroundAlpha = max((style.backgroundColor() ushr 24) and 0xFF, 0xA8)
 
     Row(
@@ -152,6 +141,7 @@ private fun DialoguePanel(line: DialogueLine, style: DialogueStyle) {
             .backdropBlur(4f)
             .background(withAlpha(style.backgroundColor(), backgroundAlpha))
             .border(1f, 0x26FFFFFF, 8f)
+            .then(theme.elevation(2))
             .onKeyInput { event -> choiceKey(event.key, choices.size) },
     ) {
         if (showsNpc) {
@@ -175,12 +165,12 @@ private fun DialoguePanel(line: DialogueLine, style: DialogueStyle) {
             if (mode == DialogueMode.WHISPER) {
                 message = message.fontSize(9f * 0.85f)
             }
-            Text(line.text(), modifier = message, revealed = revealed)
+            RichText(typewriter.document, typewriter, modifier = message)
             if (choices.isNotEmpty()) {
                 Column(modifier = Modifier.gap(1f).margin(0f, 4f, 0f, 0f)) {
                     choices.forEachIndexed { index, choice -> ChoiceRow(index, choice, style, theme) }
                 }
-            } else if (revealed >= line.text().length) {
+            } else if (typewriter.isComplete) {
                 ContinueHint(style)
             }
         }
@@ -202,16 +192,14 @@ private fun ChoiceRow(index: Int, choice: ClientDialogueHud.Choice, style: Dialo
             .onClick { ClientDialogueHud.choose(index) },
     ) {
         Text("${index + 1}.", modifier = Modifier.foreground(opaque(style.speakerColor())).textWrap(false))
-        Text(choice.text, modifier = Modifier.foreground(opaque(if (highlighted) style.selectedChoiceColor() else style.choiceColor())))
+        RichText(choice.text, modifier = Modifier.foreground(opaque(if (highlighted) style.selectedChoiceColor() else style.choiceColor())))
     }
 }
 
-/** The continue key's name, pulsing once the line is fully shown. */
 @Composable
 private fun ContinueHint(style: DialogueStyle) {
     var lit by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
-        // Counted in frames: the composition runs on an unconfined dispatcher, where delay() would resume off the client thread.
         val start = withFrameNanos { it }
         while (isActive) {
             val now = withFrameNanos { it }
@@ -278,5 +266,4 @@ private fun horizontalOf(layout: DialogueLayout): UiAlign = when (layout.horizon
     HorizontalAnchor.RIGHT -> UiAlign.END
 }
 
-/** Style colours carry alpha only sometimes; a colour with none is meant opaque. */
 private fun opaque(color: Int): Int = if (color ushr 24 == 0) color or (0xFF shl 24) else color

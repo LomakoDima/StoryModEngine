@@ -4,16 +4,6 @@ import com.dimalab.storymodengine.common.scripting.ast.*;
 
 import java.util.List;
 
-/**
- * Shared recursive walk over a {@code List<StmtNode>} body (a sequence/trigger-run/dialogue-action/
- * choice body) — used by every validation pass that needs to visit every statement/expression
- * reachable from one, so the traversal logic exists exactly once.
- *
- * <p>Written with {@code instanceof} pattern chains rather than a pattern-matching {@code switch} —
- * the project targets Java 17 (no {@code --enable-preview}), where switch patterns are still a
- * preview feature (finalized only in Java 21); plain {@code instanceof} pattern matching has been
- * final since Java 16 and is used throughout instead.
- */
 public final class StmtWalker {
 
     private StmtWalker() {
@@ -50,9 +40,6 @@ public final class StmtWalker {
             } else if (stmt instanceof ActionCallStmtNode a) {
                 a.args().forEach(arg -> walkExpr(arg, visitor));
             }
-            // WaitStmtNode/WaitEventStmtNode/JumpStmtNode/ReturnStmtNode/EndStmtNode/
-            // StartQuestStmtNode/PlayCinematicStmtNode/StartDialogueStmtNode carry no nested
-            // expressions or statements — visitStmt above already saw them, nothing more to walk.
         }
     }
 
@@ -64,6 +51,5 @@ public final class StmtWalker {
             walkExpr(b.left(), visitor);
             walkExpr(b.right(), visitor);
         }
-        // LiteralExprNode/VarRefExprNode/RefExprNode are leaves — nothing nested to walk.
     }
 }

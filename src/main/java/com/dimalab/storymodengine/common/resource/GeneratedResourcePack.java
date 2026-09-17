@@ -12,21 +12,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * An in-memory {@link PackResources} whose contents are Java objects computed by
- * {@link AssetGenerator} (for a {@link PackType#CLIENT_RESOURCES} instance) or {@link
- * DataGenerator} (for a {@link PackType#SERVER_DATA} instance) — bytes held in a {@link Map}, not
- * files on disk. Nothing here is ever written to {@code src/main/resources}/{@code
- * src/main/generated}, and none of it depends on a prior {@code runData} run: {@link
- * ResourcePacks} builds a fresh instance for each pack type on every reload, straight from
- * whatever {@code ContentDiscovery} has registered by then.
- *
- * <p>One instance only ever answers for the single {@link PackType} it was built for — mirroring
- * how a real pack's {@code assets/} and {@code data/} folders are two independent things Minecraft
- * queries through the same {@link PackResources}, just never both from one generated map here,
- * since {@link AssetGenerator} and {@link DataGenerator} are asked separately and only when their
- * matching {@code AddPackFindersEvent} fires.
- */
 final class GeneratedResourcePack implements PackResources {
 
     private final String packId;

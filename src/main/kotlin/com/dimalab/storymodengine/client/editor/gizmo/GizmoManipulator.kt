@@ -9,13 +9,8 @@ import kotlin.math.atan2
 import kotlin.math.round
 import kotlin.math.sqrt
 
-/** A prop's world transform as the gizmo edits it: position of its pivot, rotation, per-axis scale. */
 data class GizmoTransformValues(val translation: Vec3, val rotation: Quaternionf, val scale: Vector3f)
 
-/**
- * One drag in progress, created by [GizmoManipulator.begin] and advanced by [GizmoManipulator.update]. It keeps what
- * was under the pointer at grab time, so motion is measured from the first contact point rather than from the handle.
- */
 class GizmoDrag internal constructor(
     val handleId: GizmoHandleId,
     internal val origin: Vec3,
@@ -30,19 +25,13 @@ class GizmoDrag internal constructor(
     internal var referenceDistance = 0f
     internal var valid = false
 
-    /** Rotation drag start/current angle (radians) in the handle plane, for the sector readout. */
     val startAngle: Double get() = referenceAngle
     val angle: Double get() = currentAngle
 
-    /** Size of the current change for the on-screen label: blocks, degrees or a scale factor. */
     var labelValue: Double = 0.0
         internal set
 }
 
-/**
- * Screen-to-world manipulation maths — a port of HollowEngine's `GizmoManipulator`. Shift makes a drag ten times finer;
- * Ctrl snaps it to 1 block / 5° / 0.1 (0.1 block / 1° / 0.01 with Shift).
- */
 object GizmoManipulator {
 
     fun begin(handle: GizmoHandle, values: GizmoTransformValues, pointerX: Float, pointerY: Float): GizmoDrag {
@@ -103,7 +92,6 @@ object GizmoManipulator {
         return drag
     }
 
-    /** Advances [drag] to the pointer and returns the new transform, or null when nothing can be measured. */
     fun update(drag: GizmoDrag, pointerX: Float, pointerY: Float, modifiers: Int): GizmoTransformValues? {
         if (!drag.valid) {
             return null
@@ -133,7 +121,6 @@ object GizmoManipulator {
         return drag.start.copy(translation = drag.start.translation.add(axis.x * delta, axis.y * delta, axis.z * delta))
     }
 
-    /** Movement within a plane: an axis plane's, or the camera-facing plane through the origin for the centre handle. */
     private fun updatePlane(drag: GizmoDrag, normal: Vec3?, x: Float, y: Float, speed: Double, snap: Boolean, fine: Boolean): GizmoTransformValues? {
         normal ?: return null
         val reference = drag.referenceHit ?: return null
@@ -163,7 +150,6 @@ object GizmoManipulator {
             deltaDegrees = round(deltaDegrees / rotationTick(fine)) * rotationTick(fine)
         }
         drag.labelValue = deltaDegrees
-        // Applied in world space on top of the rotation the drag started from.
         val delta = Quaternionf().rotateAxis(Math.toRadians(deltaDegrees).toFloat(), axis.x.toFloat(), axis.y.toFloat(), axis.z.toFloat())
         return drag.start.copy(rotation = delta.mul(drag.start.rotation, Quaternionf()).normalize())
     }

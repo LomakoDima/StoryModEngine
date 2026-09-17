@@ -8,14 +8,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
-/**
- * {@code entity_set_material_texture}/{@code entity_set_material_skin}/{@code entity_reset_material}/
- * {@code entity_reset_materials} — the script-facing side of the generic material-override mechanism
- * (see {@link MaterialOverrides}'s own doc): retexture any named material on any entity's model, not
- * just an NPC's {@code "skin"} material. {@code target} accepts either an NPC's own script name or a
- * bare UUID (what {@code find_nearest_entity} binds into a variable) via the existing {@link
- * EntityTargeting#resolve} — the same resolution the generic follow/look-at commands already use.
- */
 public final class MaterialCommands {
 
     private MaterialCommands() {

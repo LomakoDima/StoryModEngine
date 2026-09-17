@@ -17,16 +17,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme raycast test|debug [distance]} — the spec's own §17 test command. Runs an
- * {@code .any()} cast from the invoking player (server-side, exercising the dedicated-server-safe
- * path) and reports the result to chat; {@code debug} runs the identical cast with {@link
- * RaycastQuery#debug} enabled, so a live server can confirm the particle trail only ever appears
- * when actually asked for (§13/§18's "debug doesn't fire without .debug()" case, verified manually
- * here rather than as a JVM unit test — see {@code ARCHITECTURE.md}'s {@code raycast} section for
- * why: this project has no JUnit setup, so an in-game debug command is the established substitute,
- * same as {@code quest.debug.QuestCompilerTestCommand}).
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class RaycastDemoCommand {
 

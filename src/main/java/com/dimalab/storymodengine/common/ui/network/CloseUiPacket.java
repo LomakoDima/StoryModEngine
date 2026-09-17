@@ -8,18 +8,6 @@ import com.dimalab.storymodengine.common.network.context.PacketContext;
 import com.dimalab.storymodengine.common.ui.UiSessionManager;
 import net.minecraft.server.level.ServerPlayer;
 
-/**
- * Travels in either direction — implements neither {@code ServerboundPacket} nor {@code
- * ClientboundPacket}, so {@code PacketDirection.of} resolves it to {@code BIDIRECTIONAL} and Forge
- * performs no direction check; {@link #handle} branches on {@link PacketContext#isClient()}/{@link
- * PacketContext#isServer()} instead, exactly per that interface's own documented contract for a
- * packet declaring neither marker.
- *
- * <p>Server → client: the server closed the session (e.g. {@code UiSession#close()} ran) — the
- * client dismisses the screen if it's still open. Client → server: the player closed the screen
- * themselves (pressed Escape, or another screen replaced it) — the server drops its {@code
- * UiSession} bookkeeping so it isn't leaked.
- */
 @Packet
 public record CloseUiPacket(int sessionId) implements PacketHandler {
 

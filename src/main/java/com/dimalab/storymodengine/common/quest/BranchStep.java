@@ -6,11 +6,6 @@ import com.dimalab.storymodengine.common.flow.Flow;
 import com.dimalab.storymodengine.common.quest.objective.Objective;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * §8's branching — a two-line adapter onto the existing {@code Flow.branch}, not a new "Quest
- * branching engine." {@code condition} is the same {@code flow.Evaluator<Boolean>} type {@code
- * Dialogue}'s own {@code .condition(...)}/{@code .gate(...)} already use.
- */
 final class BranchStep implements QuestStep {
 
     private final Evaluator<Boolean> condition;

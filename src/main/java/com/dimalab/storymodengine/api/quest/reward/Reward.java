@@ -11,15 +11,8 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.function.Consumer;
 
-/**
- * The reward extension point — same shape as {@code quest.objective.Objective} (an interface that's
- * its own static-factory holder), just simpler: a reward has no id/progress, only "what it looks
- * like" and "what it does." {@link #compile()} produces a single {@code Flow.action} step;
- * {@code QuestCompiler} appends one per declared reward after the quest's completion step.
- */
 public interface Reward {
 
-    /** Player-facing text for {@code QuestToast}. */
     String description();
 
     Flow compile();
@@ -67,7 +60,6 @@ public interface Reward {
         };
     }
 
-    /** Runs a literal Minecraft command as the completing player — the JSON-friendly counterpart to {@link #action}, since a JSON reward can't carry a {@code Consumer<ServerPlayer>}. */
     static Reward command(String command) {
         return new Reward() {
             @Override
@@ -85,7 +77,6 @@ public interface Reward {
         };
     }
 
-    /** The escape hatch for anything the named factories don't cover — runs {@code action} against the completing player. Java-only, not JSON-representable (see {@link #command} for that). */
     static Reward action(String description, Consumer<ServerPlayer> action) {
         return new Reward() {
             @Override
@@ -100,7 +91,6 @@ public interface Reward {
         };
     }
 
-    /** Starts {@code questId} for the player the instant this quest completes — the forward half of a quest chain (see the design doc §7); reuses {@code QuestSystem.start} rather than inventing a second "quest chain" concept. */
     static Reward unlockQuest(ResourceLocation questId) {
         return new Reward() {
             @Override

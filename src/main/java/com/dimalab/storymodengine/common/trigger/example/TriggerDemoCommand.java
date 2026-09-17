@@ -18,7 +18,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.Map;
 
-/** {@code /sme trigger list|info|fire} — the task's own §10 debug API, common-side. */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class TriggerDemoCommand {
 

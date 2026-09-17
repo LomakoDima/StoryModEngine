@@ -5,13 +5,6 @@ import com.dimalab.storymodengine.common.scripting.ast.ObjectiveNode;
 import com.dimalab.storymodengine.common.scripting.registry.ScriptingRegistryFacade;
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * {@code objective <kind> <target> [count]} → {@code Objective.kill/collect/talkTo/interact/
- * findEntity/dialogue/quest(...)} — a closed dispatch table, not a switch inside {@code
- * SmeQuestCompiler} itself, matching {@code Objective}'s own polymorphic-dispatch discipline. {@code
- * location} is not supported (needs a coordinate literal this grammar deliberately doesn't have —
- * see {@code TriggerCompiler}'s identical zone-literal boundary).
- */
 public final class ObjectiveDispatch {
 
     private ObjectiveDispatch() {

@@ -8,20 +8,15 @@ import com.dimalab.storymodengine.common.quest.QuestRegistry;
 import com.dimalab.storymodengine.common.scripting.ast.*;
 import com.dimalab.storymodengine.common.scripting.registry.ScriptingRegistryFacade;
 import com.dimalab.storymodengine.common.shop.ShopDefinitionRegistry;
+import com.dimalab.storymodengine.common.container.ContainerDefinition;
+import com.dimalab.storymodengine.common.container.ContainerDefinitionRegistry;
+import com.dimalab.storymodengine.common.container.TradeDefinitionRegistry;
 import com.dimalab.storymodengine.common.trigger.Trigger;
 import com.dimalab.storymodengine.common.trigger.TriggerRegistry;
 import com.dimalab.storymodengine.common.trigger.TriggerSystem;
 
 import java.util.Map;
 
-/**
- * The top-level orchestrator: {@link StoryNode} → registered content, exactly what hand-written
- * {@code @Auto*}-discovered Java would produce for the same content, going straight into the same
- * registries. {@code var} declarations need no runtime action (see {@code
- * persistence.StoryVariableStore}'s class doc for the documented MVP simplification); {@code
- * include} is parsed but not yet compiled (see the design doc's non-goals section) — reported once
- * per occurrence rather than silently dropped.
- */
 public final class SmeCompiler {
 
     private SmeCompiler() {
@@ -33,7 +28,6 @@ public final class SmeCompiler {
 
         for (SmeNode decl : story.declarations()) {
             if (decl instanceof VarDeclNode) {
-                // Establishes the variable's type for validation only — no runtime action needed.
             } else if (decl instanceof DialogueDeclNode d) {
                 DialogueRegistry.register(dialogueCompiler.compile(d));
             } else if (decl instanceof QuestDeclNode q) {
@@ -49,6 +43,10 @@ public final class SmeCompiler {
                 NpcDefinitionRegistry.register(SmeNpcCompiler.compile(n, ctx));
             } else if (decl instanceof ShopDeclNode s) {
                 ShopDefinitionRegistry.register(SmeShopCompiler.compile(s));
+            } else if (decl instanceof ContainerDeclNode c) {
+                ContainerDefinitionRegistry.register(new ContainerDefinition(c.name(), c.title() != null ? c.title() : c.name(), c.rows(), c.perPlayer()));
+            } else if (decl instanceof TradeDeclNode t) {
+                TradeDefinitionRegistry.register(SmeTradeCompiler.compile(t));
             } else if (decl instanceof IncludeNode inc) {
                 EngineLog.channel("SME").warn("[{}] 'include \"{}\"' is not yet implemented — declaration ignored", file, inc.relativeFilePath());
             }

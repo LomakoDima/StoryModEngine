@@ -7,13 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * A simple {@code id → Flow} lookup — {@link #register} once per top-level Flow a mod author wants
- * to be startable/resumable by id (e.g. from a command, or on player join). Discoverable
- * automatically for {@code public static final FlowDefinition} fields via {@code @AutoFlow}
- * (mirroring {@code @AutoContent}), or registered by hand — both coexist, the same as every other
- * discovery system in this engine.
- */
 public final class FlowRegistry {
 
     private static final Map<ResourceLocation, Flow> FLOWS = new ConcurrentHashMap<>();

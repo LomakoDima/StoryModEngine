@@ -7,13 +7,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Picks the next logical path from external input — not a dialogue system: no UI, no text, no
- * dialogue manager, just {@link #select(String, FlowContext)} moving the flow down one of {@link
- * Transition}'s named options. On {@link #onStart}, a {@code Choice} does nothing but stay {@code
- * RUNNING} — it waits indefinitely (no timeout, out of scope for this version) until something
- * external — a command, in the required example — calls {@link #select}.
- */
 public final class Choice extends Node {
 
     private final List<Transition> options;
@@ -32,7 +25,7 @@ public final class Choice extends Node {
     @Override
     protected void onTick(FlowContext context) {
         if (selected == null) {
-            return; // still awaiting selection
+            return;
         }
         selected.tick(context);
         if (selected.state() == NodeState.COMPLETED) {
@@ -42,7 +35,6 @@ public final class Choice extends Node {
         }
     }
 
-    /** Resolves this choice to {@code transitionId}'s target, if it's still awaiting one. Returns whether the selection was accepted. */
     public boolean select(String transitionId, FlowContext context) {
         if (state() != NodeState.RUNNING || selected != null) {
             EngineLog.channel("Flow").warn("Choice: select({}) ignored — not currently awaiting a choice", transitionId);
@@ -99,7 +91,7 @@ public final class Choice extends Node {
         }
         Integer childIndex = findChildIndex(path, all);
         if (childIndex == null) {
-            start(context); // still awaiting selection — safe, nothing was running yet
+            start(context);
             return;
         }
         selectedIndex = childIndex;

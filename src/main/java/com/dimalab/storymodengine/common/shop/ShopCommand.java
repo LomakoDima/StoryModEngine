@@ -11,11 +11,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme shop open <name>} — {@link ShopStoryCommands}'s fast-iteration debug counterpart, same
- * role every other script command's debug sibling already has. Opens for the executing player
- * directly — no "nearest NPC" needed, since a shop isn't tied to any particular entity.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class ShopCommand {
 

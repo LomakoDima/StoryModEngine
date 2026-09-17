@@ -25,20 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Turns one {@code .gltf}/{@code .glb} file into a {@link ModelDefinition}.
- *
- * <p><b>The whole node graph is preserved</b>, not flattened. glTF's node hierarchy is the model's
- * actual structure — where each mesh sits, what a bone's rest pose is, and the parent chain skinning
- * walks — so the importer builds a real {@link ModelNode} tree with parent links and per-node TRS.
- * (An earlier version picked the first node that happened to own a mesh and dropped everything else,
- * which silently collapsed every multi-part model to the origin.)
- *
- * <p>Order matters and is fixed: materials, then skins (which only need raw joint node indices), then
- * the node tree (nodes reference meshes and skins), then animations (which need each target node's
- * bind pose to store deltas against — see {@link GltfAnimationImporter}), then the {@link ModelSpace}
- * facing correction wrapped around the finished roots.
- */
 public final class GltfModelParser {
 
     private static final Gson GSON = new Gson();
@@ -46,7 +32,6 @@ public final class GltfModelParser {
     private GltfModelParser() {
     }
 
-    /** Parses with no sidecar metadata — exporter-sniffed facing, no rig. */
     public static ModelDefinition parse(ResourceLocation id, byte[] bytes, ResourceManager resourceManager) {
         return parse(id, bytes, resourceManager, ModelMetadata.EMPTY);
     }
@@ -103,10 +88,6 @@ public final class GltfModelParser {
             return skins;
         }
         for (GltfDocument.GltfSkin raw : document.skins) {
-            // Both structural: glTF requires "joints" on every skin, and nothing about the format
-            // guarantees a separately-declared inverseBindMatrices accessor's own count agrees with
-            // it — left unchecked, the first throws an unhelpful NPE right here, and the second
-            // throws a confusing ArrayIndexOutOfBoundsException much later inside CpuSkinner.
             if (raw.joints == null || raw.joints.isEmpty()) {
                 throw new ModelFormatException(id, "skin has no joints array");
             }
@@ -122,7 +103,6 @@ public final class GltfModelParser {
                             + " joints but " + inverseBind.length + " inverse bind matrices");
                 }
             } else {
-                // Spec-legal: absent inverse bind matrices mean identity for every joint.
                 inverseBind = new Matrix4f[jointNodes.length];
                 for (int i = 0; i < inverseBind.length; i++) {
                     inverseBind[i] = new Matrix4f();
@@ -150,7 +130,6 @@ public final class GltfModelParser {
         return roots;
     }
 
-    /** The declared scene's roots when there is one; otherwise every node nobody lists as a child — the same thing a scene would have named. */
     private static List<Integer> resolveRootIndices(GltfDocument document) {
         if (document.scenes != null && !document.scenes.isEmpty()) {
             int sceneIndex = document.scene != null && document.scene < document.scenes.size() ? document.scene : 0;
@@ -176,8 +155,6 @@ public final class GltfModelParser {
     }
 
     private static ModelNode buildNode(GltfDocument document, int nodeIndex, GltfMeshImporter meshImporter, List<Skin> skins, Set<Integer> visiting, ResourceLocation id) {
-        // glTF requires the node graph to be acyclic; a malformed file that isn't would otherwise
-        // recurse until the stack overflows, so the cycle is cut and reported instead.
         if (!visiting.add(nodeIndex)) {
             EngineLog.channel("Model").warn("{}: node {} is part of a cycle — branch dropped", id, nodeIndex);
             return null;
@@ -185,9 +162,6 @@ public final class GltfModelParser {
         try {
             GltfDocument.GltfNode raw = document.nodes.get(nodeIndex);
 
-            // Skin resolved first — GeometryUtils.sanitizeSkinning (run inside importMesh, for a
-            // skinned mesh) needs the skin's own joint count, so the mesh import below can't run
-            // before this.
             Skin skin = raw.skin != null && raw.skin < skins.size() ? skins.get(raw.skin) : null;
             Mesh mesh = raw.mesh != null ? meshImporter.importMesh(raw.mesh, skin) : null;
 
@@ -214,14 +188,6 @@ public final class GltfModelParser {
         }
     }
 
-    /**
-     * A glTF node states its transform either as a 4×4 {@code matrix} or as separate {@code
-     * translation}/{@code rotation}/{@code scale} — never both, per spec. The matrix form is stored
-     * column-major, which is exactly what {@code Matrix4f.set(float[])} expects, so it needs no
-     * transpose; it's then decomposed back to TRS because everything downstream (animation deltas,
-     * pose blending) is expressed in TRS terms. An earlier version ignored {@code matrix} entirely
-     * and treated such nodes as identity.
-     */
     private static void readTransform(GltfDocument.GltfNode raw, Vector3f translation, Quaternionf rotation, Vector3f scale) {
         if (raw.matrix != null && raw.matrix.length == 16) {
             Matrix4f matrix = new Matrix4f().set(raw.matrix);
@@ -241,7 +207,6 @@ public final class GltfModelParser {
         }
     }
 
-    /** A node's own {@code weights} override its mesh's default, per spec; a node with no mesh (or no weights declared anywhere) has none. */
     private static float[] resolveMorphWeights(GltfDocument document, GltfDocument.GltfNode raw) {
         if (raw.weights != null) {
             return raw.weights;

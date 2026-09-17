@@ -7,13 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import org.lwjgl.glfw.GLFW
 
-/**
- * One of [options], picked from a list that opens under the control. The list scrolls past a few rows and follows the
- * highlighted one.
- *
- * With focus: Enter, Space or Down opens it; Up and Down move the highlight; Enter picks; Escape closes it. Typing a
- * letter jumps to the next option starting with it — highlighting it while open, picking it while closed.
- */
 @Composable
 fun <T> Dropdown(
     options: List<T>,
@@ -110,7 +103,6 @@ fun <T> Dropdown(
             selected?.let(label) ?: placeholder,
             modifier = Modifier.grow(1f).textWrap(false).let { if (selected == null) it.foreground(colors.textMuted) else it },
         )
-        // A chevron drawn from two bars, turned over while the list is open.
         Box(modifier = Modifier.size(UiLength.Px(8f), UiLength.Px(5f)).rotate(arrowTurn)) {
             val bar = Modifier.background(colors.textMuted).borderRadius(0.75f)
             Box(modifier = bar.size(UiLength.Px(1.5f), UiLength.Px(5.9f)).position(1.5f, -0.7f).rotate(-45f))
@@ -129,6 +121,7 @@ fun <T> Dropdown(
                         .gap(1f)
                         .background(colors.surfaceRaised)
                         .border(1f, colors.border, theme.radius)
+                        .then(theme.elevation(1))
                         .foreground(colors.text),
                 ) {
                     options.forEachIndexed { index, option ->

@@ -11,12 +11,6 @@ import java.lang.annotation.ElementType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
-/**
- * Finds every {@code @AutoCutscene} field in one mod's own jar via Forge's annotation scan data —
- * the same {@code ModFileScanData} mechanism {@code FlowDiscovery}/{@code CapabilityDiscovery}/
- * {@code PacketDiscovery}/{@code ContentDiscovery} already use, here filtered to {@code FIELD} and
- * {@link AutoCutscene}, requiring a {@code static CutsceneDefinition}.
- */
 public final class CutsceneDiscovery {
 
     private static final org.objectweb.asm.Type AUTO_CUTSCENE = org.objectweb.asm.Type.getType(AutoCutscene.class);

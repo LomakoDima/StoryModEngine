@@ -21,23 +21,10 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
-/**
- * The public entry point to this engine's concurrency layer — the only type most mod authors ever
- * import from {@code common.concurrent}. Mirrors the "one static facade" shape {@code Events}/
- * {@code Flow} already use. Every method here returns an {@link AsyncTask}; nothing here ever hands
- * back a raw {@code Thread}/{@code ExecutorService}/{@code Future}.
- *
- * <p>Background bodies passed to {@link #run}/{@link #supply}/{@link #io()}/{@link #cpu()} receive no
- * {@code Level}/{@code Entity}/{@code ServerPlayer}/{@code FlowContext} — there is nothing Minecraft-
- * shaped to accidentally touch off-thread. The only way back onto the main thread is {@link #main()}/
- * {@link #main(Runnable)}/{@link AsyncTask#thenMain}.
- */
 public final class Async {
 
     private Async() {
     }
-
-    // ---- executor scopes ----
 
     public static AsyncScope cpu() {
         return new AsyncScope(ExecutorKind.CPU);
@@ -55,12 +42,9 @@ public final class Async {
         return new AsyncScope(ExecutorKind.MAIN);
     }
 
-    /** Void convenience for the common case — equivalent to {@code main().run(body)}. See {@link AsyncTask} for why this can't overload with a value-returning form. */
     public static AsyncTask<Void> main(Runnable body) {
         return main().run(body);
     }
-
-    // ---- CPU-default convenience (matches the request's Async.run/Async.supply) ----
 
     public static AsyncTask<Void> run(Runnable body) {
         return cpu().run(body);
@@ -78,9 +62,6 @@ public final class Async {
         return cpu().supply(token, body);
     }
 
-    // ---- wall-clock scheduling — SCHEDULED times, CPU runs; never mixed with Minecraft ticks ----
-
-    /** Runs {@code body} once, after {@code duration} of real time. */
     public static AsyncTask<Void> delay(Duration duration, Runnable body) {
         return delay(CancellationToken.NONE, duration, body);
     }
@@ -92,7 +73,6 @@ public final class Async {
         });
     }
 
-    /** Runs {@code body} once, after {@code delay} of real time, on the CPU pool. */
     public static <T> AsyncTask<T> schedule(Duration delay, Callable<T> body) {
         return schedule(CancellationToken.NONE, delay, body);
     }
@@ -126,13 +106,11 @@ public final class Async {
         }
     }
 
-    /** A repeating task, timed by the SCHEDULED pool but always run on CPU. The returned task never completes on its own — {@link AsyncTask#cancel()} is the only way it ends. A firing that throws is logged and does not stop later firings. */
     public static AsyncTask<Void> scheduleAtFixedRate(Duration initialDelay, Duration period, Runnable body) {
         return recurring("scheduleAtFixedRate", body, executor ->
                 AsyncExecutors.current().scheduled().scheduleAtFixedRate(executor, initialDelay.toMillis(), period.toMillis(), TimeUnit.MILLISECONDS));
     }
 
-    /** Like {@link #scheduleAtFixedRate}, but the next firing is timed from when the previous one finished rather than a fixed rate. */
     public static AsyncTask<Void> scheduleWithFixedDelay(Duration initialDelay, Duration delay, Runnable body) {
         return recurring("scheduleWithFixedDelay", body, executor ->
                 AsyncExecutors.current().scheduled().scheduleWithFixedDelay(executor, initialDelay.toMillis(), delay.toMillis(), TimeUnit.MILLISECONDS));
@@ -162,8 +140,6 @@ public final class Async {
         return handle;
     }
 
-    // ---- Minecraft-tick scheduling — a separate axis from wall-clock time, always runs on MAIN ----
-
     public static AsyncTask<Void> nextTick(Runnable body) {
         return TickScheduler.after(1, body);
     }
@@ -175,8 +151,6 @@ public final class Async {
     public static AsyncTask<Void> everyTick(int periodTicks, Runnable body) {
         return TickScheduler.every(periodTicks, body);
     }
-
-    // ---- combinators ----
 
     @SafeVarargs
     public static <T> AsyncTask<List<T>> parallel(AsyncTask<T>... tasks) {
@@ -190,7 +164,6 @@ public final class Async {
         return AsyncTask.adopt("parallel", ExecutorKind.CPU, cancellation, combined);
     }
 
-    /** The first of {@code tasks} to settle wins; every other task is cancelled once it does. */
     @SafeVarargs
     public static <T> AsyncTask<T> race(AsyncTask<T>... tasks) {
         CancellationSource cancellation = CancellationSource.create();
@@ -221,8 +194,6 @@ public final class Async {
         task.cancel();
     }
 
-    // ---- event integration — the existing EventBus, not a second one ----
-
     public static <E extends Event> AsyncTask<E> awaitEvent(Class<E> eventType) {
         return awaitEvent(eventType, e -> true, CancellationToken.NONE);
     }
@@ -231,7 +202,6 @@ public final class Async {
         return awaitEvent(eventType, filter, CancellationToken.NONE);
     }
 
-    /** Completes the instant a matching event is posted — push-based through the existing {@code EventBus}, the same mechanism {@code EventWaiter} already uses, never a polling loop. */
     public static <E extends Event> AsyncTask<E> awaitEvent(Class<E> eventType, Predicate<E> filter, CancellationToken token) {
         CancellationSource cancellation = CancellationSource.create();
         if (token != CancellationToken.NONE) {
@@ -256,8 +226,6 @@ public final class Async {
         });
         return task;
     }
-
-    // ---- debug ----
 
     public static AsyncStats debug() {
         return AsyncDebug.stats();

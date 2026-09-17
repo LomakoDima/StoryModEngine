@@ -11,12 +11,6 @@ import java.lang.annotation.ElementType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
-/**
- * Finds every {@code @AutoFlow} field in one mod's own jar via Forge's annotation scan data — the
- * same {@code ModFileScanData} mechanism {@code CapabilityDiscovery}/{@code PacketDiscovery}/{@code
- * ContentDiscovery}/{@code EventListenerDiscovery} already use, here filtered to {@code FIELD} and
- * {@link AutoFlow}, requiring a {@code static FlowDefinition}.
- */
 public final class FlowDiscovery {
 
     private static final org.objectweb.asm.Type AUTO_FLOW = org.objectweb.asm.Type.getType(AutoFlow.class);

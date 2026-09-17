@@ -24,18 +24,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * {@code /sme trigger selftest} — this project has no JUnit setup, so this is the same
- * in-game, assert-and-report substitute {@code quest.debug.QuestCompilerTestCommand} already
- * established. Two-tier structure: {@link #testGeometryAndTime} is pure logic (no player/capability
- * touched — {@link Trigger#containsPosition}/{@link Trigger#matchesTime} are plain math); the rest
- * needs the real invoking player, since {@code TriggerSystem}/{@code Capabilities} both require one.
- *
- * <p>Relies on {@code Flow.action(...)}'s own documented behavior (verified from source: {@code
- * Node#start} runs {@code onStart} synchronously, and {@code Action#onStart} runs its consumer
- * immediately — never deferred to the next server tick) to observe a fired trigger's effect
- * synchronously within this one command, with no need to wait a tick.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class TriggerSelfTestCommand {
 
@@ -68,7 +56,6 @@ public final class TriggerSelfTestCommand {
         return failures.isEmpty() ? 1 : 0;
     }
 
-    /** Pure logic — no player/capability/network touched. */
     private static void testGeometryAndTime(List<String> failures) {
         Trigger radiusTrigger = Trigger.location("__selftest_radius__")
                 .radius(new BlockPos(0, 64, 0), 5)
@@ -104,7 +91,6 @@ public final class TriggerSelfTestCommand {
         checkTrue(failures, "time range wrap: outside", !wrapTrigger.matchesTime(12000));
     }
 
-    /** §15.5 — ONCE: a second fire for the same player must not run the Flow again. */
     private static void testOncePolicy(ServerPlayer player, List<String> failures) {
         AtomicInteger fireCount = new AtomicInteger();
         Trigger trigger = counterTrigger("__selftest_once__").once().run(counterFlow(fireCount));
@@ -115,7 +101,6 @@ public final class TriggerSelfTestCommand {
         checkTrue(failures, "once policy", fireCount.get() == 1);
     }
 
-    /** §15.6 — REPEAT: firing again must run the Flow again. */
     private static void testRepeatPolicy(ServerPlayer player, List<String> failures) {
         AtomicInteger fireCount = new AtomicInteger();
         Trigger trigger = counterTrigger("__selftest_repeat__").repeat().run(counterFlow(fireCount));
@@ -126,7 +111,6 @@ public final class TriggerSelfTestCommand {
         checkTrue(failures, "repeat policy", fireCount.get() == 2);
     }
 
-    /** §15.7 — persistent ONCE: the capability round-trip a restart would rely on, exercised directly (this project has no way to actually restart the server from a command). */
     private static void testPersistentOnce(ServerPlayer player, List<String> failures) {
         ResourceLocation id = new ResourceLocation(StoryModEngine.MODID, "__selftest_persistent__");
         TriggerPlayerStateData data = Capabilities.get(player, ModTriggerCapabilities.PLAYER_STATE);
@@ -154,7 +138,6 @@ public final class TriggerSelfTestCommand {
         data.fired.remove(id);
     }
 
-    /** §15.8 (bundled in) — a disabled trigger never fires, even via the manual bypass. */
     private static void testDisabled(ServerPlayer player, List<String> failures) {
         AtomicInteger fireCount = new AtomicInteger();
         Trigger trigger = counterTrigger("__selftest_disabled__").repeat().run(counterFlow(fireCount));

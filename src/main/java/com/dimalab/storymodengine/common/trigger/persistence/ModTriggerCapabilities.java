@@ -5,7 +5,6 @@ import com.dimalab.storymodengine.common.capabilities.CapabilityData;
 
 public final class ModTriggerCapabilities {
 
-    /** Server-only bookkeeping — never displayed to a client, so no sync needed (matches {@code QuestProgressData}'s own reasoning for {@code sync}, but this data has no client-facing use at all, unlike quest progress). */
     @Capability(sync = false)
     public static final CapabilityData<TriggerPlayerStateData> PLAYER_STATE = CapabilityData.of(TriggerPlayerStateData::new);
 

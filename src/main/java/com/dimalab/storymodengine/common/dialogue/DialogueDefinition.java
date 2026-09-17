@@ -9,29 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * An immutable dialogue — a {@code startNodeId} plus a {@code Map<String, DialogueNode>}, exactly
- * mirroring {@code flow.FlowDefinition}'s own "id + immutable graph" shape. Never holds a runtime
- * entity/actor reference directly (see {@link DialogueContext#bind}); never holds mutable playback
- * state (see {@link DialogueInstance}) — the same definition/instance split {@code Flow} itself
- * established, which is exactly what lets two players run the same {@code DialogueDefinition}
- * independently (see {@link DialogueRunner}).
- *
- * <pre>{@code
- * DialogueDefinition dialogue = DialogueDefinition.builder(id("village_guard"))
- *     .node("start")
- *         .line("Guard", "Halt! Who are you?")
- *         .choice("I'm a traveller.").gotoNode("traveller")
- *         .choice("None of your business.").gotoNode("rude")
- *     .node("traveller")
- *         .line("Guard", "Then welcome to the village.")
- *         .end()
- *     .node("rude")
- *         .line("Guard", "Then move along.")
- *         .end()
- *     .build();
- * }</pre>
- */
 public final class DialogueDefinition {
 
     private final ResourceLocation id;
@@ -70,16 +47,6 @@ public final class DialogueDefinition {
         return new Builder(id);
     }
 
-    /**
-     * One stateful builder rather than several cooperating node/choice builder types — smaller
-     * surface, and the chained shape the task's own DSL example needs ({@code .choice(text)}
-     * immediately followed by {@code .gotoNode(id)}/{@code .condition(...)}/{@code .command(...)})
-     * only needs one piece of mutable staging state ("the choice currently being described") plus
-     * one accumulator ("choices offered together at this point"), not a tree of builder objects.
-     * Several consecutive {@code .choice(...)} calls collapse into one {@link DialogueChoiceGroup};
-     * the group is flushed into the current node's entries the moment anything else is called
-     * ({@code .line}/{@code .action}/{@code .node}/{@code .end}/{@code .build}).
-     */
     public static final class Builder {
         private final ResourceLocation id;
         private String title;
@@ -124,12 +91,10 @@ public final class DialogueDefinition {
             return this;
         }
 
-        /** Starts describing one choice — follow with {@link #gotoNode}/{@link #condition}/{@link #command} as needed. Its id is auto-generated; use {@link #choice(String, String)} to set one explicitly (e.g. from JSON, where the id is authored). */
         public Builder choice(String text) {
             return choice(null, text);
         }
 
-        /** Same as {@link #choice(String)}, with an explicit id instead of an auto-generated one. */
         public Builder choice(String id, String text) {
             flushPendingChoice();
             hasPendingChoice = true;
@@ -141,49 +106,42 @@ public final class DialogueDefinition {
             return this;
         }
 
-        /** The node this choice jumps to; omit to fall through to whatever entry comes next in this node instead. */
         public Builder gotoNode(String targetNodeId) {
             requirePendingChoice("gotoNode");
             pendingTarget = targetNodeId;
             return this;
         }
 
-        /** Re-evaluated server-side every time the choice is offered and every time it's selected — never trusted from the client. */
         public Builder condition(Evaluator<Boolean> condition) {
             requirePendingChoice("condition");
             pendingCondition = condition;
             return this;
         }
 
-        /** Runs {@code command} the instant this specific choice is taken. */
         public Builder command(DialogueCommand command) {
             requirePendingChoice("command");
             pendingCommand = command;
             return this;
         }
 
-        /** A side effect with no player-facing choice attached — always runs when reached. */
         public Builder action(DialogueCommand command) {
             closeChoiceGroup();
             requireNode().add(new DialogueAction(command));
             return this;
         }
 
-        /** A gate: if {@code condition} fails here, the dialogue ends rather than continuing past this point. */
         public Builder gate(Evaluator<Boolean> condition) {
             closeChoiceGroup();
             requireNode().add(new DialogueConditionEntry(condition));
             return this;
         }
 
-        /** Unconditionally continues at {@code targetNodeId}. */
         public Builder jump(String targetNodeId) {
             closeChoiceGroup();
             requireNode().add(new DialogueJump(targetNodeId));
             return this;
         }
 
-        /** Explicitly ends the dialogue if this point is reached. */
         public Builder end() {
             closeChoiceGroup();
             requireNode().add(DialogueEnd.INSTANCE);

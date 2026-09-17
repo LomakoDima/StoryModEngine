@@ -28,15 +28,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 
-/**
- * {@code /sme prop spawn|clear|info} — the <b>physical</b> side of the model system, and
- * deliberately a server command (unlike {@code /sme model ...}, which is client-side
- * asset debugging): an entity only exists if the server spawns it, and collision is only real if the
- * server agrees to it.
- *
- * <p>Named {@code prop} rather than sharing the {@code model} subtree so the client and server
- * command dispatchers never have to disambiguate the same literal path.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class PropCommand {
 
@@ -86,11 +77,6 @@ public final class PropCommand {
         return 1;
     }
 
-    /**
-     * Places the model <b>block</b> — the shaped-collision path. Unlike the entity, a block gets a
-     * full multi-box {@code VoxelShape} derived from the mesh, so you collide with the model's actual
-     * silhouette rather than a bounding box.
-     */
     private static int place(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         ServerLevel level = player.serverLevel();
@@ -117,7 +103,6 @@ public final class PropCommand {
         return 1;
     }
 
-    /** Reports what the physics layer derived for a model, without spawning anything — the fast way to check a hitbox or collision shape is sane. */
     private static int info(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         ModelDefinition definition = ModelPhysics.resolve(name);

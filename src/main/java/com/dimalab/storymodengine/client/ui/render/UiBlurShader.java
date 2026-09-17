@@ -14,19 +14,6 @@ import org.lwjgl.opengl.GL20;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
-/**
- * One axis of a separable gaussian blur, drawn as a full-target quad — see {@code UiBlur}.
- *
- * <p><b>Every UI shader's JSON carries vanilla's plain srcalpha/1-srcalpha blend node, whatever blend
- * the draw actually needs.</b> {@link ShaderInstance#apply()} replays that node through {@code
- * BlendMode}, which remembers the last mode in a static and skips re-applying an equal one. Vanilla
- * relies on that skip so the blend a render type sets up — the additive sun, the darkening HUD
- * vignette — survives the shader it draws with. A UI shader whose node differs leaves that static
- * pointing at a mode no vanilla shader equals, so every vanilla shader after it re-applies its own node
- * and flattens those blends: a framebuffer dump showed the sun as a black square and the vignette drawn
- * as an opaque black image over the whole world. The blend each UI draw really wants — disabled, for
- * this pass — is therefore set explicitly right after {@code apply()}.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class UiBlurShader {
 
@@ -60,7 +47,6 @@ public final class UiBlurShader {
         return shader;
     }
 
-    /** Null until {@link RegisterShadersEvent} has fired and the shader compiled and linked cleanly. */
     public static ShaderInstance get() {
         return instance;
     }

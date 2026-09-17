@@ -2,13 +2,6 @@ package com.dimalab.storymodengine.common.scripting.persistence;
 
 import com.dimalab.storymodengine.common.scripting.ast.SmeValueType;
 
-/**
- * A closed tagged-union runtime value — being a {@code record}, {@code SerializerRegistry} resolves
- * it automatically (NBT and network alike) with zero hand-written serializer code, the same way
- * {@code QuestProgress} already nests a plain {@code Map<String,Integer>}. Only the field matching
- * {@link #type} is meaningful; the others sit at their default value, mirroring how a tagged union
- * is commonly modeled in a language with no native sum types.
- */
 public record SmeValue(SmeValueType type, boolean boolVal, long intVal, double doubleVal, String stringVal) {
 
     public static SmeValue ofBool(boolean v) {

@@ -22,34 +22,6 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
-/**
- * Finds every {@link AutoContent}-annotated field in the calling mod's own jar and registers it
- * with Forge — no per-content-type registry class, and no list of packages to scan, required from
- * the mod author.
- *
- * <p>Discovery is driven by Forge's own annotation scan data ({@link ModFileScanData}), the same
- * mechanism Forge uses internally to locate {@code @Mod} classes and to power
- * {@code @AutoRegisterCapability}. It is available before the mod constructor runs, which is why
- * {@link #run(IEventBus)} can populate and wire up {@code DeferredRegister}s synchronously, ahead
- * of any {@code RegisterEvent} — exactly as a hand-written {@code DeferredRegister} setup would
- * need to.
- *
- * <p>An annotated field must be a {@code static} {@link ContentHolder} — declared as
- * {@code Supplier<T>} via {@link ContentHolder#of}, e.g.
- * {@code public static final Supplier<Item> RUBY = ContentHolder.of(() -> new Item(...));} — where
- * {@code T} is a type known to {@link ContentTypeRegistry}. The field itself is only ever read,
- * never written to (it can be genuinely {@code final}, matching Forge's own
- * {@code public static final RegistryObject<T>} convention); after registering the holder's
- * construction recipe, {@link #registerField} resolves the <em>holder object</em> in place via a
- * plain method call, not reflection. See {@link ContentHolder}'s Javadoc for why a raw
- * {@code Supplier<T>} that can be invoked more than once isn't safe for content like
- * {@code Item}/{@code Block} in 1.20.1.
- *
- * <p>Immediately after registering a field, any {@link ContentExpander}s
- * {@link ContentTypeRegistry#expandersFor} know about for that content type run — e.g. a
- * {@code BlockItem} for a {@code Block} (Forge does not create one automatically), or the full
- * still/flowing fluid + block + bucket set a {@code FluidType} needs.
- */
 public final class ContentDiscovery {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ContentDiscovery.class);
@@ -59,10 +31,6 @@ public final class ContentDiscovery {
     private ContentDiscovery() {
     }
 
-    /**
-     * Scans the calling mod's own jar for {@link AutoContent} fields and registers them.
-     * Call once, synchronously, from the mod's {@code @Mod} constructor.
-     */
     public static void run(IEventBus modEventBus) {
         String modId = ModLoadingContext.get().getContainer().getModId();
         ModFileScanData scanData = ModList.get().getModFileById(modId).getFile().getScanResult();
@@ -85,11 +53,6 @@ public final class ContentDiscovery {
                 modId, discovered, registers.size());
     }
 
-    /**
-     * Every field discovered so far, across every mod that has called {@link #run(IEventBus)}.
-     * Intended for future engine subsystems (e.g. generated resources) that need to act on the
-     * same content the mod author declared, without re-scanning anything themselves.
-     */
     public static List<ContentDescriptor<?>> getDiscovered() {
         return List.copyOf(DISCOVERED);
     }
@@ -146,10 +109,6 @@ public final class ContentDiscovery {
         }
     }
 
-    /**
-     * Runs every {@link ContentExpander} {@link ContentTypeRegistry} knows {@code contentType}
-     * needs (e.g. a {@code BlockItem} for a {@code Block}), if any.
-     */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void expandContent(String modId, String id, Class contentType, Object registryObject,
                                        Map<ContentRegistryBinding<?>, DeferredRegister<?>> registers) {

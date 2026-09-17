@@ -11,21 +11,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
-/**
- * Reads a block model's {@code elements} (cuboids only, see class doc on {@link ShapeRotation}
- * for the rotation half of this) straight off the classpath — deliberately <em>not</em> through
- * {@code Minecraft.getInstance().getResourceManager()}. {@code Block#getShape()} runs on both
- * logical sides, including a dedicated server where no {@code Minecraft} instance exists; every
- * mod's {@code assets/} folder is already on the shared mod classloader's classpath on both sides,
- * so a plain {@code getResourceAsStream} resolves identically everywhere. The trade-off, accepted
- * for this foundation version: a resource pack that overrides a model at runtime is invisible here
- * (there's no reload listener involved) — this reads whatever's on the classpath at JVM start,
- * which for a normal mod jar is exactly the model it ships.
- *
- * <p>Never throws: a missing or malformed model is a content-authoring problem, not something that
- * should crash world/collision code. Every failure path logs through
- * {@code EngineLog.channel("Voxel")} and returns {@link ShapeDefinition#EMPTY}.
- */
 final class ModelShapeLoader {
 
     private static final int MAX_PARENT_DEPTH = 8;

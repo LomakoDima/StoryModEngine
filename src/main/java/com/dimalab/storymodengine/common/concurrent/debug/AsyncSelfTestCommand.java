@@ -30,15 +30,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
-/**
- * {@code /sme async selftest} — this project's usual synchronous, in-game
- * assert-and-report substitute for JUnit (see {@code trigger.debug.TriggerSelfTestCommand}) doesn't
- * fit here: several of these checks (the MAIN-dispatch ones especially) would deadlock a synchronous
- * command, since it would block the very server thread the continuation needs in order to run. So
- * this command only *starts* the suite — every check reports into a shared {@link
- * AsyncSelfTestReport}, which prints the final tally to chat once every check has reported in, or
- * once {@link #DEADLINE} elapses, whichever comes first.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class AsyncSelfTestCommand {
 
@@ -100,8 +91,6 @@ public final class AsyncSelfTestCommand {
         });
     }
 
-    // ---- checks ----
-
     private static void checkBlockingGetGuard(AsyncSelfTestReport report) {
         AsyncTask<Integer> task = Async.supply(() -> 1);
         boolean threw = false;
@@ -132,12 +121,6 @@ public final class AsyncSelfTestCommand {
         });
     }
 
-    /**
-     * {@link StateFlow} doesn't need any of the async/deadline machinery the rest of this file exists
-     * for — every one of its behaviours is synchronous and observable immediately — but it lives right
-     * alongside {@link Async}/{@link AsyncTask} in {@code common.concurrent}, so its check lives here
-     * too rather than in a new, single-purpose command.
-     */
     private static void checkStateFlow(AsyncSelfTestReport report) {
         StateFlow<String> flow = new StateFlow<>("initial");
         List<String> firstSeen = new ArrayList<>();
@@ -295,11 +278,6 @@ public final class AsyncSelfTestCommand {
     private static void checkFlowIntegration(ServerPlayer player, AsyncSelfTestReport report) {
         ResourceLocation id = new ResourceLocation(StoryModEngine.MODID, "__async_selftest_await__");
         AtomicReference<Integer> captured = new AtomicReference<>();
-        // Wrapped in Flow.sequence(...) rather than registered as a bare AsyncNode root — see
-        // AsyncNode's Javadoc: a bare-root leaf that completes off-stack between ticks hits a
-        // pre-existing, separately-scoped FlowManager.tick() limitation (before/after state is
-        // re-read fresh every tick, not carried across ticks), so it's never used standalone. A real
-        // Flow.await(...) step is virtually always part of a larger sequence anyway.
         Flow flow = Flow.sequence(Flow.await(ctx -> Async.supply(() -> 21 * 2), (ctx, value) -> captured.set(value)));
         FlowRegistry.register(id, flow);
         FlowHandle handle = FlowManager.start(id, player);

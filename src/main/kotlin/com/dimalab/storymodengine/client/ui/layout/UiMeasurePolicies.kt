@@ -7,19 +7,12 @@ import com.dimalab.storymodengine.client.ui.UiLength
 import com.dimalab.storymodengine.client.ui.UiNode
 import com.dimalab.storymodengine.client.ui.UiNodeType
 
-/** Single-axis flexbox-like measurement — [Row]/[Column] measure along one main axis; [box] overlays every child. */
 object UiMeasurePolicies {
 
     val Row: UiMeasurePolicy = UiMeasurePolicy { measurables, constraints -> measureFlex(measurables, constraints, horizontal = true) }
 
     val Column: UiMeasurePolicy = UiMeasurePolicy { measurables, constraints -> measureFlex(measurables, constraints, horizontal = false) }
 
-    /**
-     * Both [UiBoxMode.FREE] and [UiBoxMode.STACK] measure every child against the full available
-     * space and overlay them — v1 does not yet distinguish FREE's absolute-position semantics from
-     * STACK's plain overlay; `Modifier.position(x, y)`/`Modifier.align(...)` on a child still apply
-     * during placement either way.
-     */
     fun box(mode: UiBoxMode): UiMeasurePolicy = UiMeasurePolicy { measurables, constraints ->
         val childConstraints = UiConstraints(0f, constraints.maxWidth, 0f, constraints.maxHeight)
         val placed = measurables.map { it to it.measure(childConstraints) }
@@ -35,13 +28,6 @@ object UiMeasurePolicies {
         }
     }
 
-    /**
-     * Cells in reading order, [columns] to a row, like an inventory or chest.
-     *
-     * When the grid's own width is fixed, the columns split it evenly after gaps; otherwise every column is as wide as
-     * the widest child. Each row is as tall as its tallest child, `gap` spaces both ways, and a child smaller than
-     * its cell sits in it according to the grid's `alignItems`.
-     */
     fun grid(columns: Int): UiMeasurePolicy = UiMeasurePolicy { measurables, constraints ->
         val columnCount = columns.coerceAtLeast(1)
         if (measurables.isEmpty()) {
@@ -100,7 +86,6 @@ object UiMeasurePolicies {
         fun crossMarginOf(style: UiComputedStyle) =
             if (horizontal) style.marginTop + style.marginBottom else style.marginLeft + style.marginRight
 
-        // Pass 1: measure every child at its own intrinsic size (an unbounded main axis, bounded cross axis).
         var entries = measurables.map { m ->
             val style = m.node.style
             val childConstraints = if (horizontal)
@@ -113,7 +98,6 @@ object UiMeasurePolicies {
         var usedMain = entries.sumOf { (mainSizeOf(it.placeable) + it.mainMargin).toDouble() }.toFloat() +
                 gap * (entries.size - 1).coerceAtLeast(0)
 
-        // Pass 2: children with grow > 0 share whatever finite space is left over.
         val mainMax = if (horizontal) constraints.maxWidth else constraints.maxHeight
         val totalGrow = entries.sumOf { it.measurable.node.style.grow.toDouble() }.toFloat()
         if (totalGrow > 0f && mainMax.isFinite() && mainMax > usedMain) {
@@ -133,10 +117,6 @@ object UiMeasurePolicies {
             usedMain = mainMax
         }
 
-        // Pass 3, rows only: children wider than the row are reflowed into it instead of overflowing it.
-        // Only children that can actually reflow shrink — text, and containers that would re-lay their own
-        // content — sharing the space the fixed-size ones leave, in proportion to how wide each wanted to be.
-        // Height is not handled the same way in a column: nothing reflows vertically, so it would only squash.
         if (horizontal && mainMax.isFinite() && usedMain > mainMax) {
             val naturalShrinkable = entries
                 .filter { canShrink(it.measurable.node) }
@@ -190,19 +170,14 @@ object UiMeasurePolicies {
         }
     }
 
-    /**
-     * A child can give up width only if it has none of its own set and narrowing it re-lays its content.
-     * Images, items and fixed-size widgets would just be squashed, so they keep their natural size.
-     */
     private fun canShrink(node: UiNode): Boolean {
-        if (node.type != UiNodeType.TEXT && node.type != UiNodeType.LAYOUT) {
+        if (node.type != UiNodeType.TEXT && node.type != UiNodeType.RICH_TEXT && node.type != UiNodeType.LAYOUT) {
             return false
         }
         val width = node.style.width
         return width == UiLength.Fit || width == UiLength.Auto
     }
 
-    /** Leading space, then extra spacing added between each pair of children — covers the `SPACE_*` family plus plain start/center/end. */
     private fun distributeSpace(align: UiAlign, extraSpace: Float, count: Int): Pair<Float, Float> {
         if (extraSpace <= 0f || count == 0) {
             return 0f to 0f

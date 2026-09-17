@@ -15,34 +15,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Generalizes "wear a glTF model" from an NPC-only special case to any {@link LivingEntity} — a
- * vanilla zombie, the real player, anything carrying a non-empty {@code ModelAttachment} (see that
- * class's own doc and {@code ModelAttachCommand}, the {@code /sme model attach} command that sets it).
- *
- * <p>Injects at {@code @At("HEAD")} — deliberately not deeper into the method with a {@code
- * LocalCapture} of {@code limbSwing}/{@code ageInTicks}/{@code netHeadYaw}/{@code headPitch} the way
- * an earlier Mixin this session captured a single, unambiguous local. Confirmed by reading the real
- * decompiled source (Forge 1.20.1-47.4.22, {@code LivingEntityRenderer.render(...)}): those five
- * values are computed from several interleaved locals (some only conditionally declared, e.g. inside
- * the vehicle-riding and sleeping branches), a genuinely fragile multi-local capture to get exactly
- * right from static reading alone — and {@code LocalCapture.CAPTURE_FAILSOFT}'s failure mode isn't a
- * crash, it's silently substituting {@code 0.0f} for whatever it can't bind, which would render every
- * attached model in a technically-valid but wrong frozen T-ish pose with no error anywhere.
- *
- * <p>Instead, this recomputes the same five values itself, directly from {@link LivingEntity}'s own
- * public fields — {@code walkAnimation}, {@code yBodyRot(O)}, {@code yHeadRot(O)}, {@code xRotO},
- * {@code tickCount} — using the exact formulas {@code LivingEntityRenderer.render()}/{@code getBob()}
- * use (verified against the same decompiled source, not guessed). This is a deliberately narrow,
- * verified re-derivation of a few stable public-field formulas for the specific entities that opt
- * into this replacement path — not the general "reimplement a host renderer's pass" this project
- * otherwise avoids (see {@code NpcRenderer.shouldRender}'s own doc for the same kind of narrow,
- * verified exception, reproducing {@code setupRotations}'s rotation for the same reason).
- *
- * <p>Explicitly skips {@link com.dimalab.storymodengine.common.entity.npc.NpcEntity} — {@code
- * NpcRenderer} already fully owns rendering for that type via its own {@code GltfModelLayer}/{@code
- * getRenderType() -&gt; null}; firing this path there too would double-render.
- */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityRendererMixin<T extends LivingEntity> {
 
@@ -64,8 +36,6 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity> {
             return;
         }
 
-        // Mirrors LivingEntityRenderer.render()'s own "shouldSit" gate — a seated passenger's limbs
-        // don't swing, per vanilla's own convention (verified against the same decompiled source).
         boolean shouldSit = entity.isPassenger() && entity.getVehicle() != null && entity.getVehicle().shouldRiderSit();
         float limbSwing = 0.0F;
         float limbSwingAmount = 0.0F;

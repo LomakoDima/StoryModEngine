@@ -30,36 +30,16 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 
-/**
- * {@code npc_*} — every script action an {@code .sme} story can take on a story NPC, resolved by the
- * name its {@code npc { }} declaration gave it (see {@code NpcLookup}). Same shape and discipline as
- * {@code scripting.command.BuiltinStoryCommands}: plain {@code @StoryCommand}-annotated static
- * methods, first parameter always {@code ServerPlayer} (required by {@code StoryCommandDiscovery}),
- * second parameter always the npc's own name — a bad name or a missing npc costs that one command
- * call, logged, never a thrown exception.
- */
 public final class NpcScriptCommands {
 
     private NpcScriptCommands() {
     }
-
-    // ---- lifecycle ----
 
     @StoryCommand("npc_spawn")
     public static void npcSpawn(ServerPlayer player, String name) {
         spawnFromTemplate(player, name, name);
     }
 
-    /**
-     * The other half of "reusable NPC templates" (see {@code NpcDeclNode#attributes()}'s own doc): a
-     * declared {@code npc "dragon_boss" { }} is a template, not a single living character — {@code
-     * npc_spawn} always treated "declared name" and "the one live instance" as the same string, which
-     * meant a second {@code npc_spawn "dragon_boss"} was always refused while the first was alive
-     * ({@code spawnFromTemplate}'s own duplicate-name check below). This just lets a script pick a
-     * distinct {@code instanceName} per spawn instead — every other {@code npc_*} command already keys
-     * off that name via {@code NpcLookup}/{@code scriptName()}, so two instances spawned this way are
-     * exactly as independently addressable as two separately-declared NPCs would be.
-     */
     @StoryCommand("npc_spawn_as")
     public static void npcSpawnAs(ServerPlayer player, String templateName, String instanceName) {
         spawnFromTemplate(player, templateName, instanceName);
@@ -91,9 +71,6 @@ public final class NpcScriptCommands {
         npc.setModelName(definition.model());
         npc.setBehavior(definition.behavior());
         npc.setScriptName(instanceName);
-        // Without this every script-spawned NPC fell through to vanilla's default Entity.getName(),
-        // which resolves to the raw, lang-file-less "entity.storymodengine.npc" translation key — a
-        // real bug, not a missing feature (the admin /sme npc name command already did this correctly).
         npc.setCustomName(Component.literal(definition.displayName()));
         npc.setCustomNameVisible(true);
         if (definition.skin() != null) {
@@ -102,6 +79,7 @@ public final class NpcScriptCommands {
         for (NpcAttributeSpec spec : definition.attributes()) {
             applyAttribute(npc, spec.attributeId(), spec.value(), "npc_spawn");
         }
+        npc.setInventorySize(definition.inventorySize());
         level.addFreshEntity(npc);
         NpcLookup.register(level, instanceName, npc.getUUID());
     }
@@ -116,15 +94,6 @@ public final class NpcScriptCommands {
         npc.discard();
     }
 
-    // ---- movement ----
-
-    /**
-     * When called from a {@code sequence}/{@code trigger} body, {@code SequenceCompiler} compiles
-     * this call specially (see {@code compileAwaitableMoveTo}) into a suspending {@code Flow} step
-     * that waits for arrival before the script continues — this method itself stays exactly what it
-     * was: fire off the move and return. From a dialogue action/choice body (which can't suspend at
-     * all) it's still plain fire-and-forget, unchanged.
-     */
     @StoryCommand("npc_move_to")
     public static void npcMoveTo(ServerPlayer player, String name, double x, double y, double z) {
         NpcEntity npc = resolve(player, name, "npc_move_to");
@@ -157,11 +126,6 @@ public final class NpcScriptCommands {
         npc.beginMovementChannel();
     }
 
-    // ---- look ----
-    // Already a channel: setLookOverridePlayer/setLookOverridePos (NpcEntity.java) each null the
-    // other's field, so a new look command always fully supersedes whichever one was active — no
-    // separate cancel step needed here, unlike movement.
-
     @StoryCommand("npc_look_at_player")
     public static void npcLookAtPlayer(ServerPlayer player, String name) {
         NpcEntity npc = resolve(player, name, "npc_look_at_player");
@@ -189,8 +153,6 @@ public final class NpcScriptCommands {
         npc.clearLookOverride();
     }
 
-    // ---- identity / attributes ----
-
     @StoryCommand("npc_set_name")
     public static void npcSetName(ServerPlayer player, String name, String displayName) {
         NpcEntity npc = resolve(player, name, "npc_set_name");
@@ -201,7 +163,6 @@ public final class NpcScriptCommands {
         npc.setCustomNameVisible(true);
     }
 
-    /** Generic by-registry-id setter — mirrors HollowEngine's own {@code setAttributes}: base value only, no fixed property list, works for anything {@link ForgeRegistries#ATTRIBUTES} knows about. */
     @StoryCommand("npc_set_attribute")
     public static void npcSetAttribute(ServerPlayer player, String name, String attributeId, double value) {
         NpcEntity npc = resolve(player, name, "npc_set_attribute");
@@ -211,7 +172,6 @@ public final class NpcScriptCommands {
         applyAttribute(npc, attributeId, value, "npc_set_attribute");
     }
 
-    /** Shared by {@code npc_set_attribute} above and {@code spawnFromTemplate}'s bulk apply of a template's own declared {@code attribute} lines — same resolve-and-set logic either way. */
     private static void applyAttribute(NpcEntity npc, String attributeId, double value, String command) {
         Attribute attribute = ForgeRegistries.ATTRIBUTES.getValue(id(attributeId));
         if (attribute == null) {
@@ -226,16 +186,12 @@ public final class NpcScriptCommands {
         instance.setBaseValue(value);
     }
 
-    // ---- teleport ----
-
     @StoryCommand("npc_teleport")
     public static void npcTeleport(ServerPlayer player, String name, double x, double y, double z) {
         NpcEntity npc = resolve(player, name, "npc_teleport");
         if (npc == null) {
             return;
         }
-        // A path/follow target computed for the old position makes no sense after the jump — same
-        // reasoning as every other movement command, this one was just missing it.
         npc.beginMovementChannel();
         npc.teleportTo(x, y, z);
     }
@@ -270,8 +226,6 @@ public final class NpcScriptCommands {
             EngineLog.channel("Npc").warn("npc_teleport_dimension: no loaded dimension '{}'", dimensionId);
             return;
         }
-        // changeDimension returns a NEW entity instance and discards npc — the name index must follow
-        // the new instance, or every later npc_* command for this name would silently stop resolving.
         ServerLevel sourceLevel = player.serverLevel();
         Entity moved = npc.changeDimension(targetLevel);
         if (moved instanceof NpcEntity movedNpc) {
@@ -282,8 +236,6 @@ public final class NpcScriptCommands {
             EngineLog.channel("Npc").error("npc_teleport_dimension: '{}': dimension change did not return the moved entity", name);
         }
     }
-
-    // ---- items ----
 
     @StoryCommand("npc_give_main_hand")
     public static void npcGiveMainHand(ServerPlayer player, String name, String itemId, int count) {
@@ -308,7 +260,6 @@ public final class NpcScriptCommands {
         npc.setItemSlot(slot, new ItemStack(item, count));
     }
 
-    /** "From this NPC," narratively — mechanically the same robust give/drop-on-overflow {@code give} already does for the player-only case. */
     @StoryCommand("npc_drop_item")
     public static void npcDropItem(ServerPlayer player, String name, String itemId, int count) {
         NpcEntity npc = resolve(player, name, "npc_drop_item");
@@ -326,13 +277,6 @@ public final class NpcScriptCommands {
         }
     }
 
-    // ---- blocks ----
-
-    // double, not int — floored below via BlockPos.containing. A block position is naturally
-    // integer, but every other coordinate-taking command here (npc_move_to/npc_teleport/...) takes
-    // a double, and a script author's most natural source of a position is a player's own fractional
-    // F3 coordinates — an int-only version would reject those with a confusing type error instead of
-    // just floor-and-go the way vanilla's own block-position code always does.
     @StoryCommand("npc_destroy_block")
     public static void npcDestroyBlock(ServerPlayer player, String name, double x, double y, double z) {
         NpcEntity npc = resolve(player, name, "npc_destroy_block");
@@ -340,21 +284,11 @@ public final class NpcScriptCommands {
             return;
         }
         BlockPos pos = BlockPos.containing(x, y, z);
-        // destroyBlock returns false and does nothing at all when the target is already air (verified
-        // against the decompiled source — no other failure mode exists in that method) — silent
-        // otherwise, so this is the one place worth logging: a wrong/rounded position is the most
-        // likely reason a script author sees "nothing happened."
         if (!player.serverLevel().destroyBlock(pos, true, npc, Block.UPDATE_ALL)) {
             EngineLog.channel("Npc").warn("npc_destroy_block: nothing at {} (already air) — nothing to destroy", pos);
         }
     }
 
-    /**
-     * Deliberately scoped to lever/button/door — vanilla's generic {@code BlockState.use} wants a
-     * real {@code Player}, but none of these three concrete blocks actually need one for the toggle
-     * itself (verified against the decompiled source), so a non-player mob calls the block-specific
-     * toggle directly rather than faking a player. Any other block type logs and no-ops.
-     */
     @StoryCommand("npc_use_block")
     public static void npcUseBlock(ServerPlayer player, String name, double x, double y, double z) {
         NpcEntity npc = resolve(player, name, "npc_use_block");
@@ -376,13 +310,6 @@ public final class NpcScriptCommands {
         }
     }
 
-    /**
-     * The real, tool-aware sibling of {@code npc_destroy_block} above — that one stays instant and
-     * always-succeeds (legitimate for a scripted "wall crumbles on cue" beat), this one walks to the
-     * block and breaks it through actual vanilla destroy-progress physics (see {@code
-     * NpcDestroyBlockGoal}), respecting {@code requireCorrectTool} as a pre-flight-only gate exactly
-     * like HollowEngine's own {@code startDestroyBlock(requireCorrectTool = true)}.
-     */
     @StoryCommand("npc_break_block")
     public static void npcBreakBlock(ServerPlayer player, String name, double x, double y, double z, boolean requireCorrectTool) {
         NpcEntity npc = resolve(player, name, "npc_break_block");
@@ -395,15 +322,6 @@ public final class NpcScriptCommands {
         npc.ensureDestroyBlockGoal();
     }
 
-    /**
-     * Walks the NPC to the target the same way {@code npc_break_block} does, then places whatever
-     * block item is actually in its main hand — not an {@code itemId} parameter that would silently
-     * swap the hand's contents for the placement. A script that wants a specific block placed gives it
-     * to the NPC first ({@code npc_give_main_hand}), the same "the NPC acts with what it's actually
-     * holding" rule {@code npc_set_combat_weapon} already follows for weapons. See {@code
-     * NpcPlaceBlockGoal} for the walk/animate/place sequence and how the placed item is actually
-     * consumed from the hand stack.
-     */
     @StoryCommand("npc_place_block")
     public static void npcPlaceBlock(ServerPlayer player, String name, double x, double y, double z, String facing) {
         NpcEntity npc = resolve(player, name, "npc_place_block");
@@ -421,8 +339,6 @@ public final class NpcScriptCommands {
         npc.ensurePlaceBlockGoal();
     }
 
-    // ---- scripted combat weapon (npc_set_combat_weapon / npc_clear_combat_weapon) ----
-
     @StoryCommand("npc_set_combat_weapon")
     public static void npcSetCombatWeapon(ServerPlayer player, String name, String itemId, boolean restorePrevious) {
         NpcEntity npc = resolve(player, name, "npc_set_combat_weapon");
@@ -432,7 +348,6 @@ public final class NpcScriptCommands {
         npc.setCombatWeapon(itemId, restorePrevious);
     }
 
-    /** Turns the auto-draw behavior off going forward — does not undo a weapon already drawn, same "turns the behavior off, doesn't undo its effect" precedent as {@code npc_stop_collect}. */
     @StoryCommand("npc_clear_combat_weapon")
     public static void npcClearCombatWeapon(ServerPlayer player, String name) {
         NpcEntity npc = resolve(player, name, "npc_clear_combat_weapon");
@@ -441,8 +356,6 @@ public final class NpcScriptCommands {
         }
         npc.clearCombatWeapon();
     }
-
-    // ---- combat target ----
 
     @StoryCommand("npc_set_target")
     public static void npcSetTarget(ServerPlayer player, String name, String targetPlayerName) {
@@ -455,7 +368,6 @@ public final class NpcScriptCommands {
             EngineLog.channel("Npc").warn("npc_set_target: no online player named '{}'", targetPlayerName);
             return;
         }
-        // Without this, a STATIONARY npc stores the target and does nothing — no goal reads the field.
         npc.ensureAttackGoal();
         npc.setTarget(target);
     }
@@ -469,7 +381,6 @@ public final class NpcScriptCommands {
         npc.setTarget(null);
     }
 
-    /** The entire {@code requestItems} feature: vanilla's own {@code Mob.aiStep()} already scans for and picks up nearby dropped items every tick once this is true — no custom goal needed. */
     @StoryCommand("npc_set_pickup")
     public static void npcSetPickup(ServerPlayer player, String name, boolean enabled) {
         NpcEntity npc = resolve(player, name, "npc_set_pickup");
@@ -478,13 +389,6 @@ public final class NpcScriptCommands {
         }
         npc.setCanPickUpLoot(enabled);
     }
-
-    // ---- active item collection (npc_collect_items / npc_stop_collect) ----
-    // A separate channel-aware upgrade from npc_set_pickup above: that one only enables vanilla's
-    // passive touch-based pickup, this one actively seeks a matching dropped item within radius and
-    // walks to it (see NpcCollectItemsGoal), reserving it via ItemClaims so two NPCs never converge
-    // on the same stack. Pickup itself still happens passively once close enough — auto-enabling it
-    // here means a script author doesn't also have to remember npc_set_pickup.
 
     @StoryCommand("npc_collect_items")
     public static void npcCollectItems(ServerPlayer player, String name, String itemId, double radius) {
@@ -508,11 +412,6 @@ public final class NpcScriptCommands {
         npc.setCollectFilter(null);
         npc.beginMovementChannel();
     }
-
-    // ---- animation ----
-    // Already a channel too: npc_play_once/npc_play_freeze/npc_play_looped/npc_stop_animation all
-    // write the same ANIMATION/ANIMATION_MODE synced fields (see playClip below), so a new one always
-    // fully replaces whatever clip was playing.
 
     @StoryCommand("npc_play_once")
     public static void npcPlayOnce(ServerPlayer player, String name, String clip) {
@@ -551,8 +450,6 @@ public final class NpcScriptCommands {
         npc.setAnimationMode(mode);
         npc.setAnimation(clip);
     }
-
-    // ---- helpers ----
 
     private static ResourceLocation id(String raw) {
         return raw.contains(":") ? new ResourceLocation(raw) : new ResourceLocation("minecraft", raw);

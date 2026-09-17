@@ -15,13 +15,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.registries.ForgeRegistries;
 
-/**
- * The engine's own {@code give}/{@code teleport}/{@code play_sound}/{@code spawn}/{@code set_block}
- * commands — plain {@code @StoryCommand}-annotated static methods, discovered and dispatched through
- * the exact same {@code StoryCommandDiscovery}/{@code StoryCommandRegistry} path a mod author's own
- * commands go through. Unqualified item/entity/block/sound ids default to the {@code minecraft}
- * namespace (see {@code ScriptingRegistryFacade#contentId}).
- */
 public final class BuiltinStoryCommands {
 
     private BuiltinStoryCommands() {

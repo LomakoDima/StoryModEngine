@@ -8,24 +8,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Renames existing nodes to the engine's bone-name vocabulary, for a model that already has a real
- * hierarchy — unlike the flat exports {@link ModelRig} rebuilds from scratch. Nothing about the tree
- * changes: children, transforms, meshes all stay exactly where they were; only the handful of pivot
- * nodes {@code HumanoidPoser} looks up by name get relabelled.
- *
- * <p>Exists because a rigger names groups however reads naturally in their own tool ({@code
- * "LeftArm"}, {@code "Body"}), while {@code HumanoidBones} is the fixed vocabulary the engine
- * animates by. Running {@link ModelRig} on a model like this instead would discard its already-
- * correct hierarchy to rebuild an equivalent one from a member list — strictly more work for a worse
- * result.
- */
 public final class ModelAliases {
 
     private ModelAliases() {
     }
 
-    /** @param aliases engine bone name (e.g. {@code "leftArm"}) to this model's actual node name (e.g. {@code "LeftArm"}) */
     public static ModelDefinition apply(ModelDefinition source, Map<String, String> aliases) {
         if (aliases.isEmpty()) {
             return source;

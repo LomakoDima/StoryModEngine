@@ -8,23 +8,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Reinterprets a wrapped {@link Flow}'s failure according to a {@link FailurePolicy} — a small
- * wrapper any {@code Flow} can be composed with, rather than a parameter baked into {@code
- * Sequence}, so policy stays orthogonal to control flow. Built via {@code Flow.withPolicy}/{@code
- * Flow.retry}/{@code Flow.fallback}.
- *
- * <p><b>Persistence</b>: like {@code Sequence}/{@code Selector}, restore resumes exactly where the
- * node was — a {@code RETRY} in progress continues at the same attempt number, and a policy running
- * its {@code FALLBACK} branch resumes the fallback rather than restarting the primary. This needs
- * one extra bit of state beyond "which child" ({@code Sequence}'s single active-index model isn't
- * enough — {@code attempt} and "primary vs. fallback" both have to survive too), so the child index
- * written into the path doubles as that encoding rather than indexing into an actual list of
- * children (this node only ever has two: {@link #primary}/{@link #fallback}): a non-negative index
- * {@code n} means "running {@link #primary}, this is attempt {@code n + 1}"; {@code -1} means
- * "running {@link #fallback}". Nothing outside this class ever reads that index as a list position,
- * so the encoding is a private implementation detail.
- */
 public final class PolicyNode extends Node {
 
     private final FailurePolicy policy;
@@ -56,7 +39,6 @@ public final class PolicyNode extends Node {
             case COMPLETED -> complete();
             case FAILED -> handleFailure(context);
             default -> {
-                // still RUNNING — nothing to do this tick
             }
         }
     }

@@ -25,14 +25,6 @@ import com.dimalab.storymodengine.client.ui.size
 import com.dimalab.storymodengine.client.ui.tint
 import com.dimalab.storymodengine.client.ui.width
 
-/**
- * Example/reference content, not part of the framework — a check of image rendering, using vanilla
- * textures whose real sizes were read from the 1.20.1 client jar.
- *
- * Top row: one 16x32 painting in three 72x72 boxes, one per fit mode. Bottom row: a 16x16 texture at
- * natural size, the 1024x256 title logo given only a width (its height must come out at a quarter of
- * it), and a tinted, rounded, half-faded block.
- */
 @UiScreen("image_test")
 fun defineImageTest(): UiScreenDefinition = UiScreenDefinition(
     id = "image_test",

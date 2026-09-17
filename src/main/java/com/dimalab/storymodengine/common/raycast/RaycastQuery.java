@@ -21,28 +21,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
-/**
- * A fluent, mutable raycast builder — what {@link Raycast#from} returns. Every chain method mutates
- * and returns {@code this} (the same pattern {@code QuestDefinition.Builder} already uses), and
- * {@link #cast()} is the only thing that actually touches the world. Nothing here is a new physics
- * engine: block resolution is one {@code Level#clip(ClipContext)} call (the exact primitive {@code
- * cinematic.client.CameraCollision} and vanilla's own {@code Camera#getMaxZoom} already use), and
- * entity resolution is vanilla's own {@code ProjectileUtil.getEntityHitResult} (the exact primitive
- * every vanilla projectile/fishing-rod/spectral-arrow raycast already uses) — this class only
- * composes those two into one query with a readable builder in front, per {@code ARCHITECTURE.md}'s
- * "engine wraps vanilla, never replaces it" principle.
- *
- * <p><b>Block filter semantics</b> ({@link #blockFilter}): applies to the single nearest solid hit,
- * not a "skip past non-matching blocks and keep looking" scan — vanilla's collision API has no
- * built-in primitive for that, and hand-rolling one would mean re-implementing voxel traversal
- * (explicitly out of scope). This is also the physically honest behavior: a ray genuinely can't see
- * through an opaque block it doesn't care about to find one it does further along, the same way a
- * player can't see through a stone wall to spot ore behind it.
- *
- * <p><b>{@code .all()}</b> is only offered in {@link #entities()} mode for the same reason — vanilla
- * exposes no "every block along this ray" primitive, but {@code Level#getEntities} +
- * {@code AABB#clip} naturally support enumerating every matching entity.
- */
 public final class RaycastQuery {
 
     private static final double DEFAULT_DEBUG_SPACING = 0.5;
@@ -70,15 +48,11 @@ public final class RaycastQuery {
         this.fromEntity = fromEntity;
     }
 
-    // ---- source ----
-
-    /** Explicit direction (normalized internally) — still needs {@link #distance(double)} to know how far. */
     public RaycastQuery direction(Vec3 direction) {
         this.direction = direction.normalize();
         return this;
     }
 
-    /** Sets both direction and distance from an explicit end point — works from any {@link Raycast#from} source, including an entity's eye position. */
     public RaycastQuery to(Vec3 end) {
         Vec3 delta = end.subtract(start);
         double length = delta.length();
@@ -91,8 +65,6 @@ public final class RaycastQuery {
         this.distance = distance;
         return this;
     }
-
-    // ---- mode ----
 
     public RaycastQuery blocks() {
         this.mode = RaycastMode.BLOCKS;
@@ -109,21 +81,16 @@ public final class RaycastQuery {
         return this;
     }
 
-    // ---- block options (ClipContext, hidden behind names that don't require knowing it exists) ----
-
-    /** Collision shape — what a player/entity would actually bump into. The default. */
     public RaycastQuery collision() {
         this.blockShape = ClipContext.Block.COLLIDER;
         return this;
     }
 
-    /** Outline shape — the selection/highlight box (e.g. a fence's thin post, not its full collision box). */
     public RaycastQuery outline() {
         this.blockShape = ClipContext.Block.OUTLINE;
         return this;
     }
 
-    /** Visual shape — what's actually rendered (e.g. tripwire, which has no collision but *is* visually clippable). */
     public RaycastQuery visual() {
         this.blockShape = ClipContext.Block.VISUAL;
         return this;
@@ -144,16 +111,10 @@ public final class RaycastQuery {
         return this;
     }
 
-    /**
-     * Only accepts the nearest solid hit if it satisfies {@code filter} — otherwise the cast reports
-     * a miss. See this class's own doc for why this isn't a "skip past and keep scanning" filter.
-     */
     public RaycastQuery blockFilter(Predicate<BlockState> filter) {
         this.blockFilter = this.blockFilter == null ? filter : this.blockFilter.and(filter);
         return this;
     }
-
-    // ---- entity options ----
 
     public RaycastQuery exclude(Entity... entities) {
         for (Entity entity : entities) {
@@ -167,17 +128,13 @@ public final class RaycastQuery {
         return this;
     }
 
-    /** Sugar for {@code filter(type::isInstance)}. */
     public RaycastQuery filter(Class<? extends Entity> type) {
         return filter(type::isInstance);
     }
 
-    /** Sugar for {@code filter(LivingEntity.class)}. */
     public RaycastQuery livingEntities() {
         return filter(net.minecraft.world.entity.LivingEntity.class);
     }
-
-    // ---- debug visualization (vanilla particles only — see RaycastDebug) ----
 
     public RaycastQuery debug() {
         return debug(ParticleTypes.END_ROD);
@@ -193,8 +150,6 @@ public final class RaycastQuery {
         return this;
     }
 
-    // ---- execution ----
-
     public RaycastResult cast() {
         requireReady();
         Vec3 end = start.add(direction.scale(distance));
@@ -209,7 +164,6 @@ public final class RaycastQuery {
         return result;
     }
 
-    /** Every matching entity along the ray, nearest first — only valid in {@link #entities()} mode. */
     public List<RaycastResult> all() {
         if (mode != RaycastMode.ENTITIES) {
             throw new UnsupportedOperationException(

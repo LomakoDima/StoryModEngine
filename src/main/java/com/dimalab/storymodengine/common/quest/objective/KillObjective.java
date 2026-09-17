@@ -4,7 +4,6 @@ import com.dimalab.storymodengine.common.flow.Flow;
 import com.dimalab.storymodengine.common.quest.bridgeevent.EntityKilledEvent;
 import net.minecraft.resources.ResourceLocation;
 
-/** {@code Objective.kill(entityTypeId, count)} — see {@code event.bridge.MinecraftEventBridge#onLivingDeath} for the underlying event source. */
 final class KillObjective implements Objective {
 
     private final String id;

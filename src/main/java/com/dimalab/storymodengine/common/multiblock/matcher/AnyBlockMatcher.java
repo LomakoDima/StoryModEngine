@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Matches anything — a "don't care" cell. Stateless, so one shared instance is enough (see {@link #INSTANCE}). */
 public final class AnyBlockMatcher implements PatternMatcher {
 
     public static final AnyBlockMatcher INSTANCE = new AnyBlockMatcher();

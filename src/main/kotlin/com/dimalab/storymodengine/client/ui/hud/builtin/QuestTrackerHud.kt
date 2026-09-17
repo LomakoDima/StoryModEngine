@@ -34,15 +34,10 @@ internal val QuestTrackerHudDefinition = UiHudDefinition("storymodengine:quest_t
 
 private data class TrackedQuest(val id: String, val title: String, val objectives: List<String>)
 
-/**
- * The active quests and their open objectives, top-left — read from the client's copy of the quest progress the
- * capability sync delivers, exactly what the old `QuestTrackerOverlay` read. Decides nothing, sends nothing.
- */
 @Composable
 private fun QuestTrackerHud() {
     var quests by remember { mutableStateOf(emptyList<TrackedQuest>()) }
     LaunchedEffect(Unit) {
-        // The progress data is not Compose state, so it is sampled each frame and written only when it changed.
         while (isActive) {
             withFrameNanos { }
             val next = activeQuests()

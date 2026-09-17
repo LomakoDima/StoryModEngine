@@ -11,14 +11,6 @@ import net.minecraftforge.forgespi.language.ModFileScanData;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 
-/**
- * Byte-for-byte the same shape as {@code quest.discovery.QuestDiscovery}/{@code
- * flow.discovery.FlowDiscovery} — scans every {@code @AutoTrigger public static final Trigger}
- * field via the mod's own {@code ModFileScanData}, no manual registration anywhere. The one addition
- * over the {@code QuestDiscovery} template: after registering into {@link TriggerRegistry}, it also
- * calls {@link TriggerSystem#arm} so an {@code EVENT} trigger's {@code EventBus} subscription exists
- * from the moment discovery finishes, not lazily on first use.
- */
 public final class TriggerDiscovery {
 
     private static final org.objectweb.asm.Type AUTO_TRIGGER = org.objectweb.asm.Type.getType(AutoTrigger.class);

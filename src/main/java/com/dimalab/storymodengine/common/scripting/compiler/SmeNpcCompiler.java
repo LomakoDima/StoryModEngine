@@ -10,17 +10,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Locale;
 
-/**
- * {@code npc "<name>" { ... }} → {@link NpcDefinition} — named {@code SmeNpcCompiler} for the same
- * reason {@code SmeQuestCompiler} is (builds the definition from AST; nothing else in this codebase
- * shares the simple name {@code NpcCompiler}).
- *
- * <p>{@code onInteract}'s body compiles to a {@link Flow} exactly like a {@code trigger { run { } }}
- * body does (see {@link SequenceCompiler}), then registers it into {@link FlowRegistry} under a
- * synthetic id derived from the npc's own name — {@link NpcDefinition} keeps only that id, not the
- * raw {@code Flow}, so {@code NpcEntity.mobInteract} starts it the same way any other named flow
- * starts, through {@code FlowManager.start(id, player)}.
- */
 public final class SmeNpcCompiler {
 
     private SmeNpcCompiler() {
@@ -48,7 +37,8 @@ public final class SmeNpcCompiler {
                 node.attributes(),
                 new Vec3(node.x(), node.y(), node.z()),
                 onInteractFlowId,
-                onShiftInteractFlowId);
+                onShiftInteractFlowId,
+                node.inventorySize());
     }
 
     private static NpcBehavior parseBehavior(String text) {
@@ -62,7 +52,6 @@ public final class SmeNpcCompiler {
         }
     }
 
-    /** Folds a display name into a valid {@link ResourceLocation} path — the same "sanitize, don't reject" convention {@code MaterialData#textureKeyFor} already uses for a model's own path. */
     private static String sanitize(String raw) {
         StringBuilder sanitized = new StringBuilder(raw.length());
         for (char c : raw.toLowerCase(Locale.ROOT).toCharArray()) {

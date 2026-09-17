@@ -10,12 +10,6 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.annotation.ElementType;
 
-/**
- * Finds every {@code @Packet} record in one mod's own jar via Forge's annotation scan data — the
- * exact same {@code ModFileScanData} mechanism {@code ContentDiscovery} already uses for {@code
- * @AutoContent} fields, here filtered to {@link ElementType#TYPE} instead of {@code FIELD}. Runs
- * once per mod, synchronously, before {@code NetworkBootstrap} builds that mod's channel.
- */
 public final class PacketDiscovery {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PacketDiscovery.class);
@@ -24,7 +18,6 @@ public final class PacketDiscovery {
     private PacketDiscovery() {
     }
 
-    /** Scans {@code modId}'s own jar for {@code @Packet} records and builds a registry for them. */
     public static PacketRegistry run(String modId) {
         PacketRegistry registry = new PacketRegistry();
         ModFileScanData scanData = ModList.get().getModFileById(modId).getFile().getScanResult();

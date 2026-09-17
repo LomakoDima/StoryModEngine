@@ -4,7 +4,6 @@ import com.dimalab.storymodengine.common.flow.Flow;
 import com.dimalab.storymodengine.common.quest.bridgeevent.EntityInteractionEvent;
 import net.minecraft.resources.ResourceLocation;
 
-/** {@code Objective.talkTo(entityTypeId)} — a plain "right-clicked this entity" trigger, deliberately simpler than {@link DialogueObjective} (which actually runs a full Dialogue). */
 final class TalkToObjective implements Objective {
 
     private final String id;

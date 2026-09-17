@@ -9,13 +9,6 @@ import com.dimalab.storymodengine.common.ui.network.PatchUiDataPacket
 import com.dimalab.storymodengine.common.ui.network.ShowUiHudPacket
 import net.minecraft.client.Minecraft
 
-/**
- * The single client-side driver reacting to this framework's Clientbound packets — mirrors
- * `shop.ClientShopPlayer`'s own role. `@JvmStatic` so the Java packet-handler records
- * (`OpenUiScreenPacket`/`ShowUiHudPacket`/`PatchUiDataPacket`/`CloseUiPacket`) can call these as plain static methods,
- * exactly like calling any other Java utility class. A session id belongs either to the open screen or to a shown HUD
- * overlay, so patches and closes go to whichever holds it.
- */
 object ClientUiPlayer {
 
     @JvmStatic

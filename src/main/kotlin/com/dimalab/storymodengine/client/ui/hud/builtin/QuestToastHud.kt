@@ -11,10 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.dimalab.storymodengine.client.ui.AnimatedVisibility
 import com.dimalab.storymodengine.client.ui.Box
+import com.dimalab.storymodengine.client.ui.elevation
 import com.dimalab.storymodengine.client.ui.Column
 import com.dimalab.storymodengine.client.ui.LocalUiTheme
 import com.dimalab.storymodengine.client.ui.Modifier
 import com.dimalab.storymodengine.client.ui.Row
+import com.dimalab.storymodengine.client.ui.RichText
 import com.dimalab.storymodengine.client.ui.Text
 import com.dimalab.storymodengine.client.ui.UiAlign
 import com.dimalab.storymodengine.client.ui.UiLength
@@ -35,7 +37,6 @@ import com.dimalab.storymodengine.client.ui.textWrap
 import com.dimalab.storymodengine.client.ui.withAlpha
 import kotlinx.coroutines.isActive
 
-/** The quest notifications on screen, oldest first. `QuestToast.show` adds to them. */
 object ClientQuestToasts {
 
     class Toast(val id: Long, val message: String)
@@ -61,7 +62,6 @@ object ClientQuestToasts {
 
 internal val QuestToastHudDefinition = UiHudDefinition("storymodengine:quest_toasts", UiHudLayer.ABOVE_HUD) { QuestToastHud() }
 
-/** Quest notifications, top-right: each slides in, stays a few seconds and slides out again. */
 @Composable
 private fun QuestToastHud() {
     if (ClientQuestToasts.toasts.isEmpty()) {
@@ -83,7 +83,6 @@ private fun ToastView(toast: ClientQuestToasts.Toast) {
     val theme = LocalUiTheme.current
     var visible by remember { mutableStateOf(true) }
     LaunchedEffect(toast.id) {
-        // Counted in frames: the composition runs on an unconfined dispatcher, where delay() would resume off the client thread.
         waitNanos(HOLD_NANOS)
         visible = false
         waitNanos(EXIT_NANOS)
@@ -97,10 +96,11 @@ private fun ToastView(toast: ClientQuestToasts.Toast) {
                 .alignItems(UiAlign.START, UiAlign.CENTER)
                 .borderRadius(6f)
                 .background(0xE0161A22.toInt())
-                .border(1f, withAlpha(theme.colors.accent, 0x70), 6f),
+                .border(1f, withAlpha(theme.colors.accent, 0x70), 6f)
+                .then(theme.elevation(2)),
         ) {
             Box(modifier = Modifier.size(UiLength.Px(3f), UiLength.Px(12f)).borderRadius(1.5f).background(theme.colors.accent).align(UiAlign.START, UiAlign.CENTER))
-            Text(toast.message, modifier = Modifier.foreground(theme.colors.text).textWrap(false))
+            RichText(toast.message, modifier = Modifier.foreground(theme.colors.text).textWrap(false))
         }
     }
 }
@@ -108,7 +108,6 @@ private fun ToastView(toast: ClientQuestToasts.Toast) {
 private suspend fun waitNanos(nanos: Long) {
     val start = withFrameNanos { it }
     while (kotlin.coroutines.coroutineContext.isActive && withFrameNanos { it } - start < nanos) {
-        // Waiting.
     }
 }
 

@@ -7,12 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * One imported model — format-agnostic (nothing here or below mentions glTF; {@code
- * common.model.gltf} is the only code that reads the actual file format). Immutable and shared: one
- * instance per loaded file, and every {@code client.model.ModelInstance} playing it keeps its own
- * runtime state, never mutating this.
- */
 public final class ModelDefinition {
 
     private final ResourceLocation id;
@@ -27,7 +21,6 @@ public final class ModelDefinition {
         this(id, roots, animations, ModelMetadata.EMPTY);
     }
 
-    /** @param metadata the source model's own {@code .smemeta} — carried along so a rig/alias rebuild doesn't drop it. */
     public ModelDefinition(ResourceLocation id, List<ModelNode> roots, List<AnimationClip> animations, ModelMetadata metadata) {
         this.id = id;
         this.roots = List.copyOf(roots);
@@ -66,7 +59,6 @@ public final class ModelDefinition {
         return roots;
     }
 
-    /** Every node of the whole hierarchy, flattened once at construction — parents always before their children. */
     public List<ModelNode> allNodes() {
         return allNodes;
     }
@@ -116,27 +108,6 @@ public final class ModelDefinition {
         return count;
     }
 
-    /**
-     * Which draw path this model's unskinned, non-morphed primitives should use — computed once, on
-     * first call, and cached for the lifetime of this (shared, immutable) instance, exactly like the
-     * "one decision per model, not per frame or per instance" HollowEngine itself makes (architecture
-     * reference only — see {@link RenderPath}'s own doc for the two paths this chooses between). {@code
-     * metadata().forceRenderPath()} — a {@code .smemeta} {@code "forceRenderPath"} override — always
-     * wins when present, skipping the heuristic below entirely; see that field's own doc for why one is
-     * needed at all: the heuristic is a static, per-model guess that can't know how many entities will
-     * ever wear this model at once, and gets it backwards for exactly that "many instances of one
-     * model" case (a crowd of NPCs) — confirmed in practice against a 46-tiny-primitive humanoid model
-     * driven to single-digit fps by 100 concurrent BATCHING-path instances, resolved by pinning it to
-     * {@code PIPELINE} instead.
-     *
-     * <p>Formula ported from HE, over the count/total-cubes/average-cubes of eligible primitives only
-     * (skinned or morphed primitives never consult this — see {@code ModelRenderer#renderNode} — so
-     * they're excluded from the average rather than skewing it): {@code BATCHING} if
-     * {@code count >= 48}, or ({@code count >= 24} and {@code avgCubes <= 4}), or ({@code count >= 16}
-     * and {@code totalCubes >= 128} and {@code avgCubes <= 8}); {@code PIPELINE} otherwise. The
-     * specific numbers aren't explained by a comment in HE either — they're carried over as tuned
-     * constants, not re-derived.
-     */
     public RenderPath renderPath() {
         if (metadata.hasForceRenderPath()) {
             return metadata.forceRenderPath();

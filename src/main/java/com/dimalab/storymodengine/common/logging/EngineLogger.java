@@ -10,25 +10,6 @@ import org.slf4j.helpers.MessageFormatter;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * A named logging channel — one source/module tag, one console logger, one independent level
- * filter. {@link EngineLog} is just the pre-built channel named {@code "StoryModEngine"}; any
- * other mod gets the exact same capability with {@code EngineLogger.of("TheirModName")}, which is
- * the whole point of keeping this class (and the rest of {@code logging}) free of any dependency
- * on {@code content}/{@code resource}/{@code math} or StoryModEngine's own modid — see
- * {@code ARCHITECTURE.md}.
- *
- * <p>Console output goes through a plain {@code org.slf4j.Logger} named after the channel — Log4j2's
- * own pattern layout already brackets the logger name in every line Minecraft/Forge prints (the
- * same mechanism behind every existing {@code [modid/CATEGORY]} line in the log), so channel
- * identification in the console/log file comes for free rather than being hand-formatted here.
- * Placeholder substitution ({@code "{}"}) reuses SLF4J's own {@code MessageFormatter} rather than a
- * bespoke templating step.
- *
- * <p>Thread-safe: {@link #setMinimumLevel} is a volatile write, the channel registry is a
- * {@code ConcurrentHashMap}, and the underlying SLF4J logger is thread-safe by contract. Chat
- * dispatch's own thread-safety is handled in {@link LogEntry}.
- */
 public final class EngineLogger {
 
     private static final Map<String, EngineLogger> CHANNELS = new ConcurrentHashMap<>();
@@ -44,7 +25,6 @@ public final class EngineLogger {
         this.minimumLevel = LoggingConfig.defaultLevel();
     }
 
-    /** Returns the channel named {@code name}, creating it on first use. Safe to call repeatedly — the same instance comes back every time. */
     public static EngineLogger of(String name) {
         return CHANNELS.computeIfAbsent(name, EngineLogger::new);
     }
@@ -61,7 +41,6 @@ public final class EngineLogger {
         return minimumLevel;
     }
 
-    /** How this channel's {@code [Name]: } prefix and message segment are styled in chat — {@link ChatTemplate#DEFAULT} unless set. */
     public void setChatTemplate(ChatTemplate template) {
         this.chatTemplate = template;
     }
@@ -94,7 +73,6 @@ public final class EngineLogger {
         return log(LogLevel.ERROR, message, args);
     }
 
-    /** Logs at ERROR with a stack trace attached to the console line — the chat message carries only {@code message}. */
     public LogEntry error(String message, Throwable cause) {
         if (!accepts(LogLevel.ERROR)) {
             return LogEntry.noop();

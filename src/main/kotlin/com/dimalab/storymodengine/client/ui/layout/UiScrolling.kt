@@ -1,11 +1,11 @@
 package com.dimalab.storymodengine.client.ui.layout
 
 import com.dimalab.storymodengine.client.ui.UiNode
+import com.dimalab.storymodengine.client.ui.UiScrollInfo
 import com.dimalab.storymodengine.client.ui.UiNodeType
 import kotlin.math.abs
 import kotlin.math.max
 
-/** One scrollbar of a scroll container, in the container's own unscrolled layout space. */
 class UiScrollbar(
     val vertical: Boolean,
     val trackX: Float,
@@ -24,7 +24,6 @@ class UiScrollbar(
 
     fun along(x: Float, y: Float): Float = if (vertical) y else x
 
-    /** Grown by [HIT_SLOP] on every side: a bar a few units thick is too thin to aim at exactly. */
     fun trackContains(x: Float, y: Float): Boolean =
         x >= trackX - HIT_SLOP && x < trackX + trackWidth + HIT_SLOP &&
                 y >= trackY - HIT_SLOP && y < trackY + trackHeight + HIT_SLOP
@@ -38,13 +37,6 @@ class UiScrollbar(
     }
 }
 
-/**
- * Scroll containers: how far each can travel, where it currently is, and its scrollbars.
- *
- * Scrolling is transform-only — children keep their layout positions and `layout/UiTransforms` shifts them back by the
- * offset. The wheel moves a *target* that the offset eases toward over [DURATION_MILLIS]; a scrollbar drag sets the
- * offset directly, since the thumb has to stay under the pointer.
- */
 object UiScrolling {
 
     const val WHEEL_STEP = 24f
@@ -55,10 +47,6 @@ object UiScrolling {
     private const val EPSILON = 0.01f
     private const val IDLE = Long.MIN_VALUE
 
-    /**
-     * Recomputes the range and advances easing of every scroll container under [root], and scrolls toward any node asking
-     * to be brought into view; runs after placement, before transforms.
-     */
     fun update(root: UiNode, nowMillis: Long) {
         update(root, nowMillis, null)
     }
@@ -69,7 +57,6 @@ object UiScrolling {
         if (scrolls) {
             updateContainer(node, nowMillis)
         }
-        // The container above is walked first, so its range is already current here.
         if (style.bringIntoView && container != null) {
             reveal(container, node, nowMillis)
         }
@@ -81,9 +68,7 @@ object UiScrolling {
         }
     }
 
-    /** Moves [container]'s target the least distance that shows [node] whole — nothing when it already is. */
     private fun reveal(container: UiNode, node: UiNode, nowMillis: Long) {
-        // Both rects are in layout space, where scrolled content keeps its unscrolled position.
         val view = container.layoutRect
         val target = node.layoutRect
         val targetX = if (container.style.scrollableHorizontal) {
@@ -107,14 +92,12 @@ object UiScrolling {
         else -> current
     }
 
-    /** Moves [node]'s target by a wheel step; false when it cannot move that way, so the wheel passes to an outer container. */
     fun scrollBy(node: UiNode, deltaX: Float, deltaY: Float, nowMillis: Long): Boolean {
         val targetX = (node.scrollTargetX + deltaX).coerceIn(0f, node.scrollRangeX)
         val targetY = (node.scrollTargetY + deltaY).coerceIn(0f, node.scrollRangeY)
         if (abs(targetX - node.scrollTargetX) < EPSILON && abs(targetY - node.scrollTargetY) < EPSILON) {
             return false
         }
-        // Easing restarts from where the content is right now, so a quick second notch accelerates instead of jumping.
         node.scrollStartX = node.scrollOffsetX
         node.scrollStartY = node.scrollOffsetY
         node.scrollTargetX = targetX
@@ -123,7 +106,6 @@ object UiScrolling {
         return true
     }
 
-    /** Sets an axis immediately, with no easing; a null axis keeps its current offset. */
     fun jumpTo(node: UiNode, x: Float?, y: Float?) {
         if (x != null) {
             node.scrollOffsetX = x.coerceIn(0f, node.scrollRangeX)
@@ -136,7 +118,6 @@ object UiScrolling {
         node.scrollStartedAt = IDLE
     }
 
-    /** The scrollbars [node] currently shows: one per axis that has somewhere to scroll, unless hidden by style. */
     fun scrollbars(node: UiNode): List<UiScrollbar> {
         val style = node.style
         if (!style.scrollbarVisible) {
@@ -151,7 +132,6 @@ object UiScrolling {
         val thickness = style.scrollbarThickness
         val bars = ArrayList<UiScrollbar>(2)
         if (vertical) {
-            // Stops short of the corner a horizontal bar would occupy.
             val trackLength = rect.height - MARGIN * 2f - (if (horizontal) thickness + MARGIN else 0f)
             if (trackLength > 0f) {
                 val trackX = rect.x + rect.width - thickness - MARGIN
@@ -187,11 +167,9 @@ object UiScrolling {
             contentRight = max(contentRight, childRect.x + childRect.width + child.style.marginRight)
             contentBottom = max(contentBottom, childRect.y + childRect.height + child.style.marginBottom)
         }
-        // The end padding belongs to the scrolled content, so the last row can be brought fully clear of the edge.
         node.scrollRangeX = if (style.scrollableHorizontal) max(0f, contentRight + style.paddingRight - (rect.x + rect.width)) else 0f
         node.scrollRangeY = if (style.scrollableVertical) max(0f, contentBottom + style.paddingBottom - (rect.y + rect.height)) else 0f
 
-        // Content that shrank must not leave the view stranded past its new end.
         node.scrollTargetX = node.scrollTargetX.coerceIn(0f, node.scrollRangeX)
         node.scrollTargetY = node.scrollTargetY.coerceIn(0f, node.scrollRangeY)
         if (node.scrollStartedAt != IDLE) {
@@ -205,6 +183,31 @@ object UiScrolling {
         }
         node.scrollOffsetX = node.scrollOffsetX.coerceIn(0f, node.scrollRangeX)
         node.scrollOffsetY = node.scrollOffsetY.coerceIn(0f, node.scrollRangeY)
+
+        val request = style.scrollRequest
+        if (request != null && request.serial != node.appliedScrollSerial) {
+            node.appliedScrollSerial = request.serial
+            if (request.animated) {
+                val deltaX = if (request.x != null) request.x - node.scrollTargetX else 0f
+                val deltaY = if (request.y != null) request.y - node.scrollTargetY else 0f
+                scrollBy(node, deltaX, deltaY, nowMillis)
+            } else {
+                jumpTo(node, request.x, request.y)
+            }
+        }
+
+        if (node.handlers.onScrollChanged.isNotEmpty()) {
+            val info = UiScrollInfo(
+                node.scrollOffsetX, node.scrollOffsetY,
+                (rect.width - style.paddingLeft - style.paddingRight).coerceAtLeast(0f),
+                (rect.height - style.paddingTop - style.paddingBottom).coerceAtLeast(0f),
+                node.scrollRangeX, node.scrollRangeY,
+            )
+            if (info != node.reportedScroll) {
+                node.reportedScroll = info
+                for (handler in node.handlers.onScrollChanged) handler(info)
+            }
+        }
     }
 
     private fun thumbLength(trackLength: Float, viewport: Float, range: Float): Float =

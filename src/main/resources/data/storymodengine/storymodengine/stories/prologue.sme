@@ -1,6 +1,3 @@
-// prologue.sme — the SME demo scenario: village entry -> trigger -> guard dialogue -> choice ->
-// reputation change -> quest start -> objectives -> completion -> cinematic -> next dialogue.
-
 story prologue {
 
     var village.reputation = 0

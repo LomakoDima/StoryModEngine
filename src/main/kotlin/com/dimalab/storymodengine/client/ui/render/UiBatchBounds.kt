@@ -1,16 +1,5 @@
 package com.dimalab.storymodengine.client.ui.render
 
-/**
- * Screen-space bounding box of whatever one batch is currently holding but has not drawn yet.
- *
- * The renderer runs two independent batches (boxes and textured quads) that each submit their own
- * GL draw, so whichever draws first ends up underneath. Rather than flushing on every switch between
- * them — which in a UI of labelled buttons would mean a draw call per widget — each batch only forces
- * the other to flush when the geometry being added actually lands on top of what the other is still
- * holding. Non-overlapping content keeps accumulating, and the invariant that falls out is useful on
- * its own: two pending batches never contain overlapping pixels, so at a full flush their relative
- * order cannot matter.
- */
 class UiBatchBounds {
 
     private var minX = Float.MAX_VALUE

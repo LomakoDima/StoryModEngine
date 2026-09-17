@@ -27,13 +27,6 @@ private const val PARAGRAPH =
     "The old gatekeeper squints at you. \"Nobody has opened the treasure vault in forty years, " +
         "and the last one who tried never came back.\""
 
-/**
- * Example/reference content, not part of the framework — a check of text wrapping.
- *
- * The same paragraph in three fixed-width boxes, one per alignment, then a single wide line that
- * exercises the two cases word wrapping alone does not: explicit newlines, and a word too long to fit
- * on any line, which has to be broken mid-word rather than left to overflow.
- */
 @UiScreen("text_test")
 fun defineTextTest(): UiScreenDefinition = UiScreenDefinition(
     id = "text_test",

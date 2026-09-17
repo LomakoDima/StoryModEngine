@@ -13,12 +13,6 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/**
- * {@code /sme capability} shows the executing player's current {@link StoryPlayerData};
- * {@code /sme capability add <amount>} mutates it, marks it dirty, synchronizes it to
- * the player via the existing {@code network} system, and persists automatically the next time the
- * entity/world saves — nothing here writes NBT or a packet by hand.
- */
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class CapabilityTestCommand {
 

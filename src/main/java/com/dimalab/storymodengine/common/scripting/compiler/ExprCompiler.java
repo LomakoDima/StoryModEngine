@@ -5,15 +5,6 @@ import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.scripting.ast.*;
 import com.dimalab.storymodengine.common.scripting.persistence.StoryVariableStore;
 
-/**
- * {@link ExprNode} → a real {@link Evaluator} closure tree, built once at compile time — no
- * interpreter loop ever runs at runtime. {@link #compileBoolean} is the one method both {@code
- * IfStmtNode}/{@code RaycastIfStmtNode} branching and a dialogue choice's {@code when (expr)} →
- * {@code DialogueDefinition.Builder.condition(Evaluator<Boolean>)} go through (both take a plain
- * {@code Evaluator<Boolean>} running on {@code FlowContext} — verified by reading {@code
- * DialogueDefinition.java}, dialogue conditions are not a separate {@code DialogueContext}-flavored
- * type).
- */
 public final class ExprCompiler {
 
     private final CompileContext ctx;
@@ -91,7 +82,6 @@ public final class ExprCompiler {
         return v instanceof Boolean b ? b : v != null;
     }
 
-    /** Compiles a value-producing expression (a literal or variable read) — used for comparison operands and {@code set} statement values. Unary/binary sub-expressions here are boolean-shaped and evaluated through {@link #compileBoolean}. */
     public Evaluator<Object> compileValue(ExprNode expr) {
         if (expr instanceof LiteralExprNode lit) {
             Object v = lit.value();
