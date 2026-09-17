@@ -20,6 +20,10 @@ public record PropTransformPacket(int entityId, double x, double y, double z, Qu
     @Override
     public void handle(PacketContext context) {
         ServerPlayer sender = context.sender();
+        context.enqueue(() -> apply(sender));
+    }
+
+    private void apply(ServerPlayer sender) {
         if (sender == null) {
             return;
         }

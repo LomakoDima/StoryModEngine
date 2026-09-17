@@ -309,11 +309,11 @@ private fun Leading(icon: ItemStack?, image: String?) {
 }
 
 private fun panelWidth(entries: List<UiMenuEntry>, hasLeading: Boolean): Float {
-    val font = Minecraft.getInstance().font
+    val font = com.dimalab.storymodengine.client.ui.text.font.UiFonts.face(null, bold = false, italic = false)
     var widest = 0f
     for (entry in entries) {
         if (entry is UiMenuEntry.Separator) continue
-        var row = font.width(entry.label).toFloat()
+        var row = font.width(entry.label)
         val hint = when (entry) {
             is UiMenuEntry.Action -> entry.shortcut
             is UiMenuEntry.Submenu -> "›"

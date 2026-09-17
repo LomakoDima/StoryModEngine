@@ -32,6 +32,13 @@ class GizmoDrag internal constructor(
         internal set
 }
 
+object GizmoSnap {
+    var enabled = false
+    var translation = 0.5
+    var rotation = 15.0
+    var scale = 0.1
+}
+
 object GizmoManipulator {
 
     fun begin(handle: GizmoHandle, values: GizmoTransformValues, pointerX: Float, pointerY: Float): GizmoDrag {
@@ -97,7 +104,7 @@ object GizmoManipulator {
             return null
         }
         val fine = (modifiers and GLFW.GLFW_MOD_SHIFT) != 0
-        val snap = (modifiers and GLFW.GLFW_MOD_CONTROL) != 0
+        val snap = (modifiers and GLFW.GLFW_MOD_CONTROL) != 0 || GizmoSnap.enabled
         val speed = if (fine) 0.1 else 1.0
         return when (drag.handleId) {
             GizmoHandleId.AXIS_X, GizmoHandleId.AXIS_Y, GizmoHandleId.AXIS_Z -> updateAxis(drag, pointerX, pointerY, speed, snap, fine)
@@ -240,7 +247,7 @@ object GizmoManipulator {
         return sqrt(dx * dx + dy * dy)
     }
 
-    private fun translationTick(fine: Boolean) = if (fine) 0.1 else 1.0
-    private fun rotationTick(fine: Boolean) = if (fine) 1.0 else 5.0
-    private fun scaleTick(fine: Boolean) = if (fine) 0.01 else 0.1
+    private fun translationTick(fine: Boolean) = (if (GizmoSnap.enabled) GizmoSnap.translation else 1.0) * (if (fine) 0.1 else 1.0)
+    private fun rotationTick(fine: Boolean) = if (GizmoSnap.enabled) GizmoSnap.rotation * (if (fine) 0.2 else 1.0) else if (fine) 1.0 else 5.0
+    private fun scaleTick(fine: Boolean) = (if (GizmoSnap.enabled) GizmoSnap.scale else 0.1) * (if (fine) 0.1 else 1.0)
 }

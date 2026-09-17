@@ -168,6 +168,7 @@ mixin {
 configurations {
     library
     implementation.extendsFrom library
+    embedFlat
 }
 
 minecraft.runs.all {
@@ -280,6 +281,15 @@ dependencies {
     jarJar("org.jetbrains.compose.runtime:runtime:[1.6.11,1.7)") {
         jarJar.pin(it, "1.6.11")
     }
+    jarJar("androidx.collection:collection-jvm:[1.4.0,1.5)") {
+        jarJar.pin(it, "1.4.0")
+    }
+    jarJar("androidx.annotation:annotation-jvm:[1.7.0,1.8)") {
+        jarJar.pin(it, "1.7.0")
+    }
+    embedFlat('org.jetbrains.kotlinx:atomicfu-jvm:0.23.2') {
+        transitive = false
+    }
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -301,6 +311,12 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 // Example for how to get properties into the manifest for reading at runtime.
+tasks.named('jarJar').configure {
+    from({ project.configurations.embedFlat.collect { project.zipTree(it) } }) {
+        exclude 'META-INF/**'
+    }
+}
+
 tasks.named('jar', Jar).configure {
     manifest {
         attributes(["Specification-Title"     : mod_id,

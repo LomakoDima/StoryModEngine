@@ -24,6 +24,12 @@ class SmeUiInputController {
     private var capture: UiNode? = null
     private var focusedNode: UiNode? = null
 
+    fun editsText(): Boolean {
+        val node = focusedNode ?: return false
+        fun contains(target: UiNode): Boolean = target.type == UiNodeType.TEXT_EDIT || target.children.any { contains(it) }
+        return contains(node)
+    }
+
     private val focusBeforePopup = IdentityHashMap<UiNode, UiNode?>()
 
     private var frame = -1L
@@ -353,11 +359,15 @@ class SmeUiInputController {
 
         val hit = path.lastOrNull()
         if (hit === hoveredNode) {
-            hit?.let { fireAll(it.handlers.onHover, UiEvent(x, y)) }
+            hit?.let { fireAll(it.handlers.onHover, eventFor(it, x, y, 0)) }
             return
         }
-        hoveredNode?.let { fireAll(it.handlers.onExit, UiEvent(x, y)) }
-        hit?.let { fireAll(it.handlers.onEnter, UiEvent(x, y)) }
+        hoveredNode?.let { fireAll(it.handlers.onExit, eventFor(it, x, y, 0)) }
+        hit?.let {
+            val event = eventFor(it, x, y, 0)
+            fireAll(it.handlers.onEnter, event)
+            fireAll(it.handlers.onHover, event)
+        }
         hoveredNode = hit
     }
 

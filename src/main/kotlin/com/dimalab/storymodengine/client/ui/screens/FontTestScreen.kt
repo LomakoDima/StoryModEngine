@@ -86,7 +86,7 @@ fun defineFontTest(): UiScreenDefinition = UiScreenDefinition(
                     .foreground(colors.text),
             ) {
                 section("Sizes: vanilla, then Noto Sans") {
-                    Text(SAMPLE)
+                    Text(SAMPLE, modifier = Modifier.fontFamily(com.dimalab.storymodengine.client.ui.text.font.UiFonts.VANILLA_ID))
                     for (size in listOf(9f, 12f, 18f, 36f, 64f)) {
                         Text(if (size >= 36f) "Шрифт $size" else "$SAMPLE ($size)", modifier = Modifier.fontFamily(NOTO).fontSize(size).textWrap(false))
                     }

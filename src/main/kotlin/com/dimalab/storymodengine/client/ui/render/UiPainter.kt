@@ -72,18 +72,52 @@ object UiPainter {
         RenderSystem.enableDepthTest()
     }
 
+    fun triangles(graphics: GuiGraphics, vertices: FloatArray, color: Int) {
+        if (vertices.size < 6 || color ushr 24 == 0) {
+            return
+        }
+        flush(graphics)
+        val matrix = graphics.pose().last().pose()
+        val alpha = (color ushr 24) and 0xFF
+        val red = (color ushr 16) and 0xFF
+        val green = (color ushr 8) and 0xFF
+        val blue = color and 0xFF
+        RenderSystem.enableBlend()
+        RenderSystem.defaultBlendFunc()
+        RenderSystem.disableCull()
+        RenderSystem.disableDepthTest()
+        RenderSystem.setShader(GameRenderer::getPositionColorShader)
+        val tesselator = Tesselator.getInstance()
+        val builder = tesselator.builder
+        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR)
+        var i = 0
+        while (i + 1 < vertices.size) {
+            builder.vertex(matrix, vertices[i], vertices[i + 1], 0f).color(red, green, blue, alpha).endVertex()
+            i += 2
+        }
+        tesselator.end()
+        RenderSystem.enableCull()
+        RenderSystem.enableDepthTest()
+    }
+
     fun label(graphics: GuiGraphics, text: String, x: Float, y: Float) {
+        val face = com.dimalab.storymodengine.client.ui.text.font.UiFonts.face(null, bold = false, italic = false)
         val font = Minecraft.getInstance().font
-        val width = font.width(text) + 10f
-        val height = font.lineHeight + 6f
+        val width = face.width(text) + 10f
+        val height = face.lineHeight + 6f
         if (UiRectBatch.isAvailable()) {
             UiRectBatch.append(
                 graphics.pose().last().pose(), x, y, width, height,
                 0xF2141A24.toInt(), 0xBF738CB3.toInt(), 1f, 4f, 0, 0f, 0f,
             )
         }
-        flush(graphics)
-        graphics.drawString(font, text, (x + 5f).toInt(), (y + 4f).toInt(), 0xFFF0F5FF.toInt(), false)
+        if (face.isVanilla || !UiTexturedBatch.isAvailable()) {
+            flush(graphics)
+            graphics.drawString(font, text, (x + 5f).toInt(), (y + 4f).toInt(), 0xFFF0F5FF.toInt(), false)
+        } else {
+            face.draw(graphics.pose().last().pose(), text, 0, text.length, x + 5f, y + 4f, 1f, 0xFFF0F5FF.toInt(), null)
+            flush(graphics)
+        }
     }
 
     fun flush(graphics: GuiGraphics) {

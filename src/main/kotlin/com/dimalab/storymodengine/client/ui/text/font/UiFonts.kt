@@ -10,7 +10,12 @@ import java.nio.file.Path
 
 object UiFonts {
 
-    private const val DEFAULT_ID = "minecraft:default"
+    const val VANILLA_ID = "minecraft:default"
+    private const val DEFAULT_ID = VANILLA_ID
+    const val ENGINE_FONT = "storymodengine:noto_sans"
+
+    @JvmStatic
+    var defaultFamily: String = ENGINE_FONT
     private const val DEFAULT_CHARSET = "latin+cyrillic+punctuation"
     private const val UPLOADS_PER_FRAME = 64
 
@@ -27,10 +32,11 @@ object UiFonts {
     @JvmStatic
     fun face(family: String?, bold: Boolean, italic: Boolean): UiFontFace {
         val index = (if (bold) 1 else 0) or (if (italic) 2 else 0)
-        if (family == null || family == DEFAULT_ID || !UiTexturedBatch.isAvailable()) {
+        val resolved = family ?: defaultFamily
+        if (resolved == DEFAULT_ID || !UiTexturedBatch.isAvailable()) {
             return vanilla[index]
         }
-        val loaded = families.getOrPut(family) { load(family) } ?: return vanilla[index]
+        val loaded = families.getOrPut(resolved) { load(resolved) } ?: return vanilla[index]
         return loaded.faces.getOrPut(index) { faceOf(loaded, bold, italic) }
     }
 

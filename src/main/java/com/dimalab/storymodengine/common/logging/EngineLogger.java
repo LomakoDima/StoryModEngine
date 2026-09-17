@@ -7,12 +7,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.helpers.MessageFormatter;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 public final class EngineLogger {
 
     private static final Map<String, EngineLogger> CHANNELS = new ConcurrentHashMap<>();
+    private static final List<Consumer<EngineLogRecord>> SINKS = new CopyOnWriteArrayList<>();
 
     private final String name;
     private final Logger backing;
@@ -23,6 +27,14 @@ public final class EngineLogger {
         this.name = name;
         this.backing = LoggerFactory.getLogger(name);
         this.minimumLevel = LoggingConfig.defaultLevel();
+    }
+
+    public static void addSink(Consumer<EngineLogRecord> sink) {
+        SINKS.add(sink);
+    }
+
+    public static void removeSink(Consumer<EngineLogRecord> sink) {
+        SINKS.remove(sink);
     }
 
     public static EngineLogger of(String name) {
@@ -127,6 +139,15 @@ public final class EngineLogger {
     }
 
     private void writeConsole(LogLevel level, String formatted) {
+        if (!SINKS.isEmpty()) {
+            EngineLogRecord record = new EngineLogRecord(System.currentTimeMillis(), level, name, formatted, Thread.currentThread().getName());
+            for (Consumer<EngineLogRecord> sink : SINKS) {
+                try {
+                    sink.accept(record);
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
         switch (level) {
             case TRACE -> backing.trace(formatted);
             case DEBUG -> backing.debug(formatted);

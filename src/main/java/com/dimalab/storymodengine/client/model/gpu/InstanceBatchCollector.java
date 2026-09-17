@@ -85,6 +85,7 @@ public final class InstanceBatchCollector {
             InstanceData data = entry.getValue();
             if (data.frame() == currentFrame && data.count() > 0) {
                 drained.put(entry.getKey(), new Batch(TEXTURES.get(entry.getKey()), data));
+                data.frame = -1;
             }
         }
         return drained;

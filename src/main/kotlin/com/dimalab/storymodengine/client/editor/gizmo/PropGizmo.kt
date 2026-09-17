@@ -52,6 +52,16 @@ object PropGizmo {
     var crosshair = false
         private set
 
+    var hostMode = false
+        set(value) {
+            if (field != value) {
+                release()
+                cancelInteraction()
+            }
+            field = value
+        }
+    var hostHandles = true
+
     fun onClientTick() {
         while (GizmoKeyMappings.TOGGLE.consumeClick()) {
             toggle()
@@ -83,6 +93,9 @@ object PropGizmo {
             return
         }
         syncEntries()
+        if (hostMode && draggingId == null) {
+            activeId = com.dimalab.storymodengine.client.editor.EditorSelection.entityId?.takeIf { entries.containsKey(it) }
+        }
         val (x, y) = pointer()
         val currentDrag = drag
         val entry = draggingId?.let(entries::get)
@@ -90,7 +103,7 @@ object PropGizmo {
             advanceDrag(entry, currentDrag, x, y)
             applyToEntity(entry)
             sendIfDue(entry, force = false)
-        } else if (lookingAround) {
+        } else if (lookingAround || (hostMode && (!hostHandles || com.dimalab.storymodengine.client.editor.viewport.EditorCamera.flying))) {
             hoveredHandle = null
             hoveredId = null
         } else {
@@ -102,7 +115,7 @@ object PropGizmo {
     fun hidesCrosshair(): Boolean = isAvailable() && !crosshair && !lookingAround
 
     fun onMouseButton(button: Int, action: Int): Boolean {
-        if (!isAvailable()) {
+        if (hostMode || !isAvailable()) {
             return false
         }
         if (crosshair) {
@@ -134,7 +147,7 @@ object PropGizmo {
         return true
     }
 
-    private fun toggle() {
+    fun toggle() {
         val player = Minecraft.getInstance().player ?: return
         if (!enabled && !player.hasPermissions(PropTransformPacket.PERMISSION_LEVEL)) {
             player.displayClientMessage(Component.literal("The gizmo needs operator permissions"), true)
@@ -148,6 +161,27 @@ object PropGizmo {
         }
         player.displayClientMessage(Component.literal(if (enabled) "Gizmo on: ${modeName()}, ${pointerName()}" else "Gizmo off"), true)
     }
+
+    fun setMode(value: GizmoEditMode) {
+        release()
+        mode = value
+    }
+
+    fun hostPress(x: Float, y: Float): Boolean {
+        if (!hostMode || !hostHandles || !isAvailable() || !WorldToScreenProjector.isCaptured) {
+            return false
+        }
+        syncEntries()
+        activeId = com.dimalab.storymodengine.client.editor.EditorSelection.entityId?.takeIf { entries.containsKey(it) }
+        val active = activeId?.let(entries::get) ?: return false
+        val handle = activeHandleAt(x, y) ?: return false
+        drag = GizmoManipulator.begin(handle, active.working, x, y)
+        draggingId = active.entity.id
+        draggingHandle = handle.id
+        return true
+    }
+
+    fun hostRelease(): Boolean = release()
 
     private fun cycleMode() {
         release()
@@ -168,6 +202,11 @@ object PropGizmo {
     private fun isAvailable(): Boolean {
         val minecraft = Minecraft.getInstance()
         val player = minecraft.player ?: return false
+        if (hostMode) {
+            return minecraft.level != null &&
+                    player.hasPermissions(PropTransformPacket.PERMISSION_LEVEL) &&
+                    minecraft.screen is com.dimalab.storymodengine.client.editor.ui.SmeEditorScreen
+        }
         return enabled &&
                 minecraft.level != null &&
                 player.hasPermissions(PropTransformPacket.PERMISSION_LEVEL) &&
@@ -177,6 +216,9 @@ object PropGizmo {
     }
 
     private fun manageCursor() {
+        if (hostMode) {
+            return
+        }
         val minecraft = Minecraft.getInstance()
         val cursorMode = isAvailable() && !crosshair
         if (lookingAround && (!cursorMode ||
@@ -217,7 +259,7 @@ object PropGizmo {
     }
 
     private fun pointer(): Pair<Float, Float> {
-        if (crosshair) {
+        if (crosshair && !hostMode) {
             return WorldToScreenProjector.screenCenter()
         }
         val window = Minecraft.getInstance().window
@@ -397,6 +439,9 @@ object PropGizmo {
 
     private fun draw(graphics: GuiGraphics) {
         for ((id, entry) in entries) {
+            if (hostMode) {
+                break
+            }
             val color = when (id) {
                 activeId -> GizmoColors.BOUNDS_ACTIVE
                 hoveredId -> GizmoColors.BOUNDS_HOVER
@@ -410,7 +455,7 @@ object PropGizmo {
         }
 
         val active = activeId?.let(entries::get)
-        if (active != null) {
+        if (active != null && (!hostMode || hostHandles)) {
             val working = active.working
             val currentDrag = drag
             if (mode == GizmoEditMode.ROTATE && currentDrag != null && draggingId == activeId) {
@@ -443,6 +488,10 @@ object PropGizmo {
             }
         }
 
+        if (hostMode) {
+            UiPainter.flush(graphics)
+            return
+        }
         val pointerHint = if (crosshair) "crosshair" else "cursor, hold RMB to look"
         UiPainter.label(
             graphics,

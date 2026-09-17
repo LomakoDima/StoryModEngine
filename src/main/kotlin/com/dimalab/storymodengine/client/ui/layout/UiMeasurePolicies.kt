@@ -115,6 +115,26 @@ object UiMeasurePolicies {
                 entry.copy(placeable = entry.measurable.measure(childConstraints))
             }
             usedMain = mainMax
+        } else if (totalGrow > 0f && mainMax.isFinite() && usedMain > mainMax) {
+            val growNatural = entries
+                .filter { it.measurable.node.style.grow > 0f }
+                .sumOf { mainSizeOf(it.placeable).toDouble() }
+                .toFloat()
+            val remaining = (mainMax - (usedMain - growNatural)).coerceAtLeast(0f)
+            entries = entries.map { entry ->
+                val growValue = entry.measurable.node.style.grow
+                if (growValue <= 0f) {
+                    return@map entry
+                }
+                val newMain = remaining * (growValue / totalGrow)
+                val childConstraints = if (horizontal)
+                    UiConstraints(newMain, newMain, 0f, crossMax)
+                else
+                    UiConstraints(0f, crossMax, newMain, newMain)
+                entry.copy(placeable = entry.measurable.measure(childConstraints))
+            }
+            usedMain = entries.sumOf { (mainSizeOf(it.placeable) + it.mainMargin).toDouble() }.toFloat() +
+                    gap * (entries.size - 1).coerceAtLeast(0)
         }
 
         if (horizontal && mainMax.isFinite() && usedMain > mainMax) {

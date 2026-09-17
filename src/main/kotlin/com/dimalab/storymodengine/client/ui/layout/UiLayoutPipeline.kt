@@ -164,14 +164,24 @@ object UiLayoutPipeline {
             } else {
                 Float.POSITIVE_INFINITY
             }
-            val ranges = ArrayList<Int>()
-            var widest = 0f
-            face.splitLines(node.textValue, wrapWidth) { start, end ->
-                ranges += start
-                ranges += end
-                widest = max(widest, face.width(node.textValue, start, end))
+            if (node.textMeasuredValue != node.textValue || node.textMeasuredFace !== face || node.textMeasuredWrap != wrapWidth) {
+                val ranges = ArrayList<Int>()
+                var widest = 0f
+                face.splitLines(node.textValue, wrapWidth) { start, end ->
+                    ranges += start
+                    ranges += end
+                    widest = max(widest, face.width(node.textValue, start, end))
+                }
+                node.textLineRanges = ranges.toIntArray()
+                node.textMeasuredValue = node.textValue
+                node.textMeasuredFace = face
+                node.textMeasuredWrap = wrapWidth
+                node.textMeasuredWidest = widest
+                node.ellipsisKey = Long.MIN_VALUE
             }
-            node.textLineRanges = ranges.toIntArray()
+            val ranges = node.textLineRanges
+            val widest = node.textMeasuredWidest
+            node.textNaturalWidth = widest * scale + node.style.paddingLeft + node.style.paddingRight
             val lineCount = (ranges.size / 2).coerceAtLeast(1)
             leafResult(constraints, widest * scale, lineCount * face.lineHeight * scale)
         }
@@ -212,6 +222,7 @@ object UiLayoutPipeline {
             }
         }
         UiNodeType.ITEM -> leafResult(constraints, 16f, 16f)
+        UiNodeType.CANVAS -> leafResult(constraints, 0f, 0f)
         UiNodeType.ENTITY -> leafResult(constraints, 32f, 32f)
         UiNodeType.TEXT_EDIT -> {
             val edit = node.textEdit

@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack
 import org.joml.Matrix3x2f
 import kotlin.math.abs
 
-enum class UiNodeType { LAYOUT, TEXT, RICH_TEXT, IMAGE, ITEM, ENTITY, POPUP, TEXT_EDIT }
+enum class UiNodeType { LAYOUT, TEXT, RICH_TEXT, IMAGE, ITEM, ENTITY, POPUP, TEXT_EDIT, CANVAS }
 
 class UiNode(val type: UiNodeType) {
 
@@ -55,6 +55,18 @@ class UiNode(val type: UiNodeType) {
         com.dimalab.storymodengine.client.ui.text.font.UiFonts.face(null, bold = false, italic = false)
 
     var textRevealed: Int? = null
+
+    internal var textNaturalWidth: Float = 0f
+    internal var textMeasuredValue: String? = null
+    internal var textMeasuredFace: Any? = null
+    internal var textMeasuredWrap: Float = Float.NaN
+    internal var textMeasuredWidest: Float = 0f
+    internal var ellipsisKey: Long = Long.MIN_VALUE
+    internal var ellipsisCut: Int = 0
+    internal var marqueeStartNanos: Long = 0L
+
+    var canvasDraw: (UiCanvas.() -> Unit)? = null
+    internal var canvasLastNanos: Long = 0L
 
     var richDocument: com.dimalab.storymodengine.common.text.RichTextDocument = com.dimalab.storymodengine.common.text.RichTextDocument.EMPTY
 

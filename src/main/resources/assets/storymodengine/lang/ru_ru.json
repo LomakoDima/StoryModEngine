@@ -1,0 +1,8 @@
+{
+  "key.categories.storymodengine": "StoryModEngine",
+  "key.storymodengine.editor": "Открыть редактор SME",
+  "key.storymodengine.dialogue_continue": "Продолжить диалог",
+  "key.storymodengine.gizmo_toggle": "Гизмо: вкл/выкл",
+  "key.storymodengine.gizmo_mode": "Гизмо: режим",
+  "key.storymodengine.gizmo_pointer": "Гизмо: указатель"
+}

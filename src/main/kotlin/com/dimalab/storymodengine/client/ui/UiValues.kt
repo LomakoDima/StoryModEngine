@@ -14,6 +14,8 @@ enum class UiAlign {
 
 enum class UiBoxMode { FREE, STACK }
 
+enum class UiTextOverflow { VISIBLE, CLIP, ELLIPSIS, MARQUEE, MARQUEE_ON_HOVER }
+
 enum class UiCheckboxVariant { CHECKBOX, RADIO, SWITCH }
 
 enum class UiCursorShape { DEFAULT, POINTER, TEXT, GRAB, GRABBING, NOT_ALLOWED }

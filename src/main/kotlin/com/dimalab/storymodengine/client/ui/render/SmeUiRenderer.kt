@@ -12,6 +12,8 @@ import com.dimalab.storymodengine.client.ui.UiImageFit
 import com.dimalab.storymodengine.client.ui.UiNode
 import com.dimalab.storymodengine.client.ui.UiNodeType
 import com.dimalab.storymodengine.client.ui.UiRect
+import com.dimalab.storymodengine.client.ui.UiCanvas
+import com.dimalab.storymodengine.client.ui.UiTextOverflow
 import com.dimalab.storymodengine.client.ui.UiRichEffectResult
 import com.dimalab.storymodengine.client.ui.UiRichEffects
 import com.dimalab.storymodengine.client.ui.input.SmeUiInputController
@@ -63,6 +65,9 @@ object SmeUiRenderer {
     private const val RICH_TIME_WRAP_NANOS = 3_600_000_000_000L
 
     private const val ENTITY_FIT = 0.92f
+
+    private const val MARQUEE_SPEED = 30f
+    private const val MARQUEE_PAUSE = 1f
 
     private const val ENTITY_DEPTH = 50.0
 
@@ -143,8 +148,15 @@ object SmeUiRenderer {
         if (style.blurRadius > 0f && UiBlur.isAvailable()) {
             return true
         }
+        if (node.type == UiNodeType.TEXT && clipsOverflow(node, style)) {
+            return true
+        }
         return style.clip || style.scrollableVertical || style.scrollableHorizontal
     }
+
+    private fun clipsOverflow(node: UiNode, style: UiComputedStyle): Boolean =
+        (style.textOverflow == UiTextOverflow.CLIP || style.textOverflow == UiTextOverflow.MARQUEE || style.textOverflow == UiTextOverflow.MARQUEE_ON_HOVER) &&
+            node.textNaturalWidth > node.layoutRect.width + 0.5f
 
     fun clipsChildren(node: UiNode): Boolean {
         val style = node.style
@@ -402,6 +414,7 @@ object SmeUiRenderer {
             UiNodeType.ITEM -> drawItem(graphics, node, style)
             UiNodeType.ENTITY -> drawEntity(graphics, node, style)
             UiNodeType.TEXT_EDIT -> drawTextEdit(graphics, node, style, fadeWithOpacity)
+            UiNodeType.CANVAS -> drawCanvas(graphics, node, style, fadeWithOpacity)
             UiNodeType.LAYOUT, UiNodeType.POPUP -> Unit
         }
     }
@@ -430,6 +443,36 @@ object SmeUiRenderer {
         val pose = graphics.pose().last().pose()
 
         val revealed = node.textRevealed
+        val overflowing = !style.textWrap && node.textNaturalWidth > rect.width + 0.5f
+        if (overflowing && revealed == null && style.textOverflow != UiTextOverflow.CLIP && style.textOverflow != UiTextOverflow.VISIBLE) {
+            val start = ranges[0]
+            val end = ranges[1]
+            if (style.textOverflow == UiTextOverflow.ELLIPSIS) {
+                val ellipsis = "\u2026"
+                val key = (contentWidth * 64f).toLong() * 31L + (scale * 1024f).toLong()
+                if (node.ellipsisKey != key) {
+                    val available = contentWidth / scale - face.width(ellipsis, 0, ellipsis.length)
+                    node.ellipsisCut = start + face.indexAtWidth(text.substring(start, end), available.coerceAtLeast(0f))
+                    node.ellipsisKey = key
+                }
+                val cut = node.ellipsisCut
+                face.draw(pose, text, start, cut, contentLeft, contentTop, scale, color, drawnEffects)
+                val cutWidth = face.width(text, start, cut) * scale
+                face.draw(pose, ellipsis, 0, ellipsis.length, contentLeft + cutWidth, contentTop, scale, color, drawnEffects)
+                return
+            }
+            val now = System.nanoTime()
+            val active = style.textOverflow == UiTextOverflow.MARQUEE || node.hovered || node.parent?.hovered == true
+            if (!active) {
+                node.marqueeStartNanos = 0L
+            } else if (node.marqueeStartNanos == 0L) {
+                node.marqueeStartNanos = now
+            }
+            val travel = node.textNaturalWidth - rect.width
+            val offset = if (!active) 0f else marqueeOffset((now - node.marqueeStartNanos) / 1_000_000_000f, travel)
+            face.draw(pose, text, start, end, contentLeft - offset, contentTop, scale, color, drawnEffects)
+            return
+        }
         for (index in 0 until ranges.size / 2) {
             val start = ranges[index * 2]
             val end = ranges[index * 2 + 1]
@@ -737,6 +780,42 @@ object SmeUiRenderer {
         )
     }
 
+    private fun marqueeOffset(seconds: Float, travel: Float): Float {
+        if (travel <= 0f) return 0f
+        val scroll = travel / MARQUEE_SPEED
+        val cycle = MARQUEE_PAUSE * 2f + scroll
+        val t = seconds % cycle
+        return when {
+            t < MARQUEE_PAUSE -> 0f
+            t < MARQUEE_PAUSE + scroll -> (t - MARQUEE_PAUSE) * MARQUEE_SPEED
+            else -> travel
+        }
+    }
+
+    private val canvas = UiCanvas()
+
+    private fun drawCanvas(graphics: GuiGraphics, node: UiNode, style: UiComputedStyle, fadeWithOpacity: Boolean) {
+        val draw = node.canvasDraw ?: return
+        val box = contentBox(node, style) ?: return
+        val now = System.nanoTime()
+        val delta = if (node.canvasLastNanos == 0L) 0f else ((now - node.canvasLastNanos) / 1_000_000_000f).coerceIn(0f, 0.1f)
+        node.canvasLastNanos = now
+        val local = UiTransforms.toLocal(node, screenMouseX, screenMouseY)
+        canvas.graphics = graphics
+        canvas.flush = { flushRects(graphics) }
+        canvas.originX = box.x
+        canvas.originY = box.y
+        canvas.width = box.width
+        canvas.height = box.height
+        canvas.opacity = if (fadeWithOpacity) style.opacity else 1f
+        canvas.frameNanos = now
+        canvas.deltaSeconds = delta
+        canvas.pointerX = (local?.x ?: -1e6f) - box.x
+        canvas.pointerY = (local?.y ?: -1e6f) - box.y
+        canvas.hovered = node.hovered
+        canvas.draw()
+    }
+
     private fun contentBox(node: UiNode, style: UiComputedStyle): UiRect? {
         val rect = node.layoutRect
         val width = rect.width - style.paddingLeft - style.paddingRight
@@ -772,10 +851,20 @@ object SmeUiRenderer {
     private fun drawEntity(graphics: GuiGraphics, node: UiNode, style: UiComputedStyle) {
         val entity = resolveEntity(node) ?: return
         val box = contentBox(node, style) ?: return
-        if (entity.bbWidth <= 0f || entity.bbHeight <= 0f) {
+        var fitWidth = entity.bbWidth
+        var fitHeight = entity.bbHeight
+        if (entity is com.dimalab.storymodengine.common.entity.custom.ModelEntity) {
+            val bounds = com.dimalab.storymodengine.common.model.physics.ModelPhysics.bounds(entity.modelName())
+            if (!bounds.isEmpty) {
+                val modelScale = entity.modelScale()
+                fitWidth = kotlin.math.hypot(bounds.sizeX() * modelScale.x, bounds.sizeZ() * modelScale.z)
+                fitHeight = bounds.sizeY() * modelScale.y
+            }
+        }
+        if (fitWidth <= 0f || fitHeight <= 0f) {
             return
         }
-        val scale = min(box.width / entity.bbWidth, box.height / entity.bbHeight) * ENTITY_FIT
+        val scale = min(box.width / fitWidth, box.height / fitHeight) * ENTITY_FIT
         val footX = box.x + box.width / 2f
         val footY = box.y + box.height
 

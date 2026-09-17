@@ -13,4 +13,6 @@ object UiScreenRegistry {
 
     @JvmStatic
     fun get(id: String): UiScreenDefinition? = screens[id]
+
+    fun all(): List<UiScreenDefinition> = screens.values.sortedBy { it.id }
 }

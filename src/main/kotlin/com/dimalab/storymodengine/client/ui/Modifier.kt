@@ -284,6 +284,7 @@ fun Modifier.animation(
 }
 
 fun Modifier.textWrap(enabled: Boolean = true): Modifier = this then StylePropModifier { it.textWrap = enabled }
+fun Modifier.textOverflow(mode: UiTextOverflow): Modifier = this then StylePropModifier { it.textOverflow = mode; it.textWrap = false }
 fun Modifier.textAlign(value: UiAlign): Modifier = this then StylePropModifier { it.textAlign = value }
 fun Modifier.fontSize(value: Float): Modifier = this then StylePropModifier { it.fontSize = value }
 fun Modifier.fontFamily(name: String): Modifier = this then StylePropModifier { it.fontFamily = name }

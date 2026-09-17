@@ -126,6 +126,7 @@ class UiComputedStyle {
 
     var textAlign: UiAlign = UiAlign.START
     var textWrap: Boolean = true
+    var textOverflow: UiTextOverflow = UiTextOverflow.VISIBLE
 
     companion object {
         fun inheriting(parent: UiComputedStyle?): UiComputedStyle {

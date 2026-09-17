@@ -45,6 +45,15 @@ public final class ConfirmDialogHandlers {
         });
         UiSessionHandlerRegistry.register("font_test", (player, session) -> {
         });
+        UiSessionHandlerRegistry.register("widgets2_test", (player, session) -> session.onEvent(payload -> {
+            switch (payload.getString("action")) {
+                case "hud_countdown" -> com.dimalab.storymodengine.common.ui.timer.TimerHudSystem.startCountdown(player, "test_countdown", 20.0, "Отсчёт");
+                case "hud_stopwatch" -> com.dimalab.storymodengine.common.ui.timer.TimerHudSystem.startStopwatch(player, "test_stopwatch", "Секундомер");
+                case "hud_clear" -> com.dimalab.storymodengine.common.ui.timer.TimerHudSystem.clear(player);
+                default -> {
+                }
+            }
+        }));
 
         UiSessionHandlerRegistry.register("hud_test", (player, session) -> {
             session.putString("time", clockOf(player));
