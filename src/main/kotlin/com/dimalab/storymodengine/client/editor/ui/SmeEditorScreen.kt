@@ -30,6 +30,7 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
         EditorSession.paletteOpen = false
         EditorSession.dialog = null
         frame = UiScreenFrame { EditorRoot() }
+        frame.profiled = true
     }
 
     override fun init() {

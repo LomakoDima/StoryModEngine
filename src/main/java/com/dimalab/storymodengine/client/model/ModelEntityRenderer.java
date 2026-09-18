@@ -28,6 +28,10 @@ public class ModelEntityRenderer extends EntityRenderer<ModelEntity> {
         if (name.isEmpty()) {
             return;
         }
+        if (com.dimalab.storymodengine.client.editor.viewport.EditorViewport.INSTANCE.isOpen()
+                && com.dimalab.storymodengine.client.editor.EditorSceneState.INSTANCE.isHidden(entity)) {
+            return;
+        }
         ModelInstance instance = instances.instanceFor(entity, ModelPhysics.resolve(name));
         if (instance == null) {
             return;

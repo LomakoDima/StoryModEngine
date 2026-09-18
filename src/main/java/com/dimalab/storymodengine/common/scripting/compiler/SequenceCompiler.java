@@ -101,6 +101,7 @@ public final class SequenceCompiler {
     private Flow compileSpecialForm(ActionCallStmtNode call) {
         return switch (call.commandName()) {
             case "npc_move_to" -> compileAwaitableMoveTo(call);
+            case "npc_move_to_waypoint" -> compileAwaitableMoveToWaypoint(call);
             case "npc_break_block" -> compileAwaitableBreakBlock(call);
             case "find_nearest_entity" -> compileFindNearestEntity(call);
             case "await_entity" -> compileAwaitEntity(call);
@@ -219,6 +220,25 @@ public final class SequenceCompiler {
             fc.setVariable(Scope.INSTANCE, NpcMoveToTask.GENERATION_KEY, npc != null ? npc.movementGeneration() : -1L);
         });
         return Flow.sequence(start, Flow.task(() -> new NpcMoveToTask(npcName, target)));
+    }
+
+    private Flow compileAwaitableMoveToWaypoint(ActionCallStmtNode call) {
+        var handle = StoryCommandRegistry.get(call.commandName());
+        if (handle == null) {
+            return null;
+        }
+        List<Object> coerced = ActionCallCompiler.coerceArgs(call, handle);
+        String commandName = call.commandName();
+        String npcName = (String) coerced.get(0);
+        String waypoint = (String) coerced.get(1);
+
+        Flow start = Flow.action(fc -> {
+            StoryCommandRegistry.invoke(commandName, fc.player(), coerced);
+            NpcEntity npc = NpcLookup.resolve(fc.player().serverLevel(), npcName);
+            fc.setVariable(Scope.INSTANCE, NpcMoveToTask.GENERATION_KEY, npc != null ? npc.movementGeneration() : -1L);
+        });
+        return Flow.sequence(start, Flow.task(() -> new NpcMoveToTask(npcName,
+                com.dimalab.storymodengine.common.actor.ActorStoryCommands.waypointOrOrigin(waypoint))));
     }
 
     private Flow compileAwaitableBreakBlock(ActionCallStmtNode call) {

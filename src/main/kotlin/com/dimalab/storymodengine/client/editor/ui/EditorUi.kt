@@ -32,6 +32,9 @@ import com.dimalab.storymodengine.client.ui.Text
 import com.dimalab.storymodengine.client.ui.TextField
 import com.dimalab.storymodengine.client.ui.UiAlign
 import com.dimalab.storymodengine.client.ui.UiCursorShape
+import com.dimalab.storymodengine.client.ui.UiFrameStats
+import com.dimalab.storymodengine.client.ui.UiPopupAlignment
+import com.dimalab.storymodengine.client.ui.Tooltip
 import com.dimalab.storymodengine.client.ui.UiLength
 import com.dimalab.storymodengine.client.ui.UiMenuBuilder
 import com.dimalab.storymodengine.client.ui.UiPoint
@@ -206,6 +209,26 @@ private fun StatusInfo() {
             val player = minecraft.player?.name?.string ?: ""
             val next = "$world  ·  $player  ·  $fps FPS"
             if (next != status) status = next
+        }
+    }
+    val stats = UiFrameStats.latest
+    if (UiFrameStats.enabled && stats != null) {
+        val total = stats.composeMs + stats.layoutMs + stats.renderMs + stats.worldMs
+        Tooltip(
+            String.format(
+                java.util.Locale.ROOT,
+                "Композиция %.2f мс · вёрстка %.2f мс · отрисовка %.2f мс · мир %.2f мс\nУзлов %d · измерений %d (кэш %d) · слоёв %d · 3D %d",
+                stats.composeMs, stats.layoutMs, stats.renderMs, stats.worldMs,
+                stats.nodes, stats.measureCalls, stats.measureHits, stats.layers, stats.entities,
+            ),
+            delayMillis = 200L,
+            alignment = UiPopupAlignment.BELOW_END,
+        ) {
+            Text(
+                String.format(java.util.Locale.ROOT, "UI %.1f мс", total),
+                modifier = Modifier.textWrap(false).padding(0f, 0f, 6f, 0f)
+                    .foreground(if (total > 8f) colors.danger else if (total > 4f) 0xFFF0B84A.toInt() else colors.textMuted),
+            )
         }
     }
     Text(status, modifier = Modifier.textWrap(false).padding(0f, 0f, 6f, 0f).foreground(colors.textMuted))

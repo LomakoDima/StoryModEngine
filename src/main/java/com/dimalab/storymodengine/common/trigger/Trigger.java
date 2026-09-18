@@ -1,5 +1,7 @@
 package com.dimalab.storymodengine.common.trigger;
 
+import com.dimalab.storymodengine.common.scripting.registry.ZoneRegistry;
+
 import com.dimalab.storymodengine.api.event.Event;
 import com.dimalab.storymodengine.common.flow.Flow;
 import net.minecraft.core.BlockPos;
@@ -21,6 +23,7 @@ public final class Trigger {
     private final Vec3 center;
     private final double radius;
     private final AABB aabb;
+    private final String zoneName;
     private final boolean whenExited;
 
     private final int atTime;
@@ -42,6 +45,7 @@ public final class Trigger {
         this.center = builder.center;
         this.radius = builder.radius;
         this.aabb = builder.aabb;
+        this.zoneName = builder.zoneName;
         this.whenExited = builder.whenExited;
         this.atTime = builder.atTime;
         this.fromTime = builder.fromTime;
@@ -106,6 +110,10 @@ public final class Trigger {
     }
 
     public boolean containsPosition(Vec3 pos) {
+        if (zoneName != null) {
+            ZoneRegistry.Zone zone = ZoneRegistry.get(zoneName);
+            return zone != null && zone.contains(pos);
+        }
         if (aabb != null) {
             return aabb.contains(pos);
         }
@@ -143,6 +151,7 @@ public final class Trigger {
         private Vec3 center;
         private double radius;
         private AABB aabb;
+        private String zoneName;
         private boolean whenExited;
 
         private int atTime = -1;
@@ -170,6 +179,13 @@ public final class Trigger {
 
         public Builder radius(BlockPos center, double radius) {
             return radius(Vec3.atCenterOf(center), radius);
+        }
+
+        public Builder zone(String name) {
+            this.zoneName = name;
+            this.center = null;
+            this.aabb = null;
+            return this;
         }
 
         public Builder aabb(BlockPos min, BlockPos max) {

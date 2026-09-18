@@ -18,5 +18,6 @@ public final class ModEntityRenderers {
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.NPC.get(), NpcRenderer::new);
         event.registerEntityRenderer(ModEntities.MODEL.get(), ModelEntityRenderer::new);
+        event.registerEntityRenderer(ModEntities.ACTOR.get(), com.dimalab.storymodengine.client.actor.SmeActorRenderer::new);
     }
 }

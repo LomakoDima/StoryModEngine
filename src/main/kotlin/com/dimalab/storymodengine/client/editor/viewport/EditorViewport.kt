@@ -111,7 +111,6 @@ object EditorViewport {
         x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height
 
     fun mousePressed(x: Float, y: Float, button: Int, modifiers: Int): Boolean {
-        pickerOpen = false
         when (button) {
             GLFW.GLFW_MOUSE_BUTTON_LEFT -> {
                 if (PropPlacement.active) {
@@ -202,8 +201,11 @@ object EditorViewport {
         val level = minecraft.level ?: return emptySequence()
         val camera = WorldToScreenProjector.cameraPosition
         return level.entitiesForRendering().asSequence().filter { entity ->
-            entity !is Player && entity.isAlive && (entity is LivingEntity || entity is ModelEntity) &&
-                entity.distanceToSqr(camera) < PICK_RANGE * PICK_RANGE
+            entity !is Player && entity.isAlive &&
+                (entity is LivingEntity || entity is ModelEntity || entity is com.dimalab.storymodengine.common.actor.SmeActorEntity) &&
+                entity.distanceToSqr(camera) < PICK_RANGE * PICK_RANGE &&
+                !com.dimalab.storymodengine.client.editor.EditorSceneState.isHidden(entity) &&
+                !com.dimalab.storymodengine.client.editor.EditorSceneState.isLocked(entity)
         }
     }
 

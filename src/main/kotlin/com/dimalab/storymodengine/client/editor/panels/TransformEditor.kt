@@ -61,6 +61,7 @@ private data class TransformValues(
     val scale: Vector3f?,
     val yaw: Float,
     val prop: Boolean,
+    val actorKind: com.dimalab.storymodengine.common.actor.ActorKind? = null,
 )
 
 private fun readTransform(entity: Entity): TransformValues {
@@ -73,7 +74,8 @@ private fun readTransform(entity: Entity): TransformValues {
         )
         return TransformValues(entity.position(), degrees, Vector3f(entity.modelScale()), entity.yRot, true)
     }
-    return TransformValues(entity.position(), Vector3f(entity.xRot, entity.yRot, 0f), null, entity.yRot, false)
+    return TransformValues(entity.position(), Vector3f(entity.xRot, entity.yRot, 0f), null, entity.yRot, false,
+        (entity as? com.dimalab.storymodengine.common.actor.SmeActorEntity)?.kind())
 }
 
 private fun approx(a: Double, b: Double, epsilon: Double) = abs(a - b) < epsilon
@@ -127,7 +129,11 @@ fun TransformEditor(entityId: Int) {
             }
             EditorWorldOps.setPropTransform(target, position, quaternion, clamped)
         } else {
-            EditorWorldOps.moveEntity(target, position, rotation.y)
+            if (target is com.dimalab.storymodengine.common.actor.SmeActorEntity) {
+                EditorWorldOps.setActorTransform(target, position, rotation.y, rotation.x)
+            } else {
+                EditorWorldOps.moveEntity(target, position, rotation.y)
+            }
         }
     }
 
@@ -164,6 +170,11 @@ fun TransformEditor(entityId: Int) {
         } else {
             Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
                 Text("Поворот", modifier = Modifier.width(UiLength.Px(LABEL_WIDTH)).fontSize(8f).textWrap(false).foreground(colors.textMuted))
+                if (current.actorKind == com.dimalab.storymodengine.common.actor.ActorKind.CAMERA) {
+                    AxisField("X", 0xFFE5534B.toInt(), current.rotation.x.toDouble(), 1.0, 1, editable, Modifier.grow(1f)) { value ->
+                        commit(rotation = Vector3f(value.toFloat().coerceIn(-90f, 90f), current.rotation.y, 0f))
+                    }
+                }
                 AxisField("Y", 0xFF6BD68A.toInt(), current.yaw.toDouble(), 1.0, 1, editable, Modifier.grow(1f)) { value ->
                     commit(rotation = Vector3f(current.rotation.x, value.toFloat(), 0f))
                 }
@@ -174,7 +185,7 @@ fun TransformEditor(entityId: Int) {
         }
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f)) {
             Button("Фокус (F)", { entity()?.let { EditorCamera.focus(it) } }, variant = UiButtonVariant.GHOST)
-            if (current.prop) {
+            if (current.prop || current.actorKind != null) {
                 Button("Дубль", { EditorWorldOps.duplicate(entity()) }, enabled = editable, variant = UiButtonVariant.GHOST)
             }
             val target = entity()

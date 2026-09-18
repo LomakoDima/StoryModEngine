@@ -53,7 +53,11 @@ import com.dimalab.storymodengine.client.ui.textOverflow
 import com.dimalab.storymodengine.client.ui.textWrap
 import com.dimalab.storymodengine.client.ui.width
 import com.dimalab.storymodengine.client.ui.withAlpha
+import com.dimalab.storymodengine.client.ui.Slider
 import java.util.Locale
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.round
 
 @Composable
 fun EditorViewportArea() {
@@ -64,9 +68,20 @@ fun EditorViewportArea() {
             .size(UiLength.Percent(100f), UiLength.Percent(100f))
             .onPlaced { EditorViewport.rect = it }
             .dropTarget(
-                accepts = { it is AssetDrag },
-                onDragOver = { payload, event -> (payload as? AssetDrag)?.let { PropPlacement.dragOver(it.modelName, event.x, event.y) } },
-                onDrop = { payload, event -> (payload as? AssetDrag)?.let { PropPlacement.drop(it.modelName, event.x, event.y) } ?: false },
+                accepts = { it is AssetDrag || it is PlaceDrag },
+                onDragOver = { payload, event ->
+                    when (payload) {
+                        is AssetDrag -> PropPlacement.dragOver(payload.modelName, event.x, event.y)
+                        is PlaceDrag -> PropPlacement.dragOver(payload.item, event.x, event.y)
+                    }
+                },
+                onDrop = { payload, event ->
+                    when (payload) {
+                        is AssetDrag -> PropPlacement.drop(payload.modelName, event.x, event.y)
+                        is PlaceDrag -> PropPlacement.drop(payload.item, event.x, event.y)
+                        else -> false
+                    }
+                },
             )
             .dragOver { border(1f, withAlpha(0xFF6BD68A.toInt(), 0xA0), 0f) },
     ) {
@@ -76,7 +91,7 @@ fun EditorViewportArea() {
             PlacementHint()
         }
         if (EditorViewport.pickerOpen) {
-            ModelPicker()
+            PlaceActorsPanel()
         }
     }
 }
@@ -139,7 +154,7 @@ private fun ViewportToolbar() {
             ) { stepMenu = !stepMenu }
         }
         ToolbarDivider()
-        ToolButton("Проп", "Разместить модель в мире (Ctrl+Shift+A)", EditorViewport.pickerOpen || PropPlacement.active, canEdit, icon = "add_prop") {
+        ToolButton("Разместить", "Панель Place Actors: NPC, модели, свет, звук, зоны… (Ctrl+Shift+A)", EditorViewport.pickerOpen || PropPlacement.active, canEdit, icon = "add_prop") {
             EditorViewport.pickerOpen = !EditorViewport.pickerOpen
         }
         ToolButton("", "Дублировать (Ctrl+D)", false, canEdit && selectedId != null, icon = "duplicate") { EditorWorldOps.duplicate() }
@@ -196,6 +211,7 @@ private fun CameraBar() {
             if (EditorCamera.active) "Свободная камера" else "Камера игрока",
             modifier = Modifier.padding(3f, 0f).textWrap(false).fontSize(8f).foreground(if (EditorCamera.active) 0xFF8FB8FF.toInt() else colors.textMuted),
         )
+        CameraSpeedChip()
         ToolButton("F", "Сфокусироваться на выделенном", false, EditorSelection.entityId != null, icon = "focus") {
             EditorWorldOps.selectedEntity()?.let { EditorCamera.focus(it) }
         }
@@ -220,8 +236,9 @@ private fun PlacementHint() {
             .background(withAlpha(0xFF14171C.toInt(), 0xE8))
             .border(1f, withAlpha(0xFF6BD68A.toInt(), 0xA0), 4f),
     ) {
-        Icon("model", 10f, 0xFFA6EBB9.toInt())
-        Text("${PropPlacement.model}", modifier = Modifier.textWrap(false).fontStyle(bold = true).foreground(0xFFA6EBB9.toInt()))
+        val placing = PropPlacement.item
+        Icon(placing?.icon ?: "model", 10f, placing?.color ?: 0xFFA6EBB9.toInt())
+        Text(placing?.title ?: "", modifier = Modifier.textWrap(false).fontStyle(bold = true).foreground(placing?.color ?: 0xFFA6EBB9.toInt()))
         Text(
             "ЛКМ — поставить · Колесо — поворот · [ ] — размер · Shift — серия · ПКМ/Esc — отмена",
             modifier = Modifier.textWrap(false).fontSize(8f).foreground(colors.textMuted),
@@ -230,61 +247,55 @@ private fun PlacementHint() {
 }
 
 @Composable
-private fun ModelPicker() {
+private fun CameraSpeedChip() {
     val colors = LocalUiTheme.current.colors
-    var query by remember { mutableStateOf("") }
-    val names = ModelPreviews.names()
-    val filtered = names.filter { query.isBlank() || it.contains(query.trim(), ignoreCase = true) }
-    Column(
-        modifier = Modifier
-            .position(6f, 30f)
-            .width(UiLength.Px(236f))
-            .padding(5f)
-            .gap(4f)
-            .borderRadius(4f)
-            .background(withAlpha(colors.surface, 0xF4))
-            .border(1f, colors.border, 4f),
-    ) {
-        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-            Text("Выберите модель", modifier = Modifier.textWrap(false).fontStyle(bold = true))
-            Box(modifier = Modifier.width(UiLength.Px(4f)))
-            TextField(query, { query = it }, placeholder = "Поиск…", modifier = Modifier.width(UiLength.Px(110f)).autoFocus())
-        }
-        if (filtered.isEmpty()) {
-            Text(if (names.isEmpty()) "Нет моделей. Импортируйте GLB в «Контент»." else "Ничего не найдено", modifier = Modifier.padding(4f).foreground(colors.textMuted))
-        }
-        Column(modifier = Modifier.width(UiLength.Percent(100f)).maxSize(maxHeight = 200f).scrollable()) {
-            Grid(columns = 4, modifier = Modifier.width(UiLength.Percent(100f)).gap(4f)) {
-                for (name in filtered) {
-                    PickerTile(name)
+    var open by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
+    Box(modifier = Modifier.onPlaced { anchor = it }) {
+        ToolButton(
+            String.format(Locale.ROOT, "×%s", trimStep(EditorCamera.speed)),
+            "Скорость полёта камеры (блоков в секунду). Колесо во время полёта тоже меняет скорость",
+            open,
+            icon = "camera",
+        ) { open = !open }
+    }
+    if (open) {
+        Popup(anchorBounds = anchor, alignment = UiPopupAlignment.BELOW_END, onDismiss = { open = false }) {
+            Column(
+                modifier = Modifier
+                    .width(UiLength.Px(170f))
+                    .padding(6f)
+                    .gap(4f)
+                    .borderRadius(4f)
+                    .background(withAlpha(colors.surface, 0xF8))
+                    .border(1f, colors.border, 4f),
+            ) {
+                Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)) {
+                    Text("Скорость полёта", modifier = Modifier.textWrap(false).fontStyle(bold = true))
+                    Text(String.format(Locale.ROOT, "%s бл/с", trimStep(EditorCamera.speed)), modifier = Modifier.textWrap(false).foreground(colors.accentHover))
                 }
+                Slider(
+                    value = speedToSlider(EditorCamera.speed),
+                    min = 0f,
+                    max = 1f,
+                    onValueChange = { EditorCamera.setSpeed(sliderToSpeed(it)) },
+                    modifier = Modifier.width(UiLength.Percent(100f)),
+                )
+                Row(modifier = Modifier.gap(2f)) {
+                    for (preset in listOf(2.0, 8.0, 16.0, 32.0, 64.0)) {
+                        ToolButton(trimStep(preset), "$preset блоков в секунду", EditorCamera.speed == preset) { EditorCamera.setSpeed(preset) }
+                    }
+                }
+                Text("Shift во время полёта — ×3", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
             }
         }
     }
 }
 
-@Composable
-private fun PickerTile(name: String) {
-    val colors = LocalUiTheme.current.colors
-    var hovered by remember { mutableStateOf(false) }
-    Column(
-        modifier = Modifier
-            .width(UiLength.Percent(100f))
-            .padding(2f)
-            .gap(1f)
-            .borderRadius(3f)
-            .background(withAlpha(0xFF000000.toInt(), 0x30))
-            .cursor(UiCursorShape.POINTER)
-            .hovered { background(colors.surfaceHover) }
-            .onHoverChange { hovered = it }
-            .onClick {
-                EditorViewport.pickerOpen = false
-                PropPlacement.begin(name)
-            },
-    ) {
-        Box(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Px(40f))) {
-            SpinningModel(name, Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)), spinning = hovered)
-        }
-        Text(name, modifier = Modifier.width(UiLength.Percent(100f)).fontSize(7f).textOverflow(UiTextOverflow.ELLIPSIS))
-    }
+private fun speedToSlider(speed: Double): Float =
+    ((ln(speed) - ln(EditorCamera.MIN_SPEED)) / (ln(EditorCamera.MAX_SPEED) - ln(EditorCamera.MIN_SPEED))).toFloat().coerceIn(0f, 1f)
+
+private fun sliderToSpeed(value: Float): Double {
+    val raw = exp(ln(EditorCamera.MIN_SPEED) + value * (ln(EditorCamera.MAX_SPEED) - ln(EditorCamera.MIN_SPEED)))
+    return if (raw < 10.0) round(raw * 2.0) / 2.0 else round(raw)
 }

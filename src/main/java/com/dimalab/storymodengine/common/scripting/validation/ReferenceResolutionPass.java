@@ -90,7 +90,7 @@ public final class ReferenceResolutionPass {
     private static void checkTrigger(ValidationContext ctx, TriggerDeclNode t) {
         if (t.when() instanceof WhenEntersNode w) {
             if (ZoneRegistry.get(w.zoneName()) == null) {
-                ctx.error(w.pos(), "SME301", "Unknown zone '" + w.zoneName() + "' — register it via ZoneRegistry.register(...) before this reload");
+                ctx.warn(w.pos(), "SME302", "Zone '" + w.zoneName() + "' is not registered yet — place a Zone actor with this name in the editor or register it via ZoneRegistry.register(...)");
             }
         } else if (t.when() instanceof WhenEventNode e) {
             checkEventName(ctx, e.eventName(), e.pos());

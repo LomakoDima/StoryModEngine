@@ -6,6 +6,7 @@ import com.dimalab.storymodengine.client.ui.DragLayer
 import com.dimalab.storymodengine.client.ui.LocalUiDrag
 import com.dimalab.storymodengine.client.ui.UiBoxMode
 import com.dimalab.storymodengine.client.ui.UiComposition
+import com.dimalab.storymodengine.client.ui.UiFrameStats
 import com.dimalab.storymodengine.client.ui.UiNode
 import com.dimalab.storymodengine.client.ui.UiNodeType
 import com.dimalab.storymodengine.client.ui.input.SmeUiInputController
@@ -34,14 +35,22 @@ class UiScreenFrame(content: @Composable () -> Unit) {
         }
     }
 
+    var profiled = false
+
     fun render(graphics: GuiGraphics, width: Int, height: Int, mouseX: Int, mouseY: Int) {
         val frameTimeNanos = System.nanoTime()
+        if (profiled) UiFrameStats.beginFrame()
         input.updateHover(root, popups, mouseX.toFloat(), mouseY.toFloat())
         composition.sendFrame(frameTimeNanos)
+        val composed = System.nanoTime()
         popups = UiLayoutPipeline.layout(root, width.toFloat(), height.toFloat(), frameTimeNanos)
         input.afterLayout(popups, UiLayoutPipeline.currentFrame)
+        val laidOut = System.nanoTime()
         UiCursor.apply(input.cursorShape())
         SmeUiRenderer.render(graphics, root, popups, mouseX.toFloat(), mouseY.toFloat(), input.hoveredNode)
+        if (profiled) {
+            UiFrameStats.endFrame(composed - frameTimeNanos, laidOut - composed, System.nanoTime() - laidOut, UiFrameStats.countNodes(root))
+        }
     }
 
     fun pathAt(x: Double, y: Double): List<UiNode> = input.hitPathAt(root, popups, x.toFloat(), y.toFloat())

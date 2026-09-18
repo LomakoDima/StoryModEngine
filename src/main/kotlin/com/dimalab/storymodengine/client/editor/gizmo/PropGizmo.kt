@@ -25,7 +25,7 @@ object PropGizmo {
     private const val SEND_INTERVAL_MILLIS = 50L
     private const val MAX_DRAW_SPAN = 8000f
 
-    private class Entry(val entity: ModelEntity) {
+    private class Entry(val entity: net.minecraft.world.entity.Entity) {
         var working: GizmoTransformValues = valuesOf(entity)
     }
 
@@ -280,7 +280,7 @@ object PropGizmo {
 
     private fun pointerName(): String = if (crosshair) "crosshair" else "mouse cursor"
 
-    private fun valuesOf(entity: ModelEntity) = GizmoTransformValues(entity.position(), entity.modelRotation(), entity.modelScale())
+    private fun valuesOf(entity: net.minecraft.world.entity.Entity) = GizmoTargets.values(entity)
 
     private fun syncEntries() {
         val minecraft = Minecraft.getInstance()
@@ -293,7 +293,8 @@ object PropGizmo {
         }
         val seen = HashSet<Int>()
         for (entity in level.entitiesForRendering()) {
-            if (entity !is ModelEntity || !entity.isAlive || entity.distanceToSqr(player) > RANGE * RANGE) {
+            if (!GizmoTargets.accepts(entity) || !entity.isAlive || entity.distanceToSqr(player) > RANGE * RANGE ||
+                (hostMode && (com.dimalab.storymodengine.client.editor.EditorSceneState.isHidden(entity) || com.dimalab.storymodengine.client.editor.EditorSceneState.isLocked(entity)))) {
                 continue
             }
             var entry = entries[entity.id]
@@ -363,11 +364,7 @@ object PropGizmo {
     }
 
     private fun applyToEntity(entry: Entry) {
-        val working = entry.working
-        entry.entity.setPos(working.translation.x, working.translation.y, working.translation.z)
-        entry.entity.setOldPosAndRot()
-        entry.entity.setModelRotation(working.rotation)
-        entry.entity.setModelScale(working.scale)
+        GizmoTargets.apply(entry.entity, entry.working)
     }
 
     private fun sendIfDue(entry: Entry, force: Boolean) {
@@ -378,13 +375,7 @@ object PropGizmo {
         if (!force && now - lastSentAt < SEND_INTERVAL_MILLIS) {
             return
         }
-        val working = entry.working
-        Network.sendToServer(
-            PropTransformPacket(
-                entry.entity.id, working.translation.x, working.translation.y, working.translation.z,
-                Quaternionf(working.rotation), Vector3f(working.scale),
-            ),
-        )
+        GizmoTargets.send(entry.entity, entry.working)
         lastSentAt = now
         unsent = false
     }

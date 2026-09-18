@@ -1,0 +1,186 @@
+package com.dimalab.storymodengine.client.actor;
+
+import com.dimalab.storymodengine.client.editor.EditorSceneState;
+import com.dimalab.storymodengine.client.editor.EditorSelection;
+import com.dimalab.storymodengine.client.editor.viewport.EditorViewport;
+import com.dimalab.storymodengine.client.ui.UiIconRegion;
+import com.dimalab.storymodengine.client.ui.UiIcons;
+import com.dimalab.storymodengine.common.actor.ActorKind;
+import com.dimalab.storymodengine.common.actor.SmeActorEntity;
+import com.dimalab.storymodengine.common.scripting.registry.ZoneRegistry;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+
+public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
+
+    private static final ResourceLocation ATLAS = new ResourceLocation("storymodengine", "textures/gui/editor_icons.png");
+    private static final float ICON_SIZE = 0.5f;
+    private static final int CIRCLE_SEGMENTS = 48;
+
+    public SmeActorRenderer(EntityRendererProvider.Context context) {
+        super(context);
+    }
+
+    public static boolean markersVisible() {
+        return EditorViewport.INSTANCE.isOpen() || net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().shouldRenderHitBoxes();
+    }
+
+    @Override
+    public boolean shouldRender(SmeActorEntity entity, Frustum frustum, double x, double y, double z) {
+        return markersVisible() && !EditorSceneState.INSTANCE.isHidden(entity) && super.shouldRender(entity, frustum, x, y, z);
+    }
+
+    @Override
+    public void render(SmeActorEntity entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+        if (!markersVisible() || EditorSceneState.INSTANCE.isHidden(entity)) {
+            return;
+        }
+        ActorKind kind = entity.kind();
+        boolean selected = Integer.valueOf(entity.getId()).equals(EditorSelection.INSTANCE.getEntityId());
+        int color = selected ? 0xFFF0A63A : kind.color();
+        float r = ((color >> 16) & 0xFF) / 255f;
+        float g = ((color >> 8) & 0xFF) / 255f;
+        float b = (color & 0xFF) / 255f;
+
+        drawShapes(entity, kind, poseStack, buffers.getBuffer(RenderType.lines()), r, g, b, selected ? 1f : 0.8f);
+        drawIcon(kind, poseStack, buffers, color);
+    }
+
+    private void drawIcon(ActorKind kind, PoseStack poseStack, MultiBufferSource buffers, int color) {
+        UiIconRegion region = UiIcons.INSTANCE.region(kind.icon());
+        if (region == null) {
+            return;
+        }
+        poseStack.pushPose();
+        poseStack.translate(0.0, ICON_SIZE * 0.5, 0.0);
+        poseStack.mulPose(this.entityRenderDispatcher.cameraOrientation());
+        poseStack.scale(-ICON_SIZE, -ICON_SIZE, ICON_SIZE);
+        Matrix4f matrix = poseStack.last().pose();
+        VertexConsumer consumer = buffers.getBuffer(RenderType.textSeeThrough(ATLAS));
+        int a = 230;
+        int rr = (color >> 16) & 0xFF;
+        int gg = (color >> 8) & 0xFF;
+        int bb = color & 0xFF;
+        consumer.vertex(matrix, -0.5f, -0.5f, 0f).color(rr, gg, bb, a).uv(region.getU1(), region.getV0()).uv2(LightTexture.FULL_BRIGHT).endVertex();
+        consumer.vertex(matrix, -0.5f, 0.5f, 0f).color(rr, gg, bb, a).uv(region.getU1(), region.getV1()).uv2(LightTexture.FULL_BRIGHT).endVertex();
+        consumer.vertex(matrix, 0.5f, 0.5f, 0f).color(rr, gg, bb, a).uv(region.getU0(), region.getV1()).uv2(LightTexture.FULL_BRIGHT).endVertex();
+        consumer.vertex(matrix, 0.5f, -0.5f, 0f).color(rr, gg, bb, a).uv(region.getU0(), region.getV0()).uv2(LightTexture.FULL_BRIGHT).endVertex();
+        poseStack.popPose();
+    }
+
+    private void drawShapes(SmeActorEntity entity, ActorKind kind, PoseStack poseStack, VertexConsumer lines, float r, float g, float b, float a) {
+        switch (kind) {
+            case ZONE, TRIGGER -> {
+                ZoneRegistry.Zone zone = entity.zone();
+                if (zone == null) {
+                    return;
+                }
+                if (zone.box() != null) {
+                    AABB box = zone.box().move(-entity.getX(), -entity.getY(), -entity.getZ());
+                    LevelRenderer.renderLineBox(poseStack, lines, box, r, g, b, a);
+                } else {
+                    float radius = (float) zone.radius();
+                    circle(poseStack, lines, 0f, 0f, 0f, radius, 0, r, g, b, a);
+                    circle(poseStack, lines, 0f, 0f, 0f, radius, 1, r, g, b, a);
+                    circle(poseStack, lines, 0f, 0f, 0f, radius, 2, r, g, b, a);
+                }
+            }
+            case LIGHT -> circle(poseStack, lines, 0f, 0.05f, 0f, entity.propInt("level"), 1, r, g, b, a * 0.6f);
+            case SOUND -> circle(poseStack, lines, 0f, 0.05f, 0f, (float) entity.propDouble("range"), 1, r, g, b, a * 0.6f);
+            case PARTICLE -> {
+                float spread = (float) entity.propDouble("spread");
+                LevelRenderer.renderLineBox(poseStack, lines, new AABB(-spread, 0.25 - spread, -spread, spread, 0.25 + spread, spread), r, g, b, a * 0.7f);
+            }
+            case CAMERA -> frustum(entity, poseStack, lines, r, g, b, a);
+            case WAYPOINT -> waypointLink(entity, poseStack, lines, r, g, b, a);
+        }
+    }
+
+    private void frustum(SmeActorEntity entity, PoseStack poseStack, VertexConsumer lines, float r, float g, float b, float a) {
+        Vec3 forward = Vec3.directionFromRotation(entity.getXRot(), entity.getYRot());
+        Vec3 up = Vec3.directionFromRotation(entity.getXRot() - 90f, entity.getYRot());
+        Vec3 right = forward.cross(up).normalize();
+        double halfFov = Math.toRadians(entity.propDouble("fov") / 2.0);
+        double depth = 1.5;
+        double halfHeight = Math.tan(halfFov) * depth;
+        double halfWidth = halfHeight * 16.0 / 9.0;
+        Vec3 origin = new Vec3(0, 0.25, 0);
+        Vec3 center = origin.add(forward.scale(depth));
+        Vec3[] corners = {
+                center.add(up.scale(halfHeight)).add(right.scale(halfWidth)),
+                center.add(up.scale(halfHeight)).subtract(right.scale(halfWidth)),
+                center.subtract(up.scale(halfHeight)).subtract(right.scale(halfWidth)),
+                center.subtract(up.scale(halfHeight)).add(right.scale(halfWidth)),
+        };
+        for (int i = 0; i < 4; i++) {
+            line(poseStack, lines, origin, corners[i], r, g, b, a);
+            line(poseStack, lines, corners[i], corners[(i + 1) % 4], r, g, b, a);
+        }
+        line(poseStack, lines, center.add(up.scale(halfHeight)), center.add(up.scale(halfHeight * 1.4)), r, g, b, a);
+    }
+
+    private void waypointLink(SmeActorEntity entity, PoseStack poseStack, VertexConsumer lines, float r, float g, float b, float a) {
+        String next = entity.propString("next");
+        if (next.isEmpty()) {
+            return;
+        }
+        for (SmeActorEntity other : entity.level().getEntitiesOfClass(SmeActorEntity.class, entity.getBoundingBox().inflate(256.0))) {
+            if (other.kind() == ActorKind.WAYPOINT && next.equals(other.actorName())) {
+                Vec3 delta = other.position().subtract(entity.position());
+                line(poseStack, lines, new Vec3(0, 0.1, 0), delta.add(0, 0.1, 0), r, g, b, a);
+                return;
+            }
+        }
+    }
+
+    private static void line(PoseStack poseStack, VertexConsumer lines, Vec3 from, Vec3 to, float r, float g, float b, float a) {
+        Matrix4f matrix = poseStack.last().pose();
+        Matrix3f normal = poseStack.last().normal();
+        Vec3 direction = to.subtract(from);
+        double length = direction.length();
+        if (length < 1.0e-6) {
+            return;
+        }
+        float nx = (float) (direction.x / length);
+        float ny = (float) (direction.y / length);
+        float nz = (float) (direction.z / length);
+        lines.vertex(matrix, (float) from.x, (float) from.y, (float) from.z).color(r, g, b, a).normal(normal, nx, ny, nz).endVertex();
+        lines.vertex(matrix, (float) to.x, (float) to.y, (float) to.z).color(r, g, b, a).normal(normal, nx, ny, nz).endVertex();
+    }
+
+    private static void circle(PoseStack poseStack, VertexConsumer lines, float cx, float cy, float cz, float radius, int axis,
+                               float r, float g, float b, float a) {
+        Vec3 previous = null;
+        for (int i = 0; i <= CIRCLE_SEGMENTS; i++) {
+            double angle = Math.PI * 2.0 * i / CIRCLE_SEGMENTS;
+            double c = Math.cos(angle) * radius;
+            double s = Math.sin(angle) * radius;
+            Vec3 point = switch (axis) {
+                case 0 -> new Vec3(cx, cy + c, cz + s);
+                case 1 -> new Vec3(cx + c, cy, cz + s);
+                default -> new Vec3(cx + c, cy + s, cz);
+            };
+            if (previous != null) {
+                line(poseStack, lines, previous, point, r, g, b, a);
+            }
+            previous = point;
+        }
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(SmeActorEntity entity) {
+        return ATLAS;
+    }
+}

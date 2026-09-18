@@ -8,6 +8,7 @@ import com.dimalab.storymodengine.client.editor.gizmo.GizmoSnap
 import com.dimalab.storymodengine.client.editor.gizmo.WorldToScreenProjector
 import com.dimalab.storymodengine.client.model.gpu.InstanceFlush
 import com.dimalab.storymodengine.client.ui.render.UiPainter
+import com.dimalab.storymodengine.common.editor.EditorSpawnActorPacket
 import com.dimalab.storymodengine.common.entity.custom.ModelEntity
 import com.mojang.blaze3d.vertex.PoseStack
 import net.minecraft.client.Minecraft
@@ -16,19 +17,38 @@ import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.world.level.ClipContext
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import org.joml.Vector3f
 import kotlin.math.round
 
+data class PlaceItem(
+    val category: String,
+    val preset: String,
+    val title: String,
+    val icon: String,
+    val color: Int,
+    val subtitle: String = "",
+) {
+    val isModel: Boolean get() = category == EditorSpawnActorPacket.MODEL
+    val isNpc: Boolean get() = category == EditorSpawnActorPacket.NPC
+
+    companion object {
+        fun model(name: String) = PlaceItem(EditorSpawnActorPacket.MODEL, name, name, "model", 0xFF6BD68A.toInt())
+    }
+}
+
 object PropPlacement {
 
     private const val REACH = 160.0
     private const val DRAG_TIMEOUT_NANOS = 150_000_000L
 
-    var model by mutableStateOf<String?>(null)
+    var item by mutableStateOf<PlaceItem?>(null)
         private set
+
+    val model: String? get() = item?.takeIf { it.isModel }?.preset
 
     var yaw = 0f
         private set
@@ -37,25 +57,30 @@ object PropPlacement {
 
     private var ghost: ModelEntity? = null
     private var ghostModel: String? = null
-    private var ghostPosition: Vec3? = null
+    private var placePosition: Vec3? = null
     private var ghostDrawn = false
+    private var markerBox: AABB? = null
+    private var markerColor = 0
 
-    private var dragModel: String? = null
+    private var dragItem: PlaceItem? = null
     private var dragX = 0f
     private var dragY = 0f
     private var dragSeenAt = 0L
 
-    val active: Boolean get() = model != null
+    val active: Boolean get() = item != null
 
-    fun begin(name: String) {
-        model = name
+    fun begin(name: String) = beginItem(PlaceItem.model(name))
+
+    fun beginItem(value: PlaceItem) {
+        item = value
+        scale = 1f
         val player = Minecraft.getInstance().player
         if (player != null) yaw = player.yRot + 180f
     }
 
     fun cancel() {
-        model = null
-        ghostPosition = null
+        item = null
+        placePosition = null
     }
 
     fun rotate(delta: Double, fine: Boolean) {
@@ -67,43 +92,58 @@ object PropPlacement {
         scale = (scale * if (up) 1.1f else 0.9f).coerceIn(ModelEntity.MIN_SCALE, ModelEntity.MAX_SCALE)
     }
 
-    fun dragOver(name: String, x: Float, y: Float) {
-        dragModel = name
+    fun dragOver(value: PlaceItem, x: Float, y: Float) {
+        dragItem = value
         dragX = x
         dragY = y
         dragSeenAt = System.nanoTime()
     }
 
-    fun drop(name: String, x: Float, y: Float): Boolean {
-        dragModel = null
+    fun dragOver(name: String, x: Float, y: Float) = dragOver(PlaceItem.model(name), x, y)
+
+    fun drop(value: PlaceItem, x: Float, y: Float): Boolean {
+        dragItem = null
         val position = hitAt(x, y) ?: return false
-        val player = Minecraft.getInstance().player
-        val dropYaw = if (player != null) player.yRot + 180f else 0f
-        EditorWorldOps.spawnProp(name, position, ModelEntity.yawRotation(dropYaw), Vector3f(1f), select = true)
+        spawn(value, position, defaultYaw(), 1f, select = true)
         return true
     }
 
+    fun drop(name: String, x: Float, y: Float): Boolean = drop(PlaceItem.model(name), x, y)
+
+    private fun defaultYaw(): Float {
+        val player = Minecraft.getInstance().player
+        return if (player != null) player.yRot + 180f else 0f
+    }
+
+    private fun spawn(value: PlaceItem, position: Vec3, spawnYaw: Float, spawnScale: Float, select: Boolean) {
+        if (value.isModel) {
+            EditorWorldOps.spawnProp(value.preset, position, ModelEntity.yawRotation(spawnYaw), Vector3f(spawnScale), select)
+        } else {
+            EditorWorldOps.spawnActor(value.category, value.preset, position, spawnYaw, select)
+        }
+    }
+
     fun place(series: Boolean) {
-        val name = model ?: return
-        val position = ghostPosition ?: return
-        EditorWorldOps.spawnProp(name, position, ModelEntity.yawRotation(yaw), Vector3f(scale), select = !series)
+        val value = item ?: return
+        val position = placePosition ?: return
+        spawn(value, position, yaw, scale, select = !series)
         if (!series) cancel()
     }
 
-    private fun currentPreview(): Pair<String, Vec3>? {
+    private fun currentPreview(): Pair<PlaceItem, Vec3>? {
         val now = System.nanoTime()
-        val dragging = dragModel?.takeIf { now - dragSeenAt < DRAG_TIMEOUT_NANOS }
+        val dragging = dragItem?.takeIf { now - dragSeenAt < DRAG_TIMEOUT_NANOS }
         if (dragging != null) {
             val position = hitAt(dragX, dragY) ?: return null
             return dragging to position
         }
-        val name = model ?: return null
-        if (EditorCamera.flying) return ghostPosition?.let { name to it }
+        val value = item ?: return null
+        if (EditorCamera.flying) return placePosition?.let { value to it }
         val (x, y) = EditorViewport.pointer()
-        if (!EditorViewport.contains(x, y)) return ghostPosition?.let { name to it }
+        if (!EditorViewport.contains(x, y)) return placePosition?.let { value to it }
         val position = hitAt(x, y)
-        ghostPosition = position
-        return position?.let { name to it }
+        placePosition = position
+        return position?.let { value to it }
     }
 
     fun hitAt(x: Float, y: Float): Vec3? {
@@ -135,14 +175,23 @@ object PropPlacement {
     }
 
     fun renderGhost(poseStack: PoseStack, cameraPosition: Vec3, partialTick: Float) {
-        val (name, position) = currentPreview() ?: return
-        val entity = ghostFor(name) ?: return
+        markerBox = null
+        val (value, position) = currentPreview() ?: return
+        val dragging = dragItem != null && value == dragItem
+        if (!value.isModel) {
+            val half = if (value.isNpc) 0.3 else 0.25
+            val height = if (value.isNpc) 1.8 else 0.5
+            markerBox = AABB(position.x - half, position.y, position.z - half, position.x + half, position.y + height, position.z + half)
+            markerColor = value.color
+            ghostDrawn = true
+            return
+        }
+        val entity = ghostFor(value.preset) ?: return
         val minecraft = Minecraft.getInstance()
         val level = minecraft.level ?: return
-        val dragging = dragModel != null && name == dragModel
         entity.setPos(position.x, position.y, position.z)
         entity.setOldPosAndRot()
-        entity.setModelRotation(ModelEntity.yawRotation(if (dragging) (minecraft.player?.yRot ?: 0f) + 180f else yaw))
+        entity.setModelRotation(ModelEntity.yawRotation(if (dragging) defaultYaw() else yaw))
         entity.setModelScale(Vector3f(if (dragging) 1f else scale))
         val buffers = minecraft.renderBuffers().bufferSource()
         val light = LevelRenderer.getLightColor(level, BlockPos.containing(position.add(0.0, 0.5, 0.0)))
@@ -152,16 +201,18 @@ object PropPlacement {
         )
         buffers.endBatch()
         InstanceFlush.flushPending()
+        markerBox = entity.boundingBox
+        markerColor = GHOST_OUTLINE
         ghostDrawn = true
     }
 
     fun drawOutline(graphics: GuiGraphics) {
         if (!ghostDrawn) return
         ghostDrawn = false
-        val entity = ghost ?: return
-        for (edge in GizmoGeometry.buildBoundsEdges(entity.boundingBox)) {
+        val box = markerBox ?: return
+        for (edge in GizmoGeometry.buildBoundsEdges(box)) {
             if (edge.size >= 2 && edge.all { it.x.isFinite() && it.y.isFinite() }) {
-                UiPainter.polyline(graphics, edge, 1.2f, GHOST_OUTLINE)
+                UiPainter.polyline(graphics, edge, 1.2f, markerColor)
             }
         }
         UiPainter.flush(graphics)

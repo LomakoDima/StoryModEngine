@@ -168,85 +168,7 @@ private fun levelLabel(level: LogLevel): String = when (level) {
     LogLevel.ERROR -> "ERROR"
 }
 
-private data class ObjectRow(val id: Int, val name: String, val type: String, val distance: Float, val group: Int)
-
-@Composable
-fun ObjectsPanel() {
-    val colors = LocalUiTheme.current.colors
-    var rows by remember { mutableStateOf(emptyList<ObjectRow>()) }
-    val expanded = remember { mutableStateMapOf(0 to true, 1 to true, 2 to true) }
-
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (isActive) {
-            val now = withFrameNanos { it }
-            if (now - last < 1_000_000_000L && rows.isNotEmpty()) continue
-            last = now
-            rows = scanObjects()
-        }
-    }
-
-    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).padding(4f).gap(3f).scrollable()) {
-        val titles = listOf("NPC", "Пропы", "Существа")
-        for (group in 0..2) {
-            val members = rows.filter { it.group == group }
-            CollapsibleSection(
-                title = "${titles[group]} (${members.size})",
-                expanded = expanded[group] == true,
-                onToggle = { expanded[group] = expanded[group] != true },
-            ) {
-                if (members.isEmpty()) {
-                    Text("Ничего поблизости", modifier = Modifier.fontSize(8f).foreground(colors.textMuted))
-                }
-                for (row in members.take(MAX_ROWS)) {
-                    val selected = EditorSelection.entityId == row.id
-                    Row(
-                        modifier = Modifier
-                            .width(UiLength.Percent(100f))
-                            .padding(3f, 2f)
-                            .gap(4f)
-                            .alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)
-                            .borderRadius(3f)
-                            .background(if (selected) withAlpha(colors.accent, 0x60) else 0)
-                            .cursor(UiCursorShape.POINTER)
-                            .hovered { background(if (selected) withAlpha(colors.accent, 0x80) else colors.surfaceHover) }
-                            .onClick { EditorSelection.entityId = row.id },
-                    ) {
-                        Column(modifier = Modifier.grow(1f).gap(1f)) {
-                            Text(row.name, modifier = Modifier.textOverflow(UiTextOverflow.ELLIPSIS))
-                            Text(row.type, modifier = Modifier.fontSize(7f).textOverflow(UiTextOverflow.ELLIPSIS).foreground(colors.textMuted))
-                        }
-                        Text(String.format(Locale.ROOT, "%.0f м", row.distance), modifier = Modifier.textWrap(false).foreground(colors.textMuted))
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun scanObjects(): List<ObjectRow> {
-    val minecraft = Minecraft.getInstance()
-    val level = minecraft.level ?: return emptyList()
-    val player = minecraft.player ?: return emptyList()
-    val result = ArrayList<ObjectRow>()
-    for (entity in level.entitiesForRendering()) {
-        if (entity is Player) continue
-        val distance = sqrt(entity.distanceToSqr(player)).toFloat()
-        if (distance > SCAN_RADIUS) continue
-        val group = when (entity) {
-            is NpcEntity -> 0
-            is ModelEntity -> 1
-            is LivingEntity -> 2
-            else -> continue
-        }
-        result += ObjectRow(entity.id, displayName(entity), typeName(entity), distance, group)
-    }
-    result.sortBy { it.distance }
-    return result
-}
-
-private fun displayName(entity: Entity): String =
-    if (entity is ModelEntity && !entity.hasCustomName() && entity.modelName().isNotEmpty()) "◆ ${entity.modelName()}" else entity.displayName.string
+private fun displayName(entity: Entity): String = outlinerName(entity)
 
 private fun typeName(entity: Entity): String = ForgeRegistries.ENTITY_TYPES.getKey(entity.type)?.toString() ?: entity.type.descriptionId
 
@@ -259,8 +181,13 @@ fun PropertiesPanel() {
     var title by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
+        var last = 0L
+        var lastId: Int? = null
         while (isActive) {
-            withFrameNanos { }
+            val now = withFrameNanos { it }
+            if (now - last < 100_000_000L && EditorSelection.entityId == lastId) continue
+            last = now
+            lastId = EditorSelection.entityId
             val id = EditorSelection.entityId
             val entity = id?.let { Minecraft.getInstance().level?.getEntity(it) }
             if (entity == null) {
@@ -293,7 +220,12 @@ fun PropertiesPanel() {
                     }
                 }
             }
-            EditorSelection.entityId?.let { TransformEditor(it) }
+            EditorSelection.entityId?.let { id ->
+                TransformEditor(id)
+                if (Minecraft.getInstance().level?.getEntity(id) is com.dimalab.storymodengine.common.actor.SmeActorEntity) {
+                    ActorPropertiesEditor(id)
+                }
+            }
         }
     }
 }
@@ -311,6 +243,10 @@ private fun describe(entity: Entity): List<PropertyLine> {
     if (entity is ModelEntity) {
         lines += PropertyLine("Модель", entity.modelName().ifEmpty { "—" })
     }
+    if (entity is com.dimalab.storymodengine.common.actor.SmeActorEntity) {
+        lines += PropertyLine("Актёр", entity.kind().title())
+        lines += PropertyLine("Имя", entity.actorName())
+    }
     lines += PropertyLine("Позиция", String.format(Locale.ROOT, "%.1f, %.1f, %.1f", entity.x, entity.y, entity.z))
     lines += PropertyLine("Поворот", String.format(Locale.ROOT, "%.0f°, %.0f°", entity.yRot, entity.xRot))
     if (entity is LivingEntity) {
@@ -322,5 +258,3 @@ private fun describe(entity: Entity): List<PropertyLine> {
 private const val TIME_WIDTH = 46f
 private const val LEVEL_WIDTH = 34f
 private const val CHANNEL_WIDTH = 64f
-private const val SCAN_RADIUS = 64f
-private const val MAX_ROWS = 100

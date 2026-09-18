@@ -42,6 +42,9 @@ class UiNode(val type: UiNodeType) {
     internal var appliedScrollSerial: Long = Long.MIN_VALUE
 
     internal var layoutFrame: Long = -1L
+    internal var styleFrame: Long = -1L
+    internal var measureFrame: Long = -1L
+    internal val measureCache = ArrayList<Pair<com.dimalab.storymodengine.client.ui.layout.UiConstraints, com.dimalab.storymodengine.client.ui.layout.UiPlaceable>>(2)
 
     internal var autoFocusDone: Boolean = false
 

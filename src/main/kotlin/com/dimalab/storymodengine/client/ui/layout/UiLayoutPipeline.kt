@@ -3,6 +3,7 @@ package com.dimalab.storymodengine.client.ui.layout
 import com.dimalab.storymodengine.client.ui.UiBoxMode
 import com.dimalab.storymodengine.client.ui.UiComputedStyle
 import com.dimalab.storymodengine.client.ui.UiLength
+import com.dimalab.storymodengine.client.ui.UiFrameStats
 import com.dimalab.storymodengine.client.ui.UiNode
 import com.dimalab.storymodengine.client.ui.UiNodeType
 import com.dimalab.storymodengine.client.ui.UiPopupAlignment
@@ -106,10 +107,34 @@ object UiLayoutPipeline {
     }
 
     fun measureNode(node: UiNode, constraints: UiConstraints, parentStyle: UiComputedStyle? = null): UiPlaceable {
-        val (style, handlers) = node.modifier.resolve(parentStyle, node.hovered, node.pressed, node.focused, node.focusVisible, node.dragOver)
-        (node.motion ?: UiMotionState().also { node.motion = it }).apply(style, frameTimeMillis)
-        node.style = style
-        node.handlers = handlers
+        UiFrameStats.measureCalls++
+        if (node.measureFrame == currentFrame) {
+            for ((cachedConstraints, cachedPlaceable) in node.measureCache) {
+                if (cachedConstraints == constraints) {
+                    UiFrameStats.measureHits++
+                    return cachedPlaceable
+                }
+            }
+        } else {
+            node.measureFrame = currentFrame
+            node.measureCache.clear()
+        }
+        val placeable = measureNodeUncached(node, constraints, parentStyle)
+        if (node.measureCache.size < MEASURE_CACHE_SIZE) {
+            node.measureCache.add(constraints to placeable)
+        }
+        return placeable
+    }
+
+    private fun measureNodeUncached(node: UiNode, constraints: UiConstraints, parentStyle: UiComputedStyle?): UiPlaceable {
+        if (node.styleFrame != currentFrame) {
+            val (resolved, handlers) = node.modifier.resolve(parentStyle, node.hovered, node.pressed, node.focused, node.focusVisible, node.dragOver)
+            (node.motion ?: UiMotionState().also { node.motion = it }).apply(resolved, frameTimeMillis)
+            node.style = resolved
+            node.handlers = handlers
+            node.styleFrame = currentFrame
+        }
+        val style = node.style
         node.layoutFrame = currentFrame
         if (style.autoFocus && !node.autoFocusDone && collectedAutoFocus.none { it === node }) {
             collectedAutoFocus.add(node)
@@ -260,4 +285,6 @@ object UiLayoutPipeline {
         value.coerceIn(min ?: 0f, max ?: Float.POSITIVE_INFINITY)
 
     private class SimpleMeasureScope(override val containerStyle: UiComputedStyle) : UiMeasureScope
+
+    private const val MEASURE_CACHE_SIZE = 4
 }

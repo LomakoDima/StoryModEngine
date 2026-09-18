@@ -46,28 +46,33 @@ public final class NpcScriptCommands {
     }
 
     private static void spawnFromTemplate(ServerPlayer player, String templateName, String instanceName) {
-        ServerLevel level = player.serverLevel();
+        NpcDefinition template = NpcDefinitionRegistry.get(templateName);
+        spawnTemplateAt(player.serverLevel(), templateName, instanceName, template == null ? player.position() : template.pos(), 0f);
+    }
+
+    public static NpcEntity spawnTemplateAt(ServerLevel level, String templateName, String instanceName, Vec3 pos, float yaw) {
         if (NpcLookup.resolve(level, instanceName) != null) {
             EngineLog.channel("Npc").warn("npc_spawn: '{}' is already alive in this level — not spawning a duplicate", instanceName);
-            return;
+            return null;
         }
         NpcDefinition definition = NpcDefinitionRegistry.get(templateName);
         if (definition == null) {
             EngineLog.channel("Npc").warn("npc_spawn: no npc declared under the name '{}'", templateName);
-            return;
+            return null;
         }
         ModelDefinition model = ModelPhysics.resolve(definition.model());
         if (model == null) {
             EngineLog.channel("Npc").warn("npc_spawn: '{}': no model named '{}'", templateName, definition.model());
-            return;
+            return null;
         }
         NpcEntity npc = ModEntities.NPC.get().create(level);
         if (npc == null) {
             EngineLog.channel("Npc").error("npc_spawn: '{}': could not create the entity", templateName);
-            return;
+            return null;
         }
-        Vec3 pos = definition.pos();
-        npc.moveTo(pos.x, pos.y, pos.z, 0f, 0f);
+        npc.moveTo(pos.x, pos.y, pos.z, yaw, 0f);
+        npc.setYHeadRot(yaw);
+        npc.setYBodyRot(yaw);
         npc.setModelName(definition.model());
         npc.setBehavior(definition.behavior());
         npc.setScriptName(instanceName);
@@ -82,6 +87,7 @@ public final class NpcScriptCommands {
         npc.setInventorySize(definition.inventorySize());
         level.addFreshEntity(npc);
         NpcLookup.register(level, instanceName, npc.getUUID());
+        return npc;
     }
 
     @StoryCommand("npc_despawn")

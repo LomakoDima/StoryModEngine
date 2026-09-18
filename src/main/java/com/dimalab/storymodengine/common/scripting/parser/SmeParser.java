@@ -42,6 +42,21 @@ public final class SmeParser {
         return new ParseResult(stories, parser.diagnostics);
     }
 
+    public static StatementsResult parseStatements(String file, List<Token> tokens) {
+        SmeParser parser = new SmeParser(file, tokens);
+        List<StmtNode> stmts = new ArrayList<>();
+        while (!parser.check(TokenType.EOF)) {
+            StmtNode stmt = parser.parseStmt();
+            if (stmt != null) {
+                stmts.add(stmt);
+            }
+        }
+        return new StatementsResult(stmts, parser.diagnostics);
+    }
+
+    public record StatementsResult(List<StmtNode> statements, List<SmeDiagnostic> diagnostics) {
+    }
+
     private StoryNode parseStory(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
         advance();

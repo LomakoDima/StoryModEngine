@@ -3,10 +3,12 @@ package com.dimalab.storymodengine.client.editor;
 import com.dimalab.storymodengine.client.editor.viewport.EditorCamera;
 import com.dimalab.storymodengine.client.editor.viewport.EditorViewport;
 import com.dimalab.storymodengine.client.editor.viewport.PropPlacement;
+import com.dimalab.storymodengine.client.ui.UiFrameStats;
 import com.dimalab.storymodengine.common.StoryModEngine;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -29,13 +31,27 @@ public final class EditorWorldHooks {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && EditorViewport.INSTANCE.isOpen()) {
+            long start = System.nanoTime();
             PropPlacement.INSTANCE.renderGhost(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
+            UiFrameStats.INSTANCE.addWorld(System.nanoTime() - start);
         }
     }
 
     @SubscribeEvent
     public static void onRenderGui(RenderGuiEvent.Post event) {
+        if (!EditorViewport.INSTANCE.isOpen()) {
+            return;
+        }
+        long start = System.nanoTime();
         EditorViewport.INSTANCE.renderOverlay(event.getGuiGraphics());
+        UiFrameStats.INSTANCE.addWorld(System.nanoTime() - start);
+    }
+
+    @SubscribeEvent
+    public static void onRenderLiving(RenderLivingEvent.Pre<?, ?> event) {
+        if (EditorViewport.INSTANCE.isOpen() && EditorSceneState.INSTANCE.isHidden(event.getEntity())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent

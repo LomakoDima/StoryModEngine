@@ -40,8 +40,38 @@ object EditorCamera {
 
     var flying = false
         private set
-    var speed = 8.0
-        private set
+    const val MIN_SPEED = 1.0
+    const val MAX_SPEED = 96.0
+
+    private var speedState by mutableStateOf(loadSpeed())
+    val speed: Double get() = speedState
+
+    fun setSpeed(value: Double) {
+        speedState = value.coerceIn(MIN_SPEED, MAX_SPEED)
+        saveSpeed()
+    }
+
+    private val prefsFile get() = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("storymodengine").resolve("editor_camera.json")
+
+    private fun loadSpeed(): Double = try {
+        val file = prefsFile
+        if (java.nio.file.Files.exists(file)) {
+            com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).asJsonObject.get("speed").asDouble.coerceIn(MIN_SPEED, MAX_SPEED)
+        } else 8.0
+    } catch (e: Exception) {
+        8.0
+    }
+
+    private fun saveSpeed() {
+        try {
+            val file = prefsFile
+            java.nio.file.Files.createDirectories(file.parent)
+            val json = com.google.gson.JsonObject()
+            json.addProperty("speed", speedState)
+            java.nio.file.Files.writeString(file, json.toString())
+        } catch (e: Exception) {
+        }
+    }
 
     private var lastFrameNanos = 0L
     private val cursorX = DoubleArray(1)
@@ -106,7 +136,7 @@ object EditorCamera {
     }
 
     fun adjustSpeed(delta: Double) {
-        speed = (speed * if (delta > 0) 1.25 else 0.8).coerceIn(1.0, 96.0)
+        setSpeed(speed * if (delta > 0) 1.25 else 0.8)
     }
 
     fun focus(entity: Entity) {
@@ -125,6 +155,16 @@ object EditorCamera {
         focusYawTo = yaw + Mth.wrapDegrees((Math.toDegrees(atan2(-toCenter.x, toCenter.z)).toFloat()) - yaw)
         focusPitchTo = Math.toDegrees(-atan2(toCenter.y, sqrt(toCenter.x * toCenter.x + toCenter.z * toCenter.z))).toFloat()
         focusStart = System.nanoTime()
+    }
+
+    fun lookFrom(position: Vec3, viewYaw: Float, viewPitch: Float) {
+        ensureActive() ?: return
+        endFly()
+        focusTo = null
+        eye = position
+        yaw = viewYaw
+        pitch = viewPitch
+        camera?.let { apply(it) }
     }
 
     fun resetToPlayer() {

@@ -14,7 +14,6 @@ import com.dimalab.storymodengine.client.editor.viewport.EditorWorldOps
 import com.dimalab.storymodengine.client.editor.viewport.PropPlacement
 import com.dimalab.storymodengine.client.editor.viewport.ViewportTool
 import com.dimalab.storymodengine.client.editor.panels.ConsolePanel
-import com.dimalab.storymodengine.client.editor.panels.ObjectsPanel
 import com.dimalab.storymodengine.client.editor.panels.PropertiesPanel
 import com.dimalab.storymodengine.client.ui.UiScreenRegistry
 import net.minecraft.Util
@@ -45,7 +44,7 @@ object EditorBuiltins {
     }
 
     private fun registerPanels() {
-        EditorPanels.register(EditorPanel("objects", "Объекты", "objects", DockSide.LEFT) { ObjectsPanel() })
+        EditorPanels.register(EditorPanel("objects", "Сцена", "objects", DockSide.LEFT) { com.dimalab.storymodengine.client.editor.panels.OutlinerPanel() })
         EditorPanels.register(EditorPanel("properties", "Свойства", "properties", DockSide.RIGHT) { PropertiesPanel() })
         EditorPanels.register(EditorPanel("content", "Контент", "content", DockSide.BOTTOM) { ContentBrowserPanel() })
         EditorPanels.register(EditorPanel("console", "Консоль", "console", DockSide.BOTTOM, badge = { EditorLogBuffer.unseenProblems }) { ConsolePanel() })
@@ -87,7 +86,7 @@ object EditorBuiltins {
             })
         }
         add(EditorAction("viewport.snap", "Привязка к сетке", "Вьюпорт", checked = { EditorViewport.snapEnabled }) { EditorViewport.toggleSnap() })
-        add(EditorAction("viewport.placeProp", "Разместить проп…", "Вьюпорт", EditorShortcut(GLFW.GLFW_KEY_A, ctrl = true, shift = true), enabled = { EditorWorldOps.canEdit() }) {
+        add(EditorAction("viewport.placeProp", "Разместить (Place Actors)…", "Вьюпорт", EditorShortcut(GLFW.GLFW_KEY_A, ctrl = true, shift = true), enabled = { EditorWorldOps.canEdit() }) {
             PropPlacement.cancel()
             EditorViewport.pickerOpen = true
         })

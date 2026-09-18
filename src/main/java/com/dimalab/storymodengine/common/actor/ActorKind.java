@@ -1,0 +1,154 @@
+package com.dimalab.storymodengine.common.actor;
+
+import net.minecraft.nbt.CompoundTag;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public enum ActorKind {
+
+    LIGHT("light", "Свет", "settings", 0xFFF5D06B, List.of(
+            ActorProp.integer("level", "Яркость", 15, 1, 15))),
+    SOUND("sound", "Звук", "sound", 0xFFB58AF0, List.of(
+            ActorProp.sound("sound", "Звук", "minecraft:ambient.cave"),
+            ActorProp.decimal("volume", "Громкость", 1.0, 0.0, 4.0),
+            ActorProp.decimal("pitch", "Тон", 1.0, 0.5, 2.0),
+            ActorProp.decimal("range", "Дальность", 16.0, 1.0, 96.0),
+            ActorProp.choice("mode", "Режим", "loop", List.of("loop", "interval")),
+            ActorProp.decimal("interval", "Интервал, с", 5.0, 0.5, 300.0))),
+    PARTICLE("particle", "Частицы", "shader", 0xFF8FB8FF, List.of(
+            ActorProp.particle("particle", "Частица", "minecraft:flame"),
+            ActorProp.decimal("rate", "В секунду", 10.0, 0.0, 400.0),
+            ActorProp.decimal("spread", "Разброс", 0.3, 0.0, 16.0),
+            ActorProp.decimal("speed", "Скорость", 0.02, 0.0, 2.0),
+            ActorProp.decimal("range", "Дальность", 48.0, 4.0, 128.0))),
+    ZONE("zone", "Зона", "objects", 0xFF6BD68A, shapeProps(List.of())),
+    TRIGGER("trigger", "Триггер", "link", 0xFFE5534B, shapeProps(List.of(
+            ActorProp.text("action", "Действие (.sme)", "play_sound \"minecraft:block.note_block.bell\""),
+            ActorProp.bool("once", "Один раз на игрока", true),
+            ActorProp.decimal("cooldown", "Перезарядка, с", 3.0, 0.0, 3600.0)))),
+    WAYPOINT("waypoint", "Точка пути", "pin", 0xFFF0B84A, List.of(
+            ActorProp.string("next", "Следующая точка", ""))),
+    CAMERA("camera", "Камера", "camera", 0xFF5B9BF0, List.of(
+            ActorProp.decimal("fov", "Угол обзора", 70.0, 10.0, 140.0)));
+
+    private final String id;
+    private final String title;
+    private final String icon;
+    private final int color;
+    private final List<ActorProp> props;
+
+    ActorKind(String id, String title, String icon, int color, List<ActorProp> props) {
+        this.id = id;
+        this.title = title;
+        this.icon = icon;
+        this.color = color;
+        this.props = props;
+    }
+
+    private static List<ActorProp> shapeProps(List<ActorProp> extra) {
+        List<ActorProp> list = new ArrayList<>();
+        list.add(ActorProp.choice("shape", "Форма", "box", List.of("box", "sphere")));
+        list.add(ActorProp.decimal("radius", "Радиус", 4.0, 0.5, 128.0));
+        list.add(ActorProp.decimal("sizeX", "Размер X", 6.0, 0.5, 256.0));
+        list.add(ActorProp.decimal("sizeY", "Размер Y", 4.0, 0.5, 256.0));
+        list.add(ActorProp.decimal("sizeZ", "Размер Z", 6.0, 0.5, 256.0));
+        list.addAll(extra);
+        return List.copyOf(list);
+    }
+
+    public String id() {
+        return id;
+    }
+
+    public String title() {
+        return title;
+    }
+
+    public String icon() {
+        return icon;
+    }
+
+    public int color() {
+        return color;
+    }
+
+    public List<ActorProp> props() {
+        return props;
+    }
+
+    public boolean hasShape() {
+        return this == ZONE || this == TRIGGER;
+    }
+
+    public boolean isNamedPoint() {
+        return this == ZONE || this == TRIGGER || this == WAYPOINT || this == CAMERA;
+    }
+
+    public CompoundTag defaults() {
+        CompoundTag tag = new CompoundTag();
+        for (ActorProp prop : props) {
+            prop.writeDefault(tag);
+        }
+        return tag;
+    }
+
+    public CompoundTag sanitize(CompoundTag source) {
+        CompoundTag tag = new CompoundTag();
+        for (ActorProp prop : props) {
+            prop.sanitize(source, tag);
+        }
+        return tag;
+    }
+
+    public Map<String, CompoundTag> presets() {
+        Map<String, CompoundTag> presets = new LinkedHashMap<>();
+        switch (this) {
+            case LIGHT -> {
+                for (int level : new int[]{15, 10, 5}) {
+                    CompoundTag tag = defaults();
+                    tag.putInt("level", level);
+                    presets.put(String.valueOf(level), tag);
+                }
+            }
+            case PARTICLE -> {
+                for (String particle : List.of("flame", "smoke", "campfire_cosy_smoke", "portal", "end_rod", "happy_villager", "dripping_water", "soul_fire_flame", "enchant", "snowflake")) {
+                    CompoundTag tag = defaults();
+                    tag.putString("particle", "minecraft:" + particle);
+                    presets.put(particle, tag);
+                }
+            }
+            case SOUND -> {
+                Map<String, String> sounds = new LinkedHashMap<>();
+                sounds.put("cave", "minecraft:ambient.cave");
+                sounds.put("fire", "minecraft:block.fire.ambient");
+                sounds.put("campfire", "minecraft:block.campfire.crackle");
+                sounds.put("water", "minecraft:block.water.ambient");
+                sounds.put("portal", "minecraft:block.portal.ambient");
+                sounds.put("rain", "minecraft:weather.rain");
+                for (Map.Entry<String, String> entry : sounds.entrySet()) {
+                    CompoundTag tag = defaults();
+                    tag.putString("sound", entry.getValue());
+                    if (entry.getKey().equals("cave")) {
+                        tag.putString("mode", "interval");
+                        tag.putDouble("interval", 20.0);
+                    }
+                    presets.put(entry.getKey(), tag);
+                }
+            }
+            default -> presets.put("default", defaults());
+        }
+        return presets;
+    }
+
+    public static ActorKind byId(String id) {
+        for (ActorKind kind : values()) {
+            if (kind.id.equals(id)) {
+                return kind;
+            }
+        }
+        return null;
+    }
+}

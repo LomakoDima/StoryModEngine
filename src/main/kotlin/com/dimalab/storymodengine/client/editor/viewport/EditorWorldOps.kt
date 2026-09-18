@@ -57,9 +57,40 @@ object EditorWorldOps {
     }
 
     fun duplicate(entity: Entity? = selectedEntity()) {
+        if (entity is com.dimalab.storymodengine.common.actor.SmeActorEntity) {
+            if (!requireEdit("дублировать объекты")) return
+            val offset = entity.position().add(1.0, 0.0, 0.0)
+            Network.sendToServer(com.dimalab.storymodengine.common.editor.EditorSpawnActorPacket(entity.kind().id(), "", entity.props(), offset.x, offset.y, offset.z, entity.yRot, true))
+            return
+        }
         val prop = entity as? ModelEntity ?: return
         val offset = prop.position().add(1.0, 0.0, 0.0)
         spawnProp(prop.modelName(), offset, prop.modelRotation(), prop.modelScale(), select = true)
+    }
+
+    fun spawnActor(category: String, preset: String, position: Vec3, yaw: Float, select: Boolean) {
+        if (!requireEdit("размещать объекты")) return
+        Network.sendToServer(com.dimalab.storymodengine.common.editor.EditorSpawnActorPacket(category, preset, net.minecraft.nbt.CompoundTag(), position.x, position.y, position.z, yaw, select))
+    }
+
+    fun rename(entity: Entity, name: String) {
+        if (entity is Player) return
+        if (!requireEdit("переименовывать объекты")) return
+        Network.sendToServer(com.dimalab.storymodengine.common.editor.EditorRenameEntityPacket(entity.id, name))
+    }
+
+    fun setActorProps(actor: com.dimalab.storymodengine.common.actor.SmeActorEntity, props: net.minecraft.nbt.CompoundTag) {
+        if (!requireEdit("менять свойства актёров")) return
+        Network.sendToServer(com.dimalab.storymodengine.common.editor.EditorActorPropsPacket(actor.id, props))
+    }
+
+    fun setActorTransform(actor: com.dimalab.storymodengine.common.actor.SmeActorEntity, position: Vec3, yaw: Float, pitch: Float) {
+        if (!requireEdit("перемещать объекты")) return
+        actor.setPos(position.x, position.y, position.z)
+        actor.yRot = yaw
+        actor.xRot = pitch
+        actor.setOldPosAndRot()
+        Network.sendToServer(com.dimalab.storymodengine.common.editor.EditorActorTransformPacket(actor.id, position.x, position.y, position.z, yaw, pitch))
     }
 
     fun setPropTransform(prop: ModelEntity, position: Vec3, rotation: Quaternionf, scale: Vector3f) {

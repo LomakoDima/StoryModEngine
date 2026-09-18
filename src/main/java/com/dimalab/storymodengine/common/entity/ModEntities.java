@@ -30,6 +30,15 @@ public final class ModEntities {
                     .clientTrackingRange(16)
                     .build("model"));
 
+    public static final RegistryObject<EntityType<com.dimalab.storymodengine.common.actor.SmeActorEntity>> ACTOR =
+            ENTITY_TYPES.register("actor", () -> EntityType.Builder.<com.dimalab.storymodengine.common.actor.SmeActorEntity>of(
+                            com.dimalab.storymodengine.common.actor.SmeActorEntity::new, MobCategory.MISC)
+                    .sized(0.5f, 0.5f)
+                    .fireImmune()
+                    .clientTrackingRange(16)
+                    .updateInterval(10)
+                    .build("actor"));
+
     private ModEntities() {
     }
 

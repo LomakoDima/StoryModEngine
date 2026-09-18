@@ -32,12 +32,7 @@ public final class TriggerCompiler {
 
     private static Trigger.Builder builderFor(TriggerDeclNode node) {
         if (node.when() instanceof WhenEntersNode w) {
-            ZoneRegistry.Zone zone = ZoneRegistry.get(w.zoneName());
-            if (zone == null) {
-                EngineLog.channel("SME").error("trigger '{}': unknown zone '{}' (should have failed validation)", node.id(), w.zoneName());
-                return Trigger.location(node.id()).radius(net.minecraft.world.phys.Vec3.ZERO, 0).whenEntered();
-            }
-            return Trigger.location(node.id()).radius(zone.center(), zone.radius()).whenEntered();
+            return Trigger.location(node.id()).zone(w.zoneName()).whenEntered();
         }
         if (node.when() instanceof WhenTimeNode t) {
             return Trigger.time(node.id()).at(t.dayTime());

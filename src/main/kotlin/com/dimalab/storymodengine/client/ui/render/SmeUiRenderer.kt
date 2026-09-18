@@ -40,6 +40,7 @@ import net.minecraft.world.entity.LivingEntity
 import org.joml.Matrix4f
 import org.joml.Quaternionf
 import org.lwjgl.opengl.GL11
+import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -72,6 +73,8 @@ object SmeUiRenderer {
     private const val ENTITY_DEPTH = 50.0
 
     private val layerStack = ArrayDeque<UiFramebuffer>()
+    private val scissorStack = ArrayDeque<IntArray>()
+    private const val SCISSOR_MAX_RADIUS = 6f
 
     private var screenMouseX = 0f
     private var screenMouseY = 0f
@@ -124,7 +127,7 @@ object SmeUiRenderer {
         if (style.backdropBlurRadius > 0f && UiBlur.isAvailable() && UiLayerCompositor.isAvailable()) {
             drawBackdrop(graphics, node, style)
         }
-        if (needsLayer(node, style)) {
+        if (needsLayer(node, style, poseStack.last().pose())) {
             renderThroughLayer(graphics, node, style, mouseX, mouseY)
         } else {
             renderDirect(graphics, node, style, mouseX, mouseY, clipWithScissor = true, fadeWithOpacity = true)
@@ -134,7 +137,15 @@ object SmeUiRenderer {
         }
     }
 
-    private fun needsLayer(node: UiNode, style: UiComputedStyle): Boolean {
+    private fun wantsClip(node: UiNode, style: UiComputedStyle): Boolean =
+        style.clip || style.scrollableVertical || style.scrollableHorizontal ||
+            (node.type == UiNodeType.TEXT && clipsOverflow(node, style))
+
+    private fun canScissor(style: UiComputedStyle, pose: Matrix4f): Boolean =
+        style.borderRadius <= SCISSOR_MAX_RADIUS && abs(pose.m01()) < 1e-4f && abs(pose.m10()) < 1e-4f &&
+            pose.m00() > 0f && pose.m11() > 0f
+
+    private fun needsLayer(node: UiNode, style: UiComputedStyle, pose: Matrix4f?): Boolean {
         if (!UiLayerCompositor.isAvailable()) {
             return false
         }
@@ -148,10 +159,10 @@ object SmeUiRenderer {
         if (style.blurRadius > 0f && UiBlur.isAvailable()) {
             return true
         }
-        if (node.type == UiNodeType.TEXT && clipsOverflow(node, style)) {
-            return true
+        if (!wantsClip(node, style)) {
+            return false
         }
-        return style.clip || style.scrollableVertical || style.scrollableHorizontal
+        return pose == null || !canScissor(style, pose)
     }
 
     private fun clipsOverflow(node: UiNode, style: UiComputedStyle): Boolean =
@@ -161,7 +172,7 @@ object SmeUiRenderer {
     fun clipsChildren(node: UiNode): Boolean {
         val style = node.style
         if (UiLayerCompositor.isAvailable()) {
-            return needsLayer(node, style)
+            return wantsClip(node, style) || needsLayer(node, style, null)
         }
         return style.clip || style.scrollableVertical || style.scrollableHorizontal
     }
@@ -219,6 +230,7 @@ object SmeUiRenderer {
         val layerHeight = rect.height + bleed * 2f
         val pixelWidth = ceil(layerWidth * guiScale).toInt().coerceAtLeast(1)
         val pixelHeight = ceil(layerHeight * guiScale).toInt().coerceAtLeast(1)
+        com.dimalab.storymodengine.client.ui.UiFrameStats.layers++
         val layer = UiFramebufferPool.acquire(pixelWidth, pixelHeight)
 
         val poseStack = graphics.pose()
@@ -226,6 +238,7 @@ object SmeUiRenderer {
         val previousSorting = RenderSystem.getVertexSorting()
         val parentLayer = layerStack.lastOrNull()
 
+        val suspendedScissor = suspendScissor()
         layerStack.addLast(layer)
         layer.bindAndClear()
         RenderSystem.setProjectionMatrix(
@@ -254,6 +267,7 @@ object SmeUiRenderer {
         } else {
             Minecraft.getInstance().mainRenderTarget.bindWrite(true)
         }
+        resumeScissor(suspendedScissor)
 
         UiLayerCompositor.draw(
             poseStack.last().pose(), layerX, layerY, layerWidth, layerHeight,
@@ -276,12 +290,14 @@ object SmeUiRenderer {
         val poseStack = graphics.pose()
         drawBackground(graphics, rect.x, rect.y, rect.width, rect.height, style, fadeWithOpacity)
         drawShadows(graphics, node, style, inset = true, fadeWithOpacity = fadeWithOpacity)
+        val needsScissor = clipWithScissor && wantsClip(node, style)
+        val scissorBeforeContent = needsScissor && node.type == UiNodeType.TEXT
+        if (scissorBeforeContent) {
+            pushScissor(graphics, rect)
+        }
         drawContent(graphics, node, rect.x.toInt(), rect.y.toInt(), (rect.x + rect.width).toInt(), (rect.y + rect.height).toInt(), mouseX, mouseY, style, fadeWithOpacity)
-
-        val needsScissor = clipWithScissor && (style.clip || style.scrollableVertical || style.scrollableHorizontal)
-        if (needsScissor) {
-            flushRects(graphics)
-            graphics.enableScissor(rect.x.toInt(), rect.y.toInt(), (rect.x + rect.width).toInt(), (rect.y + rect.height).toInt())
+        if (needsScissor && !scissorBeforeContent) {
+            pushScissor(graphics, rect)
         }
         val scrollX = if (style.scrollableHorizontal) -node.scrollOffsetX else 0f
         val scrollY = if (style.scrollableVertical) -node.scrollOffsetY else 0f
@@ -302,8 +318,7 @@ object SmeUiRenderer {
             drawScrollbars(graphics, node, style, fadeWithOpacity)
         }
         if (needsScissor) {
-            flushRects(graphics)
-            graphics.disableScissor()
+            popScissor(graphics)
         }
     }
 
@@ -651,12 +666,14 @@ object SmeUiRenderer {
         val layerY = rect.y - bleed
         val layerWidth = rect.width + bleed * 2f
         val layerHeight = rect.height + bleed * 2f
+        com.dimalab.storymodengine.client.ui.UiFrameStats.layers++
         val layer = UiFramebufferPool.acquire(ceil(layerWidth * guiScale).toInt().coerceAtLeast(1), ceil(layerHeight * guiScale).toInt().coerceAtLeast(1))
 
         val poseStack = graphics.pose()
         val previousProjection = Matrix4f(RenderSystem.getProjectionMatrix())
         val previousSorting = RenderSystem.getVertexSorting()
         val parentLayer = layerStack.lastOrNull()
+        val suspendedScissor = suspendScissor()
         layerStack.addLast(layer)
         layer.bindAndClear()
         RenderSystem.setProjectionMatrix(Matrix4f().setOrtho(0f, layerWidth, layerHeight, 0f, 1000f, 21000f), VertexSorting.ORTHOGRAPHIC_Z)
@@ -679,6 +696,7 @@ object SmeUiRenderer {
         } else {
             Minecraft.getInstance().mainRenderTarget.bindWrite(true)
         }
+        resumeScissor(suspendedScissor)
         val opacity = if (fadeWithOpacity) style.opacity else 1f
         repeat(GLOW_LAYERS) {
             UiLayerCompositor.draw(poseStack.last().pose(), layerX, layerY, layerWidth, layerHeight, blurred.textureId, opacity, bleed)
@@ -849,6 +867,7 @@ object SmeUiRenderer {
     }
 
     private fun drawEntity(graphics: GuiGraphics, node: UiNode, style: UiComputedStyle) {
+        com.dimalab.storymodengine.client.ui.UiFrameStats.entities++
         val entity = resolveEntity(node) ?: return
         val box = contentBox(node, style) ?: return
         var fitWidth = entity.bbWidth
@@ -997,6 +1016,57 @@ object SmeUiRenderer {
         } else {
             GlStateManager._disableScissorTest()
         }
+    }
+
+    private fun pushScissor(graphics: GuiGraphics, rect: UiRect) {
+        flushRects(graphics)
+        val extent = targetExtent(graphics.pose().last().pose(), rect.x, rect.y, rect.width, rect.height)
+        val guiScale = Minecraft.getInstance().window.guiScale.toFloat()
+        var left = floor(extent[0] * guiScale).toInt()
+        var top = floor(extent[1] * guiScale).toInt()
+        var right = ceil(extent[2] * guiScale).toInt()
+        var bottom = ceil(extent[3] * guiScale).toInt()
+        scissorStack.lastOrNull()?.let { outer ->
+            left = maxOf(left, outer[0])
+            top = maxOf(top, outer[1])
+            right = minOf(right, outer[2])
+            bottom = minOf(bottom, outer[3])
+        }
+        val box = intArrayOf(left, top, maxOf(left, right), maxOf(top, bottom))
+        scissorStack.addLast(box)
+        applyScissor(box)
+    }
+
+    private fun popScissor(graphics: GuiGraphics) {
+        flushRects(graphics)
+        scissorStack.removeLastOrNull()
+        val outer = scissorStack.lastOrNull()
+        if (outer == null) {
+            GlStateManager._disableScissorTest()
+        } else {
+            applyScissor(outer)
+        }
+    }
+
+    private fun applyScissor(box: IntArray) {
+        val parentLayer = layerStack.lastOrNull()
+        val targetHeight = parentLayer?.height ?: Minecraft.getInstance().mainRenderTarget.height
+        GlStateManager._enableScissorTest()
+        GlStateManager._scissorBox(box[0], targetHeight - box[3], box[2] - box[0], box[3] - box[1])
+    }
+
+    private fun suspendScissor(): List<IntArray> {
+        if (scissorStack.isEmpty()) return emptyList()
+        val saved = scissorStack.toList()
+        scissorStack.clear()
+        GlStateManager._disableScissorTest()
+        return saved
+    }
+
+    private fun resumeScissor(saved: List<IntArray>) {
+        if (saved.isEmpty()) return
+        scissorStack.addAll(saved)
+        applyScissor(saved.last())
     }
 
     private fun targetExtent(pose: Matrix4f, x: Float, y: Float, width: Float, height: Float): FloatArray {
