@@ -1,8 +1,18 @@
 package com.dimalab.storymodengine.client.editor.viewport
 
+import com.dimalab.storymodengine.client.ui.clip
+import com.dimalab.storymodengine.client.ui.transitions
+import com.dimalab.storymodengine.client.ui.height
+import com.dimalab.storymodengine.client.ui.grow
+import com.dimalab.storymodengine.client.ui.centerItems
+import com.dimalab.storymodengine.client.ui.UiRadius
+import com.dimalab.storymodengine.client.ui.UiSpacing
+import com.dimalab.storymodengine.client.ui.textStyle
+import com.dimalab.storymodengine.client.ui.UiTextRole
 import com.dimalab.storymodengine.client.ui.margin
 import com.dimalab.storymodengine.client.ui.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +35,7 @@ import com.dimalab.storymodengine.client.ui.UiCursorShape
 import com.dimalab.storymodengine.client.ui.UiLength
 import com.dimalab.storymodengine.client.ui.UiPopupAlignment
 import com.dimalab.storymodengine.client.ui.UiRect
+import com.dimalab.storymodengine.client.ui.UiScale
 import com.dimalab.storymodengine.client.ui.UiTextOverflow
 import com.dimalab.storymodengine.client.ui.align
 import com.dimalab.storymodengine.client.ui.alignItems
@@ -62,66 +73,90 @@ import kotlin.math.round
 @Composable
 fun EditorViewportArea() {
     val colors = LocalUiTheme.current.colors
-    Box(
-        id = EditorViewport.NODE_ID,
-        modifier = Modifier
-            .size(UiLength.Percent(100f), UiLength.Percent(100f))
-            .onPlaced { EditorViewport.rect = it }
-            .dropTarget(
-                accepts = { it is AssetDrag || it is PlaceDrag },
-                onDragOver = { payload, event ->
-                    when (payload) {
-                        is AssetDrag -> PropPlacement.dragOver(payload.modelName, event.x, event.y)
-                        is PlaceDrag -> PropPlacement.dragOver(payload.item, event.x, event.y)
-                    }
-                },
-                onDrop = { payload, event ->
-                    when (payload) {
-                        is AssetDrag -> PropPlacement.drop(payload.modelName, event.x, event.y)
-                        is PlaceDrag -> PropPlacement.drop(payload.item, event.x, event.y)
-                        else -> false
-                    }
-                },
-            )
-            .dragOver { border(1f, withAlpha(0xFF6BD68A.toInt(), 0xA0), 0f) },
-    ) {
-        ViewportToolbar()
-        CameraBar()
-        if (PropPlacement.active) {
-            PlacementHint()
-        }
-        if (EditorViewport.pickerOpen) {
-            PlaceActorsPanel()
-        }
+    DisposableEffect(Unit) {
+        onDispose { EditorViewport.rect = UiRect(0f, 0f, 0f, 0f) }
     }
-}
-
-@Composable
-private fun ToolButton(label: String, tooltip: String, active: Boolean, enabled: Boolean = true, icon: String? = null, onClick: () -> Unit) {
-    val colors = LocalUiTheme.current.colors
-    Tooltip(tooltip, delayMillis = 350L, alignment = UiPopupAlignment.BELOW_START) {
+    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+        ViewportToolbar()
         Box(
+            id = EditorViewport.NODE_ID,
             modifier = Modifier
-                .padding(5f, 2f)
-                .borderRadius(3f)
-                .background(if (active) withAlpha(colors.accent, 0xA0) else 0)
-                .cursor(if (enabled) UiCursorShape.POINTER else UiCursorShape.NOT_ALLOWED)
-                .hovered { background(if (active) colors.accent else colors.surfaceHover) }
-                .onClick { if (enabled) onClick() },
+                .width(UiLength.Percent(100f))
+                .grow(1f)
+                .onPlaced { EditorViewport.rect = it }
+                .dropTarget(
+                    accepts = { it is AssetDrag || it is PlaceDrag },
+                    onDragOver = { payload, event ->
+                        when (payload) {
+                            is AssetDrag -> PropPlacement.dragOver(payload.modelName, UiScale.toGui(event.x), UiScale.toGui(event.y))
+                            is PlaceDrag -> PropPlacement.dragOver(payload.item, UiScale.toGui(event.x), UiScale.toGui(event.y))
+                        }
+                    },
+                    onDrop = { payload, event ->
+                        when (payload) {
+                            is AssetDrag -> PropPlacement.drop(payload.modelName, UiScale.toGui(event.x), UiScale.toGui(event.y))
+                            is PlaceDrag -> PropPlacement.drop(payload.item, UiScale.toGui(event.x), UiScale.toGui(event.y))
+                            else -> false
+                        }
+                    },
+                )
+                .cursor(if (PropPlacement.active) UiCursorShape.CROSSHAIR else UiCursorShape.DEFAULT)
+                .dragOver { border(1f, withAlpha(0xFF6BD68A.toInt(), 0xA0), 0f) },
         ) {
-            Row(modifier = Modifier.gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-                val tint = if (enabled) colors.text else colors.textMuted
-                if (icon != null) Icon(icon, 10f, tint)
-                if (label.isNotEmpty()) Text(label, modifier = Modifier.textWrap(false).foreground(tint))
+            CameraPreviewOverlay()
+            if (PropPlacement.active) {
+                PlacementHint()
+            }
+            if (EditorViewport.pickerOpen) {
+                PlaceActorsPanel()
             }
         }
     }
 }
 
 @Composable
+private fun ToolButton(label: String, tooltip: String, active: Boolean, enabled: Boolean = true, icon: String? = null, onClick: () -> Unit) {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    val metrics = theme.metrics
+    val height = metrics.controlHeightSmall
+    val square = label.isEmpty()
+    val tint = when {
+        !enabled -> colors.textDisabled
+        active -> colors.onAccent
+        else -> colors.text
+    }
+    Tooltip(tooltip, delayMillis = 350L, alignment = UiPopupAlignment.BELOW_START) {
+        Row(
+            modifier = Modifier
+                .then(
+                    if (square) Modifier.size(UiLength.Px(height), UiLength.Px(height))
+                    else Modifier.height(UiLength.Px(height)).padding(UiSpacing.SM, 0f),
+                )
+                .gap(UiSpacing.XS)
+                .centerItems()
+                .borderRadius(UiRadius.SM)
+                .background(if (active) withAlpha(colors.accent, 0xB0) else 0)
+                .cursor(if (enabled) UiCursorShape.POINTER else UiCursorShape.NOT_ALLOWED)
+                .then(theme.transitions("background", "color"))
+                .hovered { background(if (active) colors.accent else colors.surfaceHover) }
+                .onClick { if (enabled) onClick() },
+        ) {
+            if (icon != null) Icon(icon, metrics.icon, tint)
+            if (label.isNotEmpty()) Text(label, modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY, tint))
+        }
+    }
+}
+
+@Composable
 private fun ToolbarDivider() {
-    val colors = LocalUiTheme.current.colors
-    Box(modifier = Modifier.size(UiLength.Px(1f), UiLength.Px(12f)).background(withAlpha(colors.border, 0xA0)))
+    val theme = LocalUiTheme.current
+    Box(
+        modifier = Modifier
+            .size(UiLength.Px(1f), UiLength.Px(theme.metrics.controlHeightSmall - 4f))
+            .margin(UiSpacing.XXS, 0f)
+            .background(theme.colors.borderSubtle),
+    )
 }
 
 @Composable
@@ -131,15 +166,17 @@ private fun ViewportToolbar() {
     val canEdit = EditorWorldOps.canEdit()
     var stepMenu by remember { mutableStateOf(false) }
     var stepAnchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
+    var alignAnchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
+    var alignMenu by remember { mutableStateOf<com.dimalab.storymodengine.client.ui.UiPoint?>(null) }
+    val theme = LocalUiTheme.current
     Row(
         modifier = Modifier
-            .position(6f, 6f)
-            .padding(3f, 2f)
-            .gap(2f)
+            .size(UiLength.Percent(100f), UiLength.Px(theme.metrics.controlHeightSmall + UiSpacing.SM))
+            .padding(UiSpacing.XS, 0f)
+            .gap(UiSpacing.XXS)
             .alignItems(UiAlign.START, UiAlign.CENTER)
-            .borderRadius(4f)
-            .background(withAlpha(0xFF14171C.toInt(), 0xE0))
-            .border(1f, withAlpha(colors.border, 0x80), 4f),
+            .clip()
+            .background(withAlpha(colors.surfaceSunken, 0xF4)),
     ) {
         for (tool in ViewportTool.values()) {
             ToolButton(tool.keyLabel, tool.title, EditorViewport.tool == tool, icon = tool.icon) { EditorViewport.selectTool(tool) }
@@ -154,11 +191,49 @@ private fun ViewportToolbar() {
             ) { stepMenu = !stepMenu }
         }
         ToolbarDivider()
+        ToolButton(if (EditorViewport.localSpace) "Локально" else "Мир", "Оси гизмо: мировые или локальные (T)", EditorViewport.localSpace, icon = "rotate") { EditorViewport.toggleSpace() }
+        ToolButton(if (EditorViewport.pivotCenter) "Центр" else "Активный", "Центр вращения группы: центр выделения или активный объект", false, icon = "focus") {
+            EditorViewport.pivotCenter = !EditorViewport.pivotCenter
+        }
+        ToolButton("", "Прилипание к поверхности при перетаскивании", EditorViewport.surfaceSnap, icon = "move") { EditorViewport.surfaceSnap = !EditorViewport.surfaceSnap }
+        Box(modifier = Modifier.onPlaced { alignAnchor = it }) {
+            ToolButton("Выровнять", "Выравнивание и распределение выделенного", alignMenu != null, EditorSelection.count > 0, icon = "grid_view") {
+                alignMenu = if (alignMenu == null) com.dimalab.storymodengine.client.ui.UiPoint(alignAnchor.x, alignAnchor.y + alignAnchor.height) else null
+            }
+        }
+        ToolButton("", "Предпросмотр выделенной камеры (картинка в картинке)", CameraPreview.enabled, icon = "camera") { CameraPreview.toggle() }
+        ToolButton("", "Игровой вид без помощников (G)", EditorViewport.gameView, icon = if (EditorViewport.gameView) "eye_off" else "eye") { EditorViewport.toggleGameView() }
+        ToolbarDivider()
         ToolButton("Разместить", "Панель Place Actors: NPC, модели, свет, звук, зоны… (Ctrl+Shift+A)", EditorViewport.pickerOpen || PropPlacement.active, canEdit, icon = "add_prop") {
             EditorViewport.pickerOpen = !EditorViewport.pickerOpen
         }
         ToolButton("", "Дублировать (Ctrl+D)", false, canEdit && selectedId != null, icon = "duplicate") { EditorWorldOps.duplicate() }
         ToolButton("", "Удалить (Del)", false, canEdit && selectedId != null, icon = "delete") { EditorWorldOps.delete() }
+        Box(modifier = Modifier.grow(1f))
+        CameraGroup()
+    }
+    alignMenu?.let { point ->
+        com.dimalab.storymodengine.client.ui.ContextMenu(
+            position = point,
+            onDismiss = { alignMenu = null },
+            menu = com.dimalab.storymodengine.client.ui.menu {
+                item("Опустить на землю", shortcut = "End") { com.dimalab.storymodengine.client.editor.history.EditorAlign.dropToGround() }
+                separator()
+                for (axis in listOf(net.minecraft.core.Direction.Axis.X, net.minecraft.core.Direction.Axis.Y, net.minecraft.core.Direction.Axis.Z)) {
+                    submenu("Ось ${axis.name}") {
+                        for (edge in com.dimalab.storymodengine.client.editor.history.AlignEdge.values()) {
+                            item("Выровнять ${edge.title}", enabled = EditorSelection.count >= 2) { com.dimalab.storymodengine.client.editor.history.EditorAlign.align(axis, edge) }
+                        }
+                        if (axis != net.minecraft.core.Direction.Axis.Y) {
+                            item("Распределить равномерно", enabled = EditorSelection.count >= 3) { com.dimalab.storymodengine.client.editor.history.EditorAlign.distribute(axis) }
+                        }
+                    }
+                }
+                separator()
+                item("Сбросить поворот") { com.dimalab.storymodengine.client.editor.history.EditorClipboard.resetRotation() }
+                item("Сбросить масштаб") { com.dimalab.storymodengine.client.editor.history.EditorClipboard.resetScale() }
+            },
+        )
     }
     if (stepMenu) {
         Popup(
@@ -174,13 +249,13 @@ private fun ViewportToolbar() {
                     .background(withAlpha(colors.surface, 0xF8))
                     .border(1f, colors.border, 4f),
             ) {
-                Text("Перемещение", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+                Text("Перемещение", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
                 Row(modifier = Modifier.gap(2f)) {
                     for (step in listOf(0.125, 0.25, 0.5, 1.0)) {
                         ToolButton(trimStep(step), "$step блока", EditorViewport.snapTranslation == step) { EditorViewport.setTranslationSnap(step) }
                     }
                 }
-                Text("Поворот", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+                Text("Поворот", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
                 Row(modifier = Modifier.gap(2f)) {
                     for (step in listOf(5.0, 15.0, 45.0, 90.0)) {
                         ToolButton("${step.toInt()}°", "${step.toInt()} градусов", EditorViewport.snapRotation == step) { EditorViewport.setRotationSnap(step) }
@@ -194,22 +269,19 @@ private fun ViewportToolbar() {
 private fun trimStep(step: Double): String = String.format(Locale.ROOT, "%.3f", step).trimEnd('0').trimEnd('.')
 
 @Composable
-private fun CameraBar() {
-    val colors = LocalUiTheme.current.colors
+private fun CameraGroup() {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    val metrics = theme.metrics
     Row(
         modifier = Modifier
-            .align(UiAlign.END, UiAlign.START)
-            .padding(3f, 2f)
-            .gap(2f)
-            .alignItems(UiAlign.START, UiAlign.CENTER)
-            .borderRadius(4f)
-            .background(withAlpha(0xFF14171C.toInt(), 0xE0))
-            .border(1f, withAlpha(colors.border, 0x80), 4f)
-            .position(-6f, 6f),
+            .gap(UiSpacing.XXS)
+            .alignItems(UiAlign.END, UiAlign.CENTER),
     ) {
+        ToolbarDivider()
         Text(
             if (EditorCamera.active) "Свободная камера" else "Камера игрока",
-            modifier = Modifier.padding(3f, 0f).textWrap(false).fontSize(8f).foreground(if (EditorCamera.active) 0xFF8FB8FF.toInt() else colors.textMuted),
+            modifier = Modifier.padding(UiSpacing.XS, 0f).textWrap(false).textStyle(UiTextRole.BODY, if (EditorCamera.active) colors.info else colors.textMuted),
         )
         CameraSpeedChip()
         ToolButton("F", "Сфокусироваться на выделенном", false, EditorSelection.entityId != null, icon = "focus") {
@@ -217,7 +289,15 @@ private fun CameraBar() {
         }
         ToolButton("", "Вернуть камеру к игроку (Home)", false, EditorCamera.active, icon = "home") { EditorCamera.resetToPlayer() }
         Tooltip("Зажмите ПКМ во вьюпорте: мышь — обзор, WASD — полёт, Space/C — вверх/вниз, Shift — быстрее, колесо — скорость", delayMillis = 200L, alignment = UiPopupAlignment.BELOW_END) {
-            Icon("info", 10f, colors.textMuted, modifier = Modifier.margin(4f, 1f))
+            Box(
+                modifier = Modifier
+                    .size(UiLength.Px(metrics.controlHeightSmall), UiLength.Px(metrics.controlHeightSmall))
+                    .centerItems()
+                    .borderRadius(UiRadius.SM)
+                    .hovered { background(colors.surfaceHover) },
+            ) {
+                Icon("info", metrics.icon, colors.textMuted)
+            }
         }
     }
 }
@@ -241,7 +321,7 @@ private fun PlacementHint() {
         Text(placing?.title ?: "", modifier = Modifier.textWrap(false).fontStyle(bold = true).foreground(placing?.color ?: 0xFFA6EBB9.toInt()))
         Text(
             "ЛКМ — поставить · Колесо — поворот · [ ] — размер · Shift — серия · ПКМ/Esc — отмена",
-            modifier = Modifier.textWrap(false).fontSize(8f).foreground(colors.textMuted),
+            modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY).foreground(colors.textMuted),
         )
     }
 }
@@ -286,7 +366,7 @@ private fun CameraSpeedChip() {
                         ToolButton(trimStep(preset), "$preset блоков в секунду", EditorCamera.speed == preset) { EditorCamera.setSpeed(preset) }
                     }
                 }
-                Text("Shift во время полёта — ×3", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+                Text("Shift во время полёта — ×3", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
             }
         }
     }

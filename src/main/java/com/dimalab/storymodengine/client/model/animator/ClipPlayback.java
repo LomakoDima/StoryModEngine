@@ -11,6 +11,10 @@ public final class ClipPlayback {
         return time;
     }
 
+    public boolean reversed() {
+        return reversed;
+    }
+
     public boolean ended() {
         return ended;
     }

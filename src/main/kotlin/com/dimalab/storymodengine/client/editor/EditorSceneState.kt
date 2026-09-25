@@ -27,7 +27,7 @@ object EditorSceneState {
 
     private val file get() = FMLPaths.CONFIGDIR.get().resolve("storymodengine").resolve("editor_scene.json")
 
-    private fun currentWorldKey(): String? {
+    fun currentWorldKey(): String? {
         val minecraft = Minecraft.getInstance()
         if (minecraft.level == null) return null
         minecraft.singleplayerServer?.let { return "sp:" + it.worldData.levelName }
@@ -82,6 +82,56 @@ object EditorSceneState {
         save()
     }
 
+    private var groupDepth = 0
+    private var groupBefore: String? = null
+    private var groupTitle = ""
+
+    fun snapshot(): String {
+        ensureLoaded()
+        val world = JsonObject()
+        world.add("hidden", JsonArray().also { array -> hidden.forEach { array.add(it.toString()) } })
+        world.add("locked", JsonArray().also { array -> locked.forEach { array.add(it.toString()) } })
+        world.add("folders", JsonObject().also { obj -> folders.forEach { (uuid, path) -> obj.addProperty(uuid.toString(), path) } })
+        world.add("emptyFolders", JsonArray().also { array -> emptyFolders.forEach { array.add(it) } })
+        return world.toString()
+    }
+
+    fun restore(json: String) {
+        ensureLoaded()
+        hidden.clear()
+        locked.clear()
+        folders.clear()
+        emptyFolders.clear()
+        val world = JsonParser.parseString(json).asJsonObject
+        world.getAsJsonArray("hidden")?.forEach { runCatching { hidden += UUID.fromString(it.asString) } }
+        world.getAsJsonArray("locked")?.forEach { runCatching { locked += UUID.fromString(it.asString) } }
+        world.getAsJsonObject("folders")?.entrySet()?.forEach { (uuid, path) -> runCatching { folders[UUID.fromString(uuid)] = path.asString } }
+        world.getAsJsonArray("emptyFolders")?.forEach { emptyFolders += it.asString }
+        changed()
+    }
+
+    fun <T> record(title: String, block: () -> T): T {
+        ensureLoaded()
+        if (groupDepth == 0) {
+            groupBefore = snapshot()
+            groupTitle = title
+        }
+        groupDepth++
+        try {
+            return block()
+        } finally {
+            groupDepth--
+            if (groupDepth == 0) {
+                val before = groupBefore
+                groupBefore = null
+                val after = snapshot()
+                if (before != null && before != after) {
+                    com.dimalab.storymodengine.client.editor.history.EditorHistory.push(SceneStateCommand(groupTitle, before, after))
+                }
+            }
+        }
+    }
+
     fun isHidden(entity: Entity): Boolean {
         ensureLoaded()
         return entity.uuid in hidden
@@ -92,14 +142,33 @@ object EditorSceneState {
         return entity.uuid in locked
     }
 
-    fun setHidden(entity: Entity, value: Boolean) {
-        ensureLoaded()
+    fun setHidden(entity: Entity, value: Boolean) = record(if (value) "Скрыть" else "Показать") {
         if (value) hidden += entity.uuid else hidden -= entity.uuid
         changed()
     }
 
-    fun setLocked(entity: Entity, value: Boolean) {
+    fun setHiddenAll(entities: Collection<Entity>, value: Boolean, title: String) = record(title) {
+        for (entity in entities) if (value) hidden += entity.uuid else hidden -= entity.uuid
+        changed()
+    }
+
+    fun showAll() = record("Показать всё") {
+        hidden.clear()
+        changed()
+    }
+
+    fun hiddenUuids(): Set<UUID> {
         ensureLoaded()
+        return HashSet(hidden)
+    }
+
+    fun setHiddenUuids(values: Set<UUID>, title: String) = record(title) {
+        hidden.clear()
+        hidden.addAll(values)
+        changed()
+    }
+
+    fun setLocked(entity: Entity, value: Boolean) = record(if (value) "Заблокировать" else "Разблокировать") {
         if (value) locked += entity.uuid else locked -= entity.uuid
         changed()
     }
@@ -109,8 +178,7 @@ object EditorSceneState {
         return folders[entity.uuid]
     }
 
-    fun setFolder(entity: Entity, folder: String?) {
-        ensureLoaded()
+    fun setFolder(entity: Entity, folder: String?) = record(if (folder.isNullOrBlank()) "Убрать из папки" else "В папку: $folder") {
         if (folder.isNullOrBlank()) folders -= entity.uuid else {
             folders[entity.uuid] = folder
             emptyFolders -= folder
@@ -123,8 +191,7 @@ object EditorSceneState {
         return (folders.values.toSet() + emptyFolders).sorted()
     }
 
-    fun createFolder(): String {
-        ensureLoaded()
+    fun createFolder(): String = record("Новая папка") {
         val existing = folderNames().toSet()
         var index = 1
         var name = "Папка"
@@ -134,13 +201,12 @@ object EditorSceneState {
         }
         emptyFolders += name
         changed()
-        return name
+        name
     }
 
-    fun renameFolder(from: String, to: String) {
-        ensureLoaded()
+    fun renameFolder(from: String, to: String) = record("Переименовать папку") {
         val target = to.trim()
-        if (target.isEmpty() || target == from) return
+        if (target.isEmpty() || target == from) return@record
         for (key in folders.keys.toList()) {
             if (folders[key] == from) folders[key] = target
         }
@@ -148,10 +214,19 @@ object EditorSceneState {
         changed()
     }
 
-    fun deleteFolder(name: String) {
-        ensureLoaded()
+    fun deleteFolder(name: String) = record("Удалить папку: $name") {
         folders.entries.removeIf { it.value == name }
         emptyFolders -= name
         changed()
     }
+}
+
+class SceneStateCommand(override val title: String, private val before: String, private val after: String) :
+    com.dimalab.storymodengine.client.editor.history.EditorCommand {
+
+    override val icon: String get() = "objects"
+
+    override fun undo() = EditorSceneState.restore(before)
+
+    override fun redo() = EditorSceneState.restore(after)
 }

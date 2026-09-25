@@ -61,7 +61,7 @@ public record EditorSpawnActorPacket(String category, String preset, CompoundTag
             label = spawned instanceof SmeActorEntity actor ? actor.actorName() : kind.title();
         }
         if (spawned != null) {
-            Network.sendToPlayer(sender, new EditorSpawnedPacket(spawned.getId(), label, select));
+            Network.sendToPlayer(sender, new EditorSpawnedPacket(spawned.getId(), spawned.getUUID(), label, select));
         }
     }
 
@@ -106,6 +106,16 @@ public record EditorSpawnActorPacket(String category, String preset, CompoundTag
         return prop;
     }
 
+    private static String baseName(ActorKind kind, SmeActorEntity actor) {
+        if (kind != ActorKind.VFX) {
+            return kind.id();
+        }
+        String effect = actor.propString("effect");
+        int cut = Math.max(effect.lastIndexOf(':'), effect.lastIndexOf('/'));
+        String base = effect.substring(cut + 1).replaceAll("[^A-Za-z0-9_]", "_");
+        return base.isEmpty() ? kind.id() : base;
+    }
+
     private Entity spawnActor(ServerLevel level, ActorKind kind, Vec3 position) {
         SmeActorEntity actor = ModEntities.ACTOR.get().create(level);
         if (actor == null) {
@@ -117,7 +127,7 @@ public record EditorSpawnActorPacket(String category, String preset, CompoundTag
         if (initial != null) {
             actor.setProps(initial);
         }
-        actor.setActorName(ActorIndex.get(level.getServer()).uniqueName(kind.id(), actor.getUUID()));
+        actor.setActorName(ActorIndex.get(level.getServer()).uniqueName(baseName(kind, actor), actor.getUUID()));
         level.addFreshEntity(actor);
         return actor;
     }

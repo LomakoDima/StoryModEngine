@@ -90,7 +90,7 @@ object UiColors {
     fun readScreenPixel(guiX: Float, guiY: Float): Int? {
         val minecraft = Minecraft.getInstance()
         val target = minecraft.mainRenderTarget
-        val scale = minecraft.window.guiScale
+        val scale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
         val px = (guiX * scale).toInt()
         val py = target.height - 1 - (guiY * scale).toInt()
         if (px < 0 || py < 0 || px >= target.width || py >= target.height) return null
@@ -344,7 +344,7 @@ fun ColorPicker(
         ) {
             Box(
                 modifier = Modifier
-                    .size(UiLength.Px(Minecraft.getInstance().window.guiScaledWidth.toFloat()), UiLength.Px(Minecraft.getInstance().window.guiScaledHeight.toFloat()))
+                    .size(UiLength.Px(UiScale.toEngine(Minecraft.getInstance().window.guiScaledWidth.toFloat())), UiLength.Px(UiScale.toEngine(Minecraft.getInstance().window.guiScaledHeight.toFloat())))
                     .cursor(UiCursorShape.POINTER)
                     .onPress { event ->
                         UiColors.readScreenPixel(event.x, event.y)?.let { setArgb((it and 0xFFFFFF) or (alphaByte shl 24), true) }

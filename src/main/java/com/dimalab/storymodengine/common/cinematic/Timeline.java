@@ -7,6 +7,7 @@ import com.dimalab.storymodengine.common.cinematic.track.AudioTrack;
 import com.dimalab.storymodengine.common.cinematic.track.EventTrack;
 import com.dimalab.storymodengine.common.cinematic.track.FadeTrack;
 import com.dimalab.storymodengine.common.cinematic.track.SubtitleTrack;
+import com.dimalab.storymodengine.common.cinematic.track.VfxTrack;
 
 import java.util.List;
 
@@ -22,12 +23,13 @@ public final class Timeline {
     private final EventTrack events;
     private final ActionTrack actions;
     private final List<CutsceneMarker> markers;
+    private final VfxTrack vfx;
     private final SkipPolicy skipPolicy;
     private final String defaultSkipMarker;
 
     Timeline(int durationTicks, List<Shot> shots, List<ActorTrack> actorTracks,
              SubtitleTrack subtitles, AudioTrack audio, FadeTrack fades, List<Trigger> triggers,
-             EventTrack events, ActionTrack actions, List<CutsceneMarker> markers,
+             EventTrack events, ActionTrack actions, List<CutsceneMarker> markers, VfxTrack vfx,
              SkipPolicy skipPolicy, String defaultSkipMarker) {
         this.durationTicks = durationTicks;
         this.shots = List.copyOf(shots);
@@ -39,6 +41,7 @@ public final class Timeline {
         this.events = events;
         this.actions = actions;
         this.markers = List.copyOf(markers);
+        this.vfx = vfx;
         this.skipPolicy = skipPolicy;
         this.defaultSkipMarker = defaultSkipMarker;
     }
@@ -81,6 +84,10 @@ public final class Timeline {
 
     public List<CutsceneMarker> markers() {
         return markers;
+    }
+
+    public VfxTrack vfx() {
+        return vfx;
     }
 
     public SkipPolicy skipPolicy() {

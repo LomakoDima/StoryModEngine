@@ -12,6 +12,15 @@ import com.dimalab.storymodengine.client.editor.EditorSceneState
 import com.dimalab.storymodengine.client.editor.EditorSelection
 import com.dimalab.storymodengine.client.editor.viewport.EditorCamera
 import com.dimalab.storymodengine.client.editor.viewport.EditorWorldOps
+import com.dimalab.storymodengine.client.editor.history.EditorAlign
+import com.dimalab.storymodengine.client.editor.history.EditorClipboard
+import com.dimalab.storymodengine.client.editor.history.TransformPart
+import com.dimalab.storymodengine.client.editor.prefab.Prefabs
+import com.dimalab.storymodengine.client.ui.centerItems
+import com.dimalab.storymodengine.client.ui.UiRadius
+import com.dimalab.storymodengine.client.ui.UiSpacing
+import com.dimalab.storymodengine.client.ui.textStyle
+import com.dimalab.storymodengine.client.ui.UiTextRole
 import com.dimalab.storymodengine.client.ui.Box
 import com.dimalab.storymodengine.client.ui.Column
 import com.dimalab.storymodengine.client.ui.ContextMenu
@@ -82,10 +91,11 @@ enum class OutlinerGroup(val title: String, val icon: String, val color: Int) {
     TRIGGER("Триггеры", ActorKind.TRIGGER.icon(), ActorKind.TRIGGER.color()),
     CAMERA("Камеры", ActorKind.CAMERA.icon(), ActorKind.CAMERA.color()),
     WAYPOINT("Точки пути", ActorKind.WAYPOINT.icon(), ActorKind.WAYPOINT.color()),
+    VFX("Эффекты", ActorKind.VFX.icon(), ActorKind.VFX.color()),
     CREATURES("Существа", "item", 0xFF8A94A6.toInt()),
 }
 
-class OutlinerDrag(val entityId: Int)
+class OutlinerDrag(val entityIds: List<Int>)
 
 private data class OutlinerRow(
     val id: Int,
@@ -121,6 +131,17 @@ private object OutlinerState {
     val collapsed = mutableStateMapOf<String, Boolean>()
     var renamingId by mutableStateOf<Int?>(null)
     var renamingFolder by mutableStateOf<String?>(null)
+    var anchorId: Int? = null
+}
+
+private fun entitiesOf(ids: List<Int>): List<Entity> = ids.mapNotNull { entityOf(it) }
+
+private fun moveToFolder(ids: List<Int>, folder: String?) {
+    val targets = entitiesOf(ids)
+    if (targets.isEmpty()) return
+    EditorSceneState.record(if (folder == null) "Убрать из папки" else "В папку: $folder") {
+        targets.forEach { EditorSceneState.setFolder(it, folder) }
+    }
 }
 
 fun outlinerName(entity: Entity): String = when (entity) {
@@ -141,6 +162,7 @@ fun outlinerGroup(entity: Entity): OutlinerGroup? = when (entity) {
         ActorKind.TRIGGER -> OutlinerGroup.TRIGGER
         ActorKind.CAMERA -> OutlinerGroup.CAMERA
         ActorKind.WAYPOINT -> OutlinerGroup.WAYPOINT
+        ActorKind.VFX -> OutlinerGroup.VFX
     }
     is LivingEntity -> OutlinerGroup.CREATURES
     else -> null
@@ -174,7 +196,8 @@ private fun entityOf(id: Int): Entity? = Minecraft.getInstance().level?.getEntit
 
 @Composable
 fun OutlinerPanel() {
-    val colors = LocalUiTheme.current.colors
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
     val state = OutlinerState
     var rows by remember { mutableStateOf(emptyList<OutlinerRow>()) }
     var menuAt by remember { mutableStateOf<UiPoint?>(null) }
@@ -218,52 +241,107 @@ fun OutlinerPanel() {
         }
     }
 
+    val visibleIds = items.mapNotNull { (it as? OutlinerItem.EntityItem)?.row?.id }
+
+    fun select(event: com.dimalab.storymodengine.client.ui.UiEvent, id: Int) {
+        val ctrl = (event.modifiers and org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL) != 0
+        val shift = (event.modifiers and org.lwjgl.glfw.GLFW.GLFW_MOD_SHIFT) != 0
+        val anchor = state.anchorId
+        when {
+            shift && anchor != null && anchor in visibleIds -> {
+                val from = visibleIds.indexOf(anchor)
+                val to = visibleIds.indexOf(id)
+                val range = visibleIds.subList(minOf(from, to), maxOf(from, to) + 1)
+                if (ctrl) EditorSelection.add(range) else EditorSelection.set(range.filter { it != id } + id)
+            }
+            ctrl -> {
+                EditorSelection.toggle(id)
+                state.anchorId = id
+            }
+            else -> {
+                EditorSelection.entityId = id
+                state.anchorId = id
+            }
+        }
+    }
+
     fun openMenu(event: com.dimalab.storymodengine.client.ui.UiEvent, builder: UiMenuBuilder.() -> Unit): Boolean {
         menuBuilder = builder
         menuAt = UiPoint(event.x, event.y)
         return true
     }
 
-    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).padding(4f).gap(3f)) {
-        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-            TextField(state.search, { state.search = it }, placeholder = "Поиск в сцене…", modifier = Modifier.grow(1f).width(UiLength.Auto))
+    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+        Row(
+            modifier = Modifier
+                .width(UiLength.Percent(100f))
+                .padding(UiSpacing.XS, UiSpacing.XS)
+                .gap(UiSpacing.XS)
+                .alignItems(UiAlign.START, UiAlign.CENTER),
+        ) {
+            Dropdown(
+                options = listOf<OutlinerGroup?>(null) + OutlinerGroup.values(),
+                selected = state.filter,
+                onSelect = { state.filter = it },
+                label = { it?.title ?: "Все типы" },
+                placeholder = "Все типы",
+                modifier = Modifier.width(UiLength.Px(96f)),
+            )
+            TextField(state.search, { state.search = it }, placeholder = "Поиск…", modifier = Modifier.grow(1f).width(UiLength.Auto))
             Tooltip("Новая папка", delayMillis = 300L, alignment = UiPopupAlignment.BELOW_END) {
                 Box(
                     modifier = Modifier
-                        .padding(3f)
-                        .borderRadius(3f)
+                        .size(UiLength.Px(theme.metrics.controlHeightSmall), UiLength.Px(theme.metrics.controlHeightSmall))
+                        .centerItems()
+                        .borderRadius(UiRadius.SM)
                         .cursor(UiCursorShape.POINTER)
                         .hovered { background(colors.surfaceHover) }
                         .onClick { state.renamingFolder = EditorSceneState.createFolder() },
                 ) {
-                    Icon("folder", 11f, 0xFFE0B35A.toInt())
+                    Icon("folder_add", theme.metrics.iconSmall, colors.textMuted)
                 }
             }
         }
-        Dropdown(
-            options = listOf<OutlinerGroup?>(null) + OutlinerGroup.values(),
-            selected = state.filter,
-            onSelect = { state.filter = it },
-            label = { it?.title ?: "Все типы" },
-            placeholder = "Все типы",
-            modifier = Modifier.width(UiLength.Percent(100f)),
-        )
+        Row(
+            modifier = Modifier
+                .size(UiLength.Percent(100f), UiLength.Px(theme.metrics.rowHeight))
+                .padding(UiSpacing.XS, 0f)
+                .gap(UiSpacing.XS)
+                .alignItems(UiAlign.START, UiAlign.CENTER)
+                .background(colors.surfaceRaised),
+        ) {
+            Box(modifier = Modifier.size(UiLength.Px(TOGGLE_COLUMN * 2f), UiLength.Px(1f)))
+            Text("Объект", modifier = Modifier.grow(1f).textWrap(false).textStyle(UiTextRole.CAPTION, colors.textMuted))
+            Text("Тип", modifier = Modifier.width(UiLength.Px(TYPE_COLUMN)).textWrap(false).textStyle(UiTextRole.CAPTION, colors.textMuted))
+        }
         LazyColumn(
             state = listState,
-            modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).borderRadius(3f).background(withAlpha(0xFF000000.toInt(), 0x30)),
+            modifier = Modifier.width(UiLength.Percent(100f)).grow(1f),
         ) {
             items(items, key = { it.key }) { item ->
                 when (item) {
                     is OutlinerItem.GroupHeader -> GroupHeaderRow(item, onMenu = ::openMenu)
                     is OutlinerItem.FolderHeader -> FolderHeaderRow(item, onMenu = ::openMenu)
-                    is OutlinerItem.EntityItem -> EntityRow(item, onMenu = ::openMenu)
+                    is OutlinerItem.EntityItem -> EntityRow(item, onSelect = ::select, onMenu = ::openMenu)
                 }
             }
         }
-        Text(
-            "${filtered.size} объектов · в радиусе ${SCAN_RADIUS.toInt()} блоков",
-            modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted),
-        )
+        Row(
+            modifier = Modifier
+                .size(UiLength.Percent(100f), UiLength.Px(theme.metrics.rowHeight))
+                .padding(UiSpacing.XS, 0f)
+                .alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)
+                .background(colors.surfaceRaised),
+        ) {
+            Text(
+                "${filtered.size} объектов",
+                modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+            Text(
+                if (EditorSelection.count > 0) "выделено ${EditorSelection.count}" else "радиус ${SCAN_RADIUS.toInt()} бл.",
+                modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
     }
 
     val builder = menuBuilder
@@ -291,7 +369,7 @@ private fun GroupHeaderRow(item: OutlinerItem.GroupHeader, onMenu: (com.dimalab.
             .hovered { background(colors.surfaceHover) }
             .onClick { OutlinerState.collapsed[item.key] = OutlinerState.collapsed[item.key] != true }
             .dropTarget(accepts = { it is OutlinerDrag }, onDrop = { payload, _ ->
-                entityOf((payload as OutlinerDrag).entityId)?.let { EditorSceneState.setFolder(it, null) }
+                moveToFolder((payload as OutlinerDrag).entityIds, null)
                 true
             })
             .dragOver { background(withAlpha(colors.accent, 0x50)) },
@@ -299,7 +377,7 @@ private fun GroupHeaderRow(item: OutlinerItem.GroupHeader, onMenu: (com.dimalab.
         HeaderChevron(item.key)
         Icon(item.group.icon, 10f, item.group.color)
         Text(item.group.title, modifier = Modifier.grow(1f).fontStyle(bold = true).textOverflow(UiTextOverflow.ELLIPSIS))
-        Text(item.count.toString(), modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted))
+        Text(item.count.toString(), modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
     }
 }
 
@@ -324,7 +402,7 @@ private fun FolderHeaderRow(item: OutlinerItem.FolderHeader, onMenu: (com.dimala
                 }
             }
             .dropTarget(accepts = { it is OutlinerDrag }, onDrop = { payload, _ ->
-                entityOf((payload as OutlinerDrag).entityId)?.let { EditorSceneState.setFolder(it, item.name) }
+                moveToFolder((payload as OutlinerDrag).entityIds, item.name)
                 true
             })
             .dragOver { background(withAlpha(colors.accent, 0x50)).border(1f, colors.accent, 3f) },
@@ -345,33 +423,57 @@ private fun FolderHeaderRow(item: OutlinerItem.FolderHeader, onMenu: (com.dimala
         } else {
             Text(item.name, modifier = Modifier.grow(1f).fontStyle(bold = true).textOverflow(UiTextOverflow.ELLIPSIS))
         }
-        Text(item.count.toString(), modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted))
+        Text(item.count.toString(), modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
     }
 }
 
 private fun UiMenuBuilder.entityMenu(entity: Entity) {
     val minecraft = Minecraft.getInstance()
-    item("Фокус") { EditorCamera.focus(entity) }
-    item("Переименовать") { OutlinerState.renamingId = entity.id }
-    if (entity is ModelEntity || entity is SmeActorEntity) {
-        item("Дублировать", shortcut = "Ctrl+D") { EditorWorldOps.duplicate(entity) }
-    }
-    item("Удалить", shortcut = "Del") { EditorWorldOps.delete(entity) }
+    val group = EditorWorldOps.selectedEntities().takeIf { entity in it } ?: listOf(entity)
+    val many = group.size > 1
+    val suffix = if (many) " (${group.size})" else ""
+    item("Фокус", shortcut = "F") { EditorCamera.focus(entity) }
+    if (!many) item("Переименовать", shortcut = "F2") { OutlinerState.renamingId = entity.id }
     separator()
+    item("Копировать$suffix", shortcut = "Ctrl+C") { EditorClipboard.copy(group) }
+    item("Вырезать$suffix", shortcut = "Ctrl+X") { EditorClipboard.cut(group) }
+    item("Вставить", shortcut = "Ctrl+V", enabled = EditorClipboard.canPaste) { EditorClipboard.paste() }
+    item("Дублировать$suffix", shortcut = "Ctrl+D") { EditorWorldOps.duplicate(group) }
+    item("Удалить$suffix", shortcut = "Del") { EditorWorldOps.delete(group) }
+    separator()
+    submenu("Трансформация") {
+        item("Копировать трансформацию", shortcut = "Ctrl+Shift+C") { EditorClipboard.copyTransform(entity) }
+        item("Вставить трансформацию", shortcut = "Ctrl+Shift+V", enabled = EditorClipboard.transform != null) { EditorClipboard.pasteTransform(TransformPart.ALL, group) }
+        item("Вставить позицию", enabled = EditorClipboard.transform != null) { EditorClipboard.pasteTransform(TransformPart.POSITION, group) }
+        item("Вставить поворот", enabled = EditorClipboard.transform != null) { EditorClipboard.pasteTransform(TransformPart.ROTATION, group) }
+        item("Вставить масштаб", enabled = EditorClipboard.transform != null) { EditorClipboard.pasteTransform(TransformPart.SCALE, group) }
+        separator()
+        item("Опустить на землю", shortcut = "End") { EditorAlign.dropToGround(group) }
+        item("Сбросить поворот") { EditorClipboard.resetRotation(group) }
+        item("Сбросить масштаб") { EditorClipboard.resetScale(group) }
+    }
     submenu("В папку") {
+        val ids = group.map { it.id }
         for (folder in EditorSceneState.folderNames()) {
-            radio(folder, EditorSceneState.folderOf(entity) == folder) { EditorSceneState.setFolder(entity, folder) }
+            radio(folder, EditorSceneState.folderOf(entity) == folder) { moveToFolder(ids, folder) }
         }
         if (EditorSceneState.folderNames().isNotEmpty()) separator()
         item("Новая папка") {
-            val folder = EditorSceneState.createFolder()
-            EditorSceneState.setFolder(entity, folder)
-            OutlinerState.renamingFolder = folder
+            EditorSceneState.record("Новая папка") {
+                val folder = EditorSceneState.createFolder()
+                moveToFolder(ids, folder)
+                OutlinerState.renamingFolder = folder
+            }
         }
-        item("Без папки", enabled = EditorSceneState.folderOf(entity) != null) { EditorSceneState.setFolder(entity, null) }
+        item("Без папки", enabled = group.any { EditorSceneState.folderOf(it) != null }) { moveToFolder(ids, null) }
     }
-    check("Скрыть во вьюпорте", EditorSceneState.isHidden(entity)) { EditorSceneState.setHidden(entity, it) }
-    check("Заблокировать", EditorSceneState.isLocked(entity)) { EditorSceneState.setLocked(entity, it) }
+    check("Скрыть во вьюпорте$suffix", EditorSceneState.isHidden(entity)) { value ->
+        EditorSceneState.setHiddenAll(group, value, if (value) "Скрыть$suffix" else "Показать$suffix")
+    }
+    check("Заблокировать$suffix", EditorSceneState.isLocked(entity)) { value ->
+        EditorSceneState.record(if (value) "Заблокировать$suffix" else "Разблокировать$suffix") { group.forEach { EditorSceneState.setLocked(it, value) } }
+    }
+    item("Сохранить как префаб…") { Prefabs.saveDialogOpen = true }
     separator()
     item("Копировать UUID") { minecraft.keyboardHandler.clipboard = entity.uuid.toString() }
     if (entity is SmeActorEntity) {
@@ -383,10 +485,15 @@ private fun UiMenuBuilder.entityMenu(entity: Entity) {
 }
 
 @Composable
-private fun EntityRow(item: OutlinerItem.EntityItem, onMenu: (com.dimalab.storymodengine.client.ui.UiEvent, UiMenuBuilder.() -> Unit) -> Boolean) {
+private fun EntityRow(
+    item: OutlinerItem.EntityItem,
+    onSelect: (com.dimalab.storymodengine.client.ui.UiEvent, Int) -> Unit,
+    onMenu: (com.dimalab.storymodengine.client.ui.UiEvent, UiMenuBuilder.() -> Unit) -> Boolean,
+) {
     val colors = LocalUiTheme.current.colors
     val row = item.row
-    val selected = EditorSelection.entityId == row.id
+    val selected = EditorSelection.isSelected(row.id)
+    val primary = EditorSelection.isPrimary(row.id)
     val renaming = OutlinerState.renamingId == row.id
     var buffer by remember(row.id, renaming) { mutableStateOf(row.name) }
     val muted = row.hidden
@@ -396,28 +503,35 @@ private fun EntityRow(item: OutlinerItem.EntityItem, onMenu: (com.dimalab.storym
             .padding(4f + item.depth * 10f, 2f, 4f, 2f)
             .gap(4f)
             .alignItems(UiAlign.START, UiAlign.CENTER)
-            .background(if (selected) withAlpha(colors.accent, 0x60) else 0)
+            .background(if (primary) withAlpha(colors.accent, 0x70) else if (selected) withAlpha(colors.accent, 0x38) else 0)
             .cursor(UiCursorShape.POINTER)
             .hovered { background(if (selected) withAlpha(colors.accent, 0x80) else colors.surfaceHover) }
             .onClick { event ->
-                EditorSelection.entityId = row.id
+                onSelect(event, row.id)
                 if (event.clickCount >= 2) entityOf(row.id)?.let { EditorCamera.focus(it) }
             }
             .onContextMenu { event ->
                 val entity = entityOf(row.id) ?: return@onContextMenu false
-                EditorSelection.entityId = row.id
+                if (!EditorSelection.isSelected(row.id)) EditorSelection.entityId = row.id
                 onMenu(event) { entityMenu(entity) }
             }
             .dragSource { start ->
                 if (start.button != 0 || renaming) return@dragSource null
-                UiDragOffer(OutlinerDrag(row.id)) {
+                val ids = if (EditorSelection.isSelected(row.id)) EditorSelection.ids else listOf(row.id)
+                UiDragOffer(OutlinerDrag(ids)) {
                     Row(modifier = Modifier.padding(5f, 3f).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER).borderRadius(3f).background(0xE0202630.toInt()).border(1f, row.group.color, 3f)) {
                         Icon(row.group.icon, 10f, row.group.color)
-                        Text(row.name, modifier = Modifier.textWrap(false))
+                        Text(if (ids.size > 1) "${row.name} +${ids.size - 1}" else row.name, modifier = Modifier.textWrap(false))
                     }
                 }
             },
     ) {
+        ToggleIcon(if (row.hidden) "eye_off" else "eye", row.hidden, if (row.hidden) "Показать" else "Скрыть во вьюпорте") {
+            entityOf(row.id)?.let { EditorSceneState.setHidden(it, !row.hidden) }
+        }
+        ToggleIcon(if (row.locked) "lock" else "unlock", row.locked, if (row.locked) "Разблокировать" else "Заблокировать") {
+            entityOf(row.id)?.let { EditorSceneState.setLocked(it, !row.locked) }
+        }
         Icon(row.group.icon, 10f, if (muted) colors.textMuted else row.group.color)
         if (renaming) {
             fun commit() {
@@ -431,18 +545,17 @@ private fun EntityRow(item: OutlinerItem.EntityItem, onMenu: (com.dimalab.storym
                 modifier = Modifier.grow(1f).width(UiLength.Auto).autoFocus(),
             )
         } else {
-            Column(modifier = Modifier.grow(1f).gap(1f)) {
-                Text(row.name, modifier = Modifier.textOverflow(UiTextOverflow.ELLIPSIS).foreground(if (muted) colors.textMuted else colors.text))
-                Text(row.type, modifier = Modifier.fontSize(7f).textOverflow(UiTextOverflow.ELLIPSIS).foreground(colors.textMuted))
-            }
+            Text(
+                row.name,
+                modifier = Modifier.grow(1f).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS)
+                    .foreground(if (muted) colors.textMuted else colors.text),
+            )
         }
-        Text(String.format(Locale.ROOT, "%.0f м", row.distance), modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted))
-        ToggleIcon(if (row.hidden) "eye_off" else "eye", row.hidden, if (row.hidden) "Показать" else "Скрыть во вьюпорте") {
-            entityOf(row.id)?.let { EditorSceneState.setHidden(it, !row.hidden) }
-        }
-        ToggleIcon(if (row.locked) "lock" else "unlock", row.locked, if (row.locked) "Разблокировать" else "Заблокировать") {
-            entityOf(row.id)?.let { EditorSceneState.setLocked(it, !row.locked) }
-        }
+        Text(
+            row.type,
+            modifier = Modifier.width(UiLength.Px(TYPE_COLUMN)).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS)
+                .textStyle(UiTextRole.CAPTION, colors.textMuted),
+        )
     }
 }
 
@@ -452,16 +565,19 @@ private fun ToggleIcon(icon: String, active: Boolean, tooltip: String, onToggle:
     Tooltip(tooltip, delayMillis = 500L, alignment = UiPopupAlignment.BELOW_END) {
         Box(
             modifier = Modifier
-                .padding(2f)
-                .borderRadius(2f)
+                .size(UiLength.Px(TOGGLE_COLUMN), UiLength.Px(TOGGLE_COLUMN))
+                .centerItems()
+                .borderRadius(UiRadius.SM)
                 .cursor(UiCursorShape.POINTER)
                 .hovered { background(colors.surfaceHover) }
                 .onClick { onToggle() },
         ) {
-            Icon(icon, 9f, if (active) 0xFFF0B84A.toInt() else withAlpha(colors.textMuted, 0x90))
+            Icon(icon, 9f, if (active) 0xFFF0B84A.toInt() else withAlpha(colors.textMuted, 0x70))
         }
     }
 }
 
+private const val TOGGLE_COLUMN = 13f
+private const val TYPE_COLUMN = 74f
 private const val SCAN_RADIUS = 128f
 private const val MAX_GROUP_ROWS = 300

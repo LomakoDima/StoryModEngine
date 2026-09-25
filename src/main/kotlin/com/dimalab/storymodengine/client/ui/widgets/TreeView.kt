@@ -3,6 +3,8 @@ package com.dimalab.storymodengine.client.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import com.dimalab.storymodengine.client.ui.cursor
+import com.dimalab.storymodengine.client.ui.UiCursorShape
 import com.dimalab.storymodengine.client.ui.render.UiPoint
 import org.lwjgl.glfw.GLFW
 
@@ -122,7 +124,8 @@ fun <T> TreeView(
                         .borderRadius(2f)
                         .background(if (selected) withAlpha(colors.accent, 0x70) else 0)
                         .hovered { background(if (selected) withAlpha(colors.accent, 0x90) else colors.surfaceHover) }
-                        .onClick { event ->
+                        .cursor(UiCursorShape.POINTER)
+                .onClick { event ->
                             onSelect(row.node)
                             if (event.clickCount == 2 && row.hasChildren) state.toggle(row.key)
                         },

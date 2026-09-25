@@ -183,6 +183,7 @@ object UiRectBatch {
     }
 
     fun draw() {
+        com.dimalab.storymodengine.client.ui.UiFrameStats.batches++
         val count = rectCount
         rectCount = 0
         pendingBounds.clear()
@@ -215,6 +216,7 @@ object UiRectBatch {
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, vertexBuffer)
         GL15.glBufferData(GL15.GL_ARRAY_BUFFER, floats, GL15.GL_STREAM_DRAW)
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count * VERTICES_PER_RECT)
+        com.dimalab.storymodengine.client.ui.UiFrameStats.drawCalls++
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0)
         VertexBuffer.unbind()
 

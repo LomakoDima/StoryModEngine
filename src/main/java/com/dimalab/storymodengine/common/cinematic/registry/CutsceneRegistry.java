@@ -20,4 +20,8 @@ public final class CutsceneRegistry {
     public static CutsceneDefinition get(ResourceLocation id) {
         return DEFINITIONS.get(id);
     }
+
+    public static java.util.Set<ResourceLocation> ids() {
+        return DEFINITIONS.keySet();
+    }
 }

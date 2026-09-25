@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.actor;
 
+import com.dimalab.storymodengine.client.vfx.ActorVfx;
 import com.dimalab.storymodengine.common.actor.ActorKind;
 import com.dimalab.storymodengine.common.actor.SmeActorEntity;
 import net.minecraft.client.Minecraft;
@@ -34,6 +35,8 @@ public final class ActorClientEffects {
             particles(actor);
         } else if (kind == ActorKind.SOUND) {
             sound(actor);
+        } else if (kind == ActorKind.VFX) {
+            ActorVfx.tick(actor);
         }
     }
 

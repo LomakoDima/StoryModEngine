@@ -5,6 +5,7 @@ import com.dimalab.storymodengine.client.ui.hud.builtin.BuiltinHuds
 import com.dimalab.storymodengine.client.ui.hud.builtin.ClientCinematicHud
 import com.dimalab.storymodengine.client.ui.hud.builtin.ClientDialogueHud
 import com.dimalab.storymodengine.client.ui.hud.builtin.ClientQuestToasts
+import com.dimalab.storymodengine.client.ui.UiScale
 import com.dimalab.storymodengine.common.logging.EngineLog
 import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.platform.Lighting
@@ -118,8 +119,8 @@ object UiHudHost {
         ensureBuiltins()
         val minecraft = Minecraft.getInstance()
         val window = minecraft.window
-        val width = window.guiScaledWidth.toFloat()
-        val height = window.guiScaledHeight.toFloat()
+        val width = UiScale.toEngine(window.guiScaledWidth.toFloat())
+        val height = UiScale.toEngine(window.guiScaledHeight.toFloat())
         if (width <= 0f || height <= 0f) {
             return
         }
@@ -129,6 +130,11 @@ object UiHudHost {
         val ordered = surfaces
             .filter { it.definition.layer == layer }
             .sortedWith(compareBy<UiHudSurface>({ it.definition.order }, { it.sequence }))
+        if (ordered.isEmpty()) return
+        UiScale.withEngineProjection { renderSurfaces(ordered, graphics, width, height, owner, pointer, nowNanos) }
+    }
+
+    private fun renderSurfaces(ordered: List<UiHudSurface>, graphics: GuiGraphics, width: Float, height: Float, owner: UiHudSurface?, pointer: Pair<Float, Float>?, nowNanos: Long) {
         for (surface in ordered) {
             val holdsPointer = surface === owner && pointer != null
             try {
@@ -183,7 +189,7 @@ object UiHudHost {
 
     @JvmStatic
     fun updateSafeArea(leftHeight: Int, rightHeight: Int, width: Int, height: Int) {
-        val next = HudSafeArea(width.toFloat(), height.toFloat(), 4f, max(leftHeight, rightHeight) + 6f, 4f)
+        val next = HudSafeArea(UiScale.toEngine(width.toFloat()), UiScale.toEngine(height.toFloat()), 4f, UiScale.toEngine(max(leftHeight, rightHeight) + 6f), 4f)
         if (next != safeAreaState.value) {
             safeAreaState.value = next
         }
@@ -288,8 +294,8 @@ object UiHudHost {
     private fun cursorGui(): Pair<Float, Float> {
         val window = Minecraft.getInstance().window
         GLFW.glfwGetCursorPos(window.window, cursorX, cursorY)
-        val x = (cursorX[0] * window.guiScaledWidth / window.screenWidth).toFloat()
-        val y = (cursorY[0] * window.guiScaledHeight / window.screenHeight).toFloat()
+        val x = UiScale.toEngine((cursorX[0] * window.guiScaledWidth / window.screenWidth).toFloat())
+        val y = UiScale.toEngine((cursorY[0] * window.guiScaledHeight / window.screenHeight).toFloat())
         return x to y
     }
 

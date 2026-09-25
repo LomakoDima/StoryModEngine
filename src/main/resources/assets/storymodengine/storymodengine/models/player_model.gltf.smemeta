@@ -1,6 +1,54 @@
 {
   "skinMaterial": 0,
   "animationController": "storymodengine:standard_player",
-  "hitboxExcludeNodes": ["LeftArm", "RightArm"],
-  "forceRenderPath": "pipeline"
+  "hitboxExcludeNodes": [
+    "LeftArm",
+    "RightArm"
+  ],
+  "forceRenderPath": "pipeline",
+  "events": {
+    "attack": [
+      {
+        "time": 0.22,
+        "vfx": "storymodengine:sparks",
+        "bone": "RightHandItem",
+        "params": {
+          "intensity": 0.5
+        },
+        "sound": "minecraft:entity.player.attack.sweep",
+        "volume": 0.6,
+        "pitch": 1.1
+      }
+    ],
+    "mining": [
+      {
+        "time": 0.35,
+        "vfx": "storymodengine:sparks",
+        "bone": "RightHandItem",
+        "params": {
+          "intensity": 0.3
+        }
+      },
+      {
+        "time": 0.85,
+        "vfx": "storymodengine:sparks",
+        "bone": "RightHandItem",
+        "params": {
+          "intensity": 0.3
+        }
+      }
+    ],
+    "strengh": [
+      {
+        "time": 0.6,
+        "vfx": "storymodengine:hand_flame",
+        "bone": "RightHand",
+        "follow": true,
+        "params": {
+          "intensity": 1.5
+        },
+        "duration": 2.5
+      }
+    ]
+  }
 }

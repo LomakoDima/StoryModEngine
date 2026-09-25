@@ -1,6 +1,10 @@
 {
   "key.categories.storymodengine": "StoryModEngine",
   "key.storymodengine.editor": "Открыть редактор SME",
+  "key.storymodengine.ui_designer": "Открыть UI Designer",
+  "key.storymodengine.ui_scale_up": "UI движка: крупнее",
+  "key.storymodengine.ui_scale_down": "UI движка: мельче",
+  "key.storymodengine.ui_scale_reset": "UI движка: сбросить масштаб",
   "key.storymodengine.dialogue_continue": "Продолжить диалог",
   "key.storymodengine.gizmo_toggle": "Гизмо: вкл/выкл",
   "key.storymodengine.gizmo_mode": "Гизмо: режим",

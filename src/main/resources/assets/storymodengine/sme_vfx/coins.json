@@ -1,0 +1,128 @@
+{
+  "parameters": {
+    "intensity": 1.0
+  },
+  "cull": {
+    "distance": 64
+  },
+  "max": 300,
+  "emitters": [
+    {
+      "name": "coins",
+      "duration": 0.3,
+      "max": 80,
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": "=12 * $intensity"
+          }
+        ]
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.2,
+        "offset": [
+          0,
+          0.4,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          1.1,
+          1.8
+        ],
+        "velocity": {
+          "direction": "up",
+          "cone": 45,
+          "speed": [
+            3,
+            5.5
+          ]
+        },
+        "size": [
+          0.16,
+          0.22
+        ],
+        "angular_velocity": [
+          180,
+          540
+        ]
+      },
+      "modules": [
+        {
+          "type": "gravity",
+          "strength": 13
+        },
+        {
+          "type": "collision",
+          "mode": "bounce",
+          "bounce": 0.4,
+          "friction": 0.7,
+          "every": 2
+        }
+      ],
+      "renderer": {
+        "type": "mesh",
+        "model": "crystal",
+        "scale": 0.7,
+        "align": "upright",
+        "emissive": false
+      }
+    },
+    {
+      "name": "sparkle",
+      "duration": 1.2,
+      "max": 160,
+      "spawn": {
+        "rate": "=50 * $intensity * (1 - progress)"
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.5,
+        "offset": [
+          0,
+          0.5,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          0.3,
+          0.7
+        ],
+        "size": [
+          0.05,
+          0.1
+        ],
+        "color": "#FFE9A0"
+      },
+      "modules": [
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.3,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/star",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

@@ -9,7 +9,11 @@
   "client": [
     "client.RenderTypeMixin",
     "client.VertexBufferMixin",
-    "client.LivingEntityRendererMixin"
+    "client.LivingEntityRendererMixin",
+    "client.LevelRendererAccessor",
+    "client.uidesigner.AbstractButtonMixin",
+    "client.uidesigner.ScreenBackgroundMixin",
+    "client.uidesigner.TitleScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

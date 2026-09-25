@@ -7,7 +7,7 @@ import java.util.List;
 
 public record ActorProp(String key, String label, Type type, Object defaultValue, double min, double max, List<String> choices) {
 
-    public enum Type { INT, FLOAT, BOOL, CHOICE, STRING, TEXT, SOUND, PARTICLE }
+    public enum Type { INT, FLOAT, BOOL, CHOICE, STRING, TEXT, SOUND, PARTICLE, VFX, PARAMS }
 
     public static ActorProp integer(String key, String label, int value, int min, int max) {
         return new ActorProp(key, label, Type.INT, value, min, max, List.of());
@@ -41,11 +41,20 @@ public record ActorProp(String key, String label, Type type, Object defaultValue
         return new ActorProp(key, label, Type.PARTICLE, value, 0, 0, List.of());
     }
 
+    public static ActorProp vfx(String key, String label, String value) {
+        return new ActorProp(key, label, Type.VFX, value, 0, 0, List.of());
+    }
+
+    public static ActorProp params(String key, String label) {
+        return new ActorProp(key, label, Type.PARAMS, "", 0, 0, List.of());
+    }
+
     public void writeDefault(CompoundTag tag) {
         switch (type) {
             case INT -> tag.putInt(key, (Integer) defaultValue);
             case FLOAT -> tag.putDouble(key, ((Number) defaultValue).doubleValue());
             case BOOL -> tag.putBoolean(key, (Boolean) defaultValue);
+            case PARAMS -> tag.put(key, new CompoundTag());
             default -> tag.putString(key, (String) defaultValue);
         }
     }
@@ -67,8 +76,25 @@ public record ActorProp(String key, String label, Type type, Object defaultValue
                 target.putString(key, choices.contains(value) ? value : (String) defaultValue);
             }
             case TEXT -> target.putString(key, limit(source.getString(key), 4000));
+            case PARAMS -> target.put(key, sanitizeParams(source.getCompound(key)));
             default -> target.putString(key, limit(source.getString(key), 256));
         }
+    }
+
+    private static CompoundTag sanitizeParams(CompoundTag source) {
+        CompoundTag result = new CompoundTag();
+        int count = 0;
+        for (String name : source.getAllKeys()) {
+            if (count >= 32 || name.isEmpty() || name.length() > 64) {
+                continue;
+            }
+            double value = source.getDouble(name);
+            if (Double.isFinite(value)) {
+                result.putDouble(name, value);
+                count++;
+            }
+        }
+        return result;
     }
 
     private static String limit(String value, int max) {

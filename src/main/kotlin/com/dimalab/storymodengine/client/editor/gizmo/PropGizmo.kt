@@ -1,5 +1,17 @@
 package com.dimalab.storymodengine.client.editor.gizmo
 
+import com.dimalab.storymodengine.client.editor.EditorSelection
+import com.dimalab.storymodengine.client.editor.history.CompositeCommand
+import com.dimalab.storymodengine.client.editor.history.EditorHistory
+import com.dimalab.storymodengine.client.editor.history.EditorRequests
+import com.dimalab.storymodengine.client.editor.history.EditorScene
+import com.dimalab.storymodengine.client.editor.history.EntityPose
+import com.dimalab.storymodengine.client.editor.history.ExistenceCommand
+import com.dimalab.storymodengine.client.editor.history.TransformCommand
+import com.dimalab.storymodengine.client.editor.viewport.EditorCamera
+import com.dimalab.storymodengine.client.editor.viewport.EditorViewport
+import com.dimalab.storymodengine.client.editor.viewport.EditorWorldOps
+import com.dimalab.storymodengine.client.editor.viewport.PropPlacement
 import com.dimalab.storymodengine.client.ui.render.UiPainter
 import com.dimalab.storymodengine.client.ui.render.UiPoint
 import com.dimalab.storymodengine.common.entity.custom.ModelEntity
@@ -9,6 +21,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
@@ -38,6 +51,22 @@ object PropGizmo {
     private var drag: GizmoDrag? = null
     private var lastSentAt = 0L
     private var unsent = false
+
+    private class Member(val entity: Entity, val start: EntityPose)
+
+    private class GroupDrag(
+        val drag: GizmoDrag,
+        val start: GizmoTransformValues,
+        val members: List<Member>,
+        val composite: CompositeCommand?,
+    ) {
+        var proxy: GizmoTransformValues = start
+        var current: List<EntityPose> = members.map { it.start }
+    }
+
+    private var group: GroupDrag? = null
+    private var hostProxy: GizmoTransformValues? = null
+    private val surfaceHandles = setOf(GizmoHandleId.CENTER, GizmoHandleId.PLANE_Y)
 
     private var lookingAround = false
     private var lookRestoreX = 0.0
@@ -84,6 +113,10 @@ object PropGizmo {
 
     fun onRenderTickStart() {
         manageCursor()
+        group?.let { current ->
+            current.members.forEachIndexed { index, member -> EditorScene.applyLocal(member.entity, current.current[index]) }
+            return
+        }
         val entry = draggingId?.let(entries::get) ?: return
         applyToEntity(entry)
     }
@@ -93,8 +126,9 @@ object PropGizmo {
             return
         }
         syncEntries()
-        if (hostMode && draggingId == null) {
-            activeId = com.dimalab.storymodengine.client.editor.EditorSelection.entityId?.takeIf { entries.containsKey(it) }
+        if (hostMode) {
+            renderHost(graphics)
+            return
         }
         val (x, y) = pointer()
         val currentDrag = drag
@@ -103,7 +137,7 @@ object PropGizmo {
             advanceDrag(entry, currentDrag, x, y)
             applyToEntity(entry)
             sendIfDue(entry, force = false)
-        } else if (lookingAround || (hostMode && (!hostHandles || com.dimalab.storymodengine.client.editor.viewport.EditorCamera.flying))) {
+        } else if (lookingAround) {
             hoveredHandle = null
             hoveredId = null
         } else {
@@ -167,17 +201,154 @@ object PropGizmo {
         mode = value
     }
 
-    fun hostPress(x: Float, y: Float): Boolean {
+    fun hostPress(x: Float, y: Float, alt: Boolean = false): Boolean {
         if (!hostMode || !hostHandles || !isAvailable() || !WorldToScreenProjector.isCaptured) {
             return false
         }
         syncEntries()
-        activeId = com.dimalab.storymodengine.client.editor.EditorSelection.entityId?.takeIf { entries.containsKey(it) }
-        val active = activeId?.let(entries::get) ?: return false
-        val handle = activeHandleAt(x, y) ?: return false
-        drag = GizmoManipulator.begin(handle, active.working, x, y)
-        draggingId = active.entity.id
+        val members = hostMembers()
+        val proxy = hostProxyFor(members) ?: return false
+        val handle = GizmoPicker.pick(handlesFor(proxy), x, y) ?: return false
+        val composite = if (alt && EditorWorldOps.canEdit()) duplicateInPlace(members) else null
+        group = GroupDrag(GizmoManipulator.begin(handle, proxy, x, y), proxy, members.map { Member(it, EditorScene.pose(it)) }, composite)
         draggingHandle = handle.id
+        unsent = false
+        return true
+    }
+
+    fun groupDragging(): Boolean = group != null
+
+    private fun hostMembers(): List<Entity> = EditorSelection.ids.mapNotNull { id -> entries[id]?.entity }
+
+    private fun hostProxyFor(members: List<Entity>): GizmoTransformValues? {
+        val primary = members.lastOrNull() ?: return null
+        val pivot = if (members.size > 1 && EditorViewport.pivotCenter) {
+            var x = 0.0
+            var y = 0.0
+            var z = 0.0
+            for (member in members) {
+                x += member.x
+                y += member.y
+                z += member.z
+            }
+            Vec3(x / members.size, y / members.size, z / members.size)
+        } else {
+            primary.position()
+        }
+        val local = EditorViewport.localSpace || mode == GizmoEditMode.SCALE
+        val basis = if (local) Quaternionf(EditorScene.pose(primary).rotation) else Quaternionf()
+        return GizmoTransformValues(pivot, basis, Vector3f(1f))
+    }
+
+    private fun handlesFor(proxy: GizmoTransformValues): List<GizmoHandle> =
+        GizmoGeometry.buildHandles(proxy.translation, proxy.rotation, mode, basisOverride = proxy.rotation)
+
+    private fun duplicateInPlace(members: List<Entity>): CompositeCommand {
+        val composite = CompositeCommand("Копия перетаскиванием", "copy")
+        val storeId = EditorRequests.newStore()
+        val uuids = members.map { it.uuid }
+        EditorScene.capture(uuids, storeId, false)
+        EditorScene.restore(storeId, true, Vec3.ZERO, false) { reply ->
+            if (reply.uuids.isNotEmpty()) {
+                composite.children.add(0, ExistenceCommand("Копии: ${reply.uuids.size}", reply.uuids, existsAfter = true))
+            }
+        }
+        return composite
+    }
+
+    private fun renderHost(graphics: GuiGraphics) {
+        val (x, y) = pointer()
+        val current = group
+        if (current != null) {
+            advanceGroup(current, x, y)
+            hostProxy = current.proxy
+        } else {
+            hostProxy = if (hostHandles) hostProxyFor(hostMembers()) else null
+            hoveredHandle = if (EditorCamera.flying || EditorViewport.gameView) null else hostProxy?.let { GizmoPicker.pick(handlesFor(it), x, y) }?.id
+        }
+        val proxy = hostProxy
+        if (proxy != null && !EditorViewport.gameView) {
+            drawHandles(graphics, handlesFor(proxy), proxy.translation, current?.drag)
+        }
+        UiPainter.flush(graphics)
+    }
+
+    private fun advanceGroup(current: GroupDrag, x: Float, y: Float) {
+        var values = GizmoManipulator.update(current.drag, x, y, modifiers()) ?: return
+        if (mode == GizmoEditMode.TRANSLATE && EditorViewport.surfaceSnap && current.drag.handleId in surfaceHandles) {
+            PropPlacement.hitAt(x, y)?.let { values = values.copy(translation = it) }
+        }
+        current.proxy = values
+        current.current = memberPoses(current, values)
+        current.members.forEachIndexed { index, member -> EditorScene.applyLocal(member.entity, current.current[index]) }
+        unsent = true
+        sendGroup(current, force = false)
+    }
+
+    private fun memberPoses(current: GroupDrag, values: GizmoTransformValues): List<EntityPose> {
+        val start = current.start
+        val pivot = start.translation
+        val delta = values.translation.subtract(start.translation)
+        val turn = Quaternionf(values.rotation).mul(Quaternionf(start.rotation).invert())
+        val ratio = Vector3f(values.scale).div(start.scale)
+        val basisInverse = Quaternionf(start.rotation).invert()
+        return current.members.map { member ->
+            val pose = member.start
+            when (mode) {
+                GizmoEditMode.TRANSLATE -> EditorScene.withRotation(member.entity, pose, pose.position.add(delta), pose.rotation, pose.scale)
+                GizmoEditMode.ROTATE -> {
+                    val offset = pose.position.subtract(pivot).toVector3f()
+                    turn.transform(offset)
+                    val position = pivot.add(offset.x.toDouble(), offset.y.toDouble(), offset.z.toDouble())
+                    EditorScene.withRotation(member.entity, pose, position, Quaternionf(turn).mul(pose.rotation), pose.scale)
+                }
+                GizmoEditMode.SCALE -> {
+                    val offset = pose.position.subtract(pivot).toVector3f()
+                    basisInverse.transform(offset)
+                    offset.mul(ratio)
+                    start.rotation.transform(offset)
+                    val position = pivot.add(offset.x.toDouble(), offset.y.toDouble(), offset.z.toDouble())
+                    EditorScene.withRotation(member.entity, pose, position, pose.rotation, Vector3f(pose.scale).mul(ratio))
+                }
+            }
+        }
+    }
+
+    private fun sendGroup(current: GroupDrag, force: Boolean) {
+        if (!unsent) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSentAt < SEND_INTERVAL_MILLIS) {
+            return
+        }
+        EditorScene.send(current.current)
+        lastSentAt = now
+        unsent = false
+    }
+
+    private fun releaseGroup(): Boolean {
+        val current = group ?: return false
+        sendGroup(current, force = true)
+        group = null
+        draggingHandle = null
+        val before = current.members.map { it.start }
+        val changed = before.zip(current.current).any { (a, b) -> !a.same(b) }
+        val verb = when (mode) {
+            GizmoEditMode.TRANSLATE -> "Перемещение"
+            GizmoEditMode.ROTATE -> "Поворот"
+            GizmoEditMode.SCALE -> "Масштаб"
+        }
+        val subject = if (current.members.size == 1) EditorWorldOps.displayName(current.members[0].entity) else "${current.members.size} объектов"
+        val transform = if (changed) TransformCommand("$verb: $subject", before, current.current) else null
+        val composite = current.composite
+        EditorHistory.breakMerge()
+        if (composite != null) {
+            transform?.let { composite.children.add(it) }
+            EditorHistory.push(composite)
+        } else if (transform != null) {
+            EditorHistory.push(transform)
+        }
         return true
     }
 
@@ -293,7 +464,7 @@ object PropGizmo {
         }
         val seen = HashSet<Int>()
         for (entity in level.entitiesForRendering()) {
-            if (!GizmoTargets.accepts(entity) || !entity.isAlive || entity.distanceToSqr(player) > RANGE * RANGE ||
+            if (!GizmoTargets.accepts(entity, hostMode) || !entity.isAlive || entity.distanceToSqr(player) > RANGE * RANGE ||
                 (hostMode && (com.dimalab.storymodengine.client.editor.EditorSceneState.isHidden(entity) || com.dimalab.storymodengine.client.editor.EditorSceneState.isLocked(entity)))) {
                 continue
             }
@@ -319,6 +490,8 @@ object PropGizmo {
 
     private fun cancelInteraction() {
         endLook()
+        group = null
+        hostProxy = null
         drag = null
         draggingId = null
         draggingHandle = null
@@ -347,6 +520,9 @@ object PropGizmo {
     }
 
     private fun release(): Boolean {
+        if (group != null) {
+            return releaseGroup()
+        }
         val id = draggingId ?: return false
         entries[id]?.let { sendIfDue(it, force = true) }
         drag = null
@@ -446,37 +622,10 @@ object PropGizmo {
         }
 
         val active = activeId?.let(entries::get)
-        if (active != null && (!hostMode || hostHandles)) {
+        if (active != null) {
             val working = active.working
-            val currentDrag = drag
-            if (mode == GizmoEditMode.ROTATE && currentDrag != null && draggingId == activeId) {
-                val axis = currentDrag.axis
-                if (axis != null) {
-                    val perPixel = WorldToScreenProjector.worldPerPixel(currentDrag.origin)
-                    GizmoGeometry.buildRotationSector(currentDrag.origin, axis, currentDrag.startAngle, currentDrag.angle, perPixel)?.let { sector ->
-                        fill(graphics, sector, GizmoColors.SECTOR_FILL)
-                        stroke(graphics, sector, GizmoColors.SECTOR_STROKE, 1.1f, closed = true)
-                    }
-                }
-            }
-
-            val handles = GizmoGeometry.buildHandles(working.translation, working.rotation, mode)
-                .sortedByDescending { it.depth }
-            for (handle in handles) {
-                val highlighted = handle.id == draggingHandle || (draggingHandle == null && handle.id == hoveredHandle)
-                val color = if (highlighted) GizmoColors.highlighted(handle.color) else handle.color
-                handle.fillPolygon?.let { fill(graphics, it, GizmoColors.withAlpha(color, if (handle.id.isSolid()) 0.72f else 0.22f)) }
-                for (line in handle.renderLines) {
-                    stroke(graphics, line.points, color, handle.width, line.closed)
-                }
-            }
-
-            if (currentDrag != null) {
-                val origin = WorldToScreenProjector.project(working.translation)
-                if (origin.onScreen) {
-                    UiPainter.label(graphics, formatLabelValue(currentDrag.labelValue), origin.x - 28f, origin.y - 18f)
-                }
-            }
+            val currentDrag = drag?.takeIf { draggingId == activeId }
+            drawHandles(graphics, GizmoGeometry.buildHandles(working.translation, working.rotation, mode), working.translation, currentDrag)
         }
 
         if (hostMode) {
@@ -491,6 +640,33 @@ object PropGizmo {
             4f, 4f,
         )
         UiPainter.flush(graphics)
+    }
+
+    private fun drawHandles(graphics: GuiGraphics, handles: List<GizmoHandle>, origin: Vec3, currentDrag: GizmoDrag?) {
+        if (mode == GizmoEditMode.ROTATE && currentDrag != null) {
+            val axis = currentDrag.axis
+            if (axis != null) {
+                val perPixel = WorldToScreenProjector.worldPerPixel(currentDrag.origin)
+                GizmoGeometry.buildRotationSector(currentDrag.origin, axis, currentDrag.startAngle, currentDrag.angle, perPixel)?.let { sector ->
+                    fill(graphics, sector, GizmoColors.SECTOR_FILL)
+                    stroke(graphics, sector, GizmoColors.SECTOR_STROKE, 1.1f, closed = true)
+                }
+            }
+        }
+        for (handle in handles.sortedByDescending { it.depth }) {
+            val highlighted = handle.id == draggingHandle || (draggingHandle == null && handle.id == hoveredHandle)
+            val color = if (highlighted) GizmoColors.highlighted(handle.color) else handle.color
+            handle.fillPolygon?.let { fill(graphics, it, GizmoColors.withAlpha(color, if (handle.id.isSolid()) 0.72f else 0.22f)) }
+            for (line in handle.renderLines) {
+                stroke(graphics, line.points, color, handle.width, line.closed)
+            }
+        }
+        if (currentDrag != null) {
+            val projected = WorldToScreenProjector.project(origin)
+            if (projected.onScreen) {
+                UiPainter.label(graphics, formatLabelValue(currentDrag.labelValue), projected.x - 28f, projected.y - 18f)
+            }
+        }
     }
 
     private fun keyName(mapping: net.minecraft.client.KeyMapping): String = mapping.translatedKeyMessage.string

@@ -1,0 +1,202 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "area": 24.0,
+    "wind": 9.0,
+    "color": "#D8B878"
+  },
+  "cull": {
+    "distance": 64,
+    "simulate": "always"
+  },
+  "priority": "low",
+  "max": 5000,
+  "emitters": [
+    {
+      "name": "grains",
+      "loop": true,
+      "duration": 1.0,
+      "max": 3000,
+      "spawn": {
+        "rate": "=700 * $intensity"
+      },
+      "shape": {
+        "type": "box",
+        "size": [
+          {
+            "param": "area"
+          },
+          5,
+          {
+            "param": "area"
+          }
+        ],
+        "offset": [
+          0,
+          2.5,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          1.5,
+          2.5
+        ],
+        "velocity": {
+          "direction": [
+            1,
+            0,
+            0.2
+          ],
+          "speed": [
+            6,
+            9
+          ]
+        },
+        "size": [
+          0.03,
+          0.06
+        ],
+        "color": "$color",
+        "alpha": [
+          0.4,
+          0.8
+        ]
+      },
+      "modules": [
+        {
+          "type": "wind",
+          "direction": [
+            1,
+            0,
+            0.2
+          ],
+          "strength": "$wind",
+          "turbulence": 3,
+          "response": 1.2
+        },
+        {
+          "type": "world_wind",
+          "strength": 1.4,
+          "turbulence": 0.3,
+          "response": 1.0,
+          "weather": 0.3
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              1
+            ],
+            [
+              0.8,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/spark",
+        "blend": "alpha",
+        "align": "velocity",
+        "stretch": 0.03
+      }
+    },
+    {
+      "name": "haze",
+      "loop": true,
+      "duration": 1.0,
+      "max": 200,
+      "spawn": {
+        "rate": "=14 * $intensity"
+      },
+      "shape": {
+        "type": "box",
+        "size": [
+          {
+            "param": "area"
+          },
+          4,
+          {
+            "param": "area"
+          }
+        ],
+        "offset": [
+          0,
+          2,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          3,
+          4
+        ],
+        "velocity": {
+          "direction": [
+            1,
+            0,
+            0.2
+          ],
+          "speed": [
+            4,
+            6
+          ]
+        },
+        "size": [
+          2.5,
+          4
+        ],
+        "rotation": [
+          0,
+          360
+        ],
+        "color": "$color",
+        "alpha": 0.18
+      },
+      "modules": [
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.3,
+              1
+            ],
+            [
+              0.7,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/smoke",
+        "blend": "alpha",
+        "flipbook": {
+          "columns": 4,
+          "rows": 4
+        },
+        "random_start": true
+      }
+    }
+  ]
+}

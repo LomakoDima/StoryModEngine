@@ -1,0 +1,80 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "height": 3.0,
+    "color": "#DDF2FF"
+  },
+  "cull": {
+    "distance": 48
+  },
+  "emitters": [
+    {
+      "name": "bubbles",
+      "loop": true,
+      "duration": 1.0,
+      "max": 150,
+      "spawn": {
+        "rate": "=12 * $intensity"
+      },
+      "shape": {
+        "type": "circle",
+        "radius": 0.5
+      },
+      "init": {
+        "lifetime": 8,
+        "velocity": {
+          "direction": "up",
+          "speed": [
+            0.5,
+            0.9
+          ]
+        },
+        "size": [
+          0.06,
+          0.14
+        ],
+        "color": "$color",
+        "alpha": 0.8
+      },
+      "modules": [
+        {
+          "type": "oscillate",
+          "axis": [
+            1,
+            0,
+            0.5
+          ],
+          "amplitude": 0.08,
+          "frequency": 1.5
+        },
+        {
+          "type": "kill_zone",
+          "zone": "above",
+          "height": 3
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.05,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/ring",
+        "blend": "alpha"
+      }
+    }
+  ]
+}

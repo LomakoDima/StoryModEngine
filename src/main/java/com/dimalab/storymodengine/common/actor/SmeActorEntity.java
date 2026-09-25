@@ -39,6 +39,8 @@ public class SmeActorEntity extends Entity {
             SynchedEntityData.defineId(SmeActorEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<CompoundTag> PROPS =
             SynchedEntityData.defineId(SmeActorEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    private static final EntityDataAccessor<Integer> PULSE =
+            SynchedEntityData.defineId(SmeActorEntity.class, EntityDataSerializers.INT);
 
     private static final float MARKER_HALF = 0.25f;
 
@@ -59,6 +61,7 @@ public class SmeActorEntity extends Entity {
         this.entityData.define(KIND, 0);
         this.entityData.define(NAME, "");
         this.entityData.define(PROPS, ActorKind.values()[0].defaults());
+        this.entityData.define(PULSE, 0);
     }
 
     public ActorKind kind() {
@@ -70,6 +73,14 @@ public class SmeActorEntity extends Entity {
     public void setKind(ActorKind kind) {
         this.entityData.set(KIND, kind.ordinal());
         setProps(kind.defaults());
+    }
+
+    public int pulseCount() {
+        return this.entityData.get(PULSE);
+    }
+
+    public void pulse() {
+        this.entityData.set(PULSE, this.entityData.get(PULSE) + 1);
     }
 
     public String actorName() {

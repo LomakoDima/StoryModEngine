@@ -1,0 +1,91 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "color": "#6AF2FF"
+  },
+  "cull": {
+    "distance": 64
+  },
+  "emitters": [
+    {
+      "name": "wisps",
+      "duration": 1.5,
+      "max": 120,
+      "spawn": {
+        "rate": "=50 * $intensity"
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.6,
+        "offset": [
+          0,
+          0.8,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          3,
+          4
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            1,
+            2.5
+          ],
+          "add": [
+            0,
+            1.5,
+            0
+          ]
+        },
+        "size": [
+          0.07,
+          0.12
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "follow_target",
+          "target": "player",
+          "height": 1.0,
+          "speed": 9,
+          "steer": 2.2,
+          "arrive_radius": 0.5,
+          "kill_on_arrive": true
+        },
+        {
+          "type": "noise",
+          "strength": 2,
+          "frequency": 1,
+          "speed": 1
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.05,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

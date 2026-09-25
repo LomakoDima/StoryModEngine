@@ -1,0 +1,174 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "power": 1.0
+  },
+  "cull": {
+    "distance": 96
+  },
+  "max": 400,
+  "emitters": [
+    {
+      "name": "rocks",
+      "duration": 0.2,
+      "max": 120,
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": "=18 * $intensity"
+          }
+        ]
+      },
+      "shape": {
+        "type": "circle",
+        "radius": 0.35
+      },
+      "init": {
+        "lifetime": [
+          1.2,
+          2.2
+        ],
+        "velocity": {
+          "direction": "up",
+          "cone": 55,
+          "speed": "=(4 + rand * 4) * $power"
+        },
+        "size": [
+          0.12,
+          0.26
+        ],
+        "rotation": [
+          0,
+          360
+        ],
+        "angular_velocity": [
+          -220,
+          220
+        ]
+      },
+      "modules": [
+        {
+          "type": "gravity",
+          "strength": 16
+        },
+        {
+          "type": "collision",
+          "mode": "bounce",
+          "bounce": 0.3,
+          "friction": 0.6,
+          "every": 2
+        },
+        {
+          "type": "entity_collision",
+          "mode": "bounce",
+          "bounce": 0.35,
+          "every": 2
+        },
+        {
+          "type": "spin_by_speed",
+          "factor": 140
+        }
+      ],
+      "renderer": {
+        "type": "mesh",
+        "model": "cube",
+        "scale": 1.0,
+        "align": "random"
+      }
+    },
+    {
+      "name": "dust",
+      "duration": 0.4,
+      "max": 200,
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": "=40 * $intensity"
+          }
+        ]
+      },
+      "shape": {
+        "type": "circle",
+        "radius": 0.6
+      },
+      "init": {
+        "lifetime": [
+          0.8,
+          1.6
+        ],
+        "velocity": {
+          "direction": "up",
+          "cone": 80,
+          "speed": [
+            1,
+            3
+          ]
+        },
+        "size": [
+          0.3,
+          0.7
+        ],
+        "rotation": [
+          0,
+          360
+        ],
+        "color": "#8A7C68",
+        "alpha": 0.6
+      },
+      "modules": [
+        {
+          "type": "drag",
+          "amount": 1.4
+        },
+        {
+          "type": "world_wind",
+          "strength": 0.8,
+          "response": 0.8
+        },
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0.5
+            ],
+            [
+              1,
+              2
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.15,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/smoke",
+        "blend": "alpha",
+        "flipbook": [
+          4,
+          4
+        ],
+        "fps": 3,
+        "random_start": true
+      }
+    }
+  ]
+}

@@ -23,6 +23,7 @@ import com.dimalab.storymodengine.api.math.interp.Interpolator;
 import com.dimalab.storymodengine.api.math.interp.Interpolators;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import com.dimalab.storymodengine.common.cinematic.track.VfxTrack;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
 import org.joml.Quaternionf;
@@ -68,6 +69,7 @@ public final class CutsceneDefinition {
         private final List<ActorTrack> actorTracks = new ArrayList<>();
         private final List<Subtitle> subtitles = new ArrayList<>();
         private final List<AudioTrack.Cue> audioCues = new ArrayList<>();
+        private final List<VfxTrack.Cue> vfxCues = new ArrayList<>();
         private final List<Clip<FadeState>> fadeClips = new ArrayList<>();
         private final List<Trigger> triggers = new ArrayList<>();
         private final List<EventTrack.EventCue> eventCues = new ArrayList<>();
@@ -129,6 +131,11 @@ public final class CutsceneDefinition {
             return this;
         }
 
+        public Builder vfx(VfxTrack.Cue cue) {
+            vfxCues.add(cue);
+            return this;
+        }
+
         public Builder fade(int startTick, int durationTicks, int rgbColor, float fromOpacity, float toOpacity) {
             return fade(startTick, durationTicks, rgbColor, fromOpacity, toOpacity, Easing.LINEAR);
         }
@@ -185,7 +192,7 @@ public final class CutsceneDefinition {
             }
             Timeline timeline = new Timeline(durationTicks, shots, actorTracks,
                     new SubtitleTrack(subtitles), new AudioTrack(audioCues), new FadeTrack(fadeClips), triggers,
-                    new EventTrack(eventCues), new ActionTrack(actionCues), markers, skipPolicy, defaultSkipMarker);
+                    new EventTrack(eventCues), new ActionTrack(actionCues), markers, new VfxTrack(vfxCues), skipPolicy, defaultSkipMarker);
             return new CutsceneDefinition(id, timeline);
         }
     }

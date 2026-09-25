@@ -1,5 +1,7 @@
 package com.dimalab.storymodengine.client.ui
 
+import com.dimalab.storymodengine.client.ui.cursor
+import com.dimalab.storymodengine.client.ui.UiCursorShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -97,7 +99,7 @@ fun <T> DataTable(
                             .align(UiAlign.END, UiAlign.START)
                             .margin(0f, 0f, -4f, 0f)
                             .size(UiLength.Px(4f), UiLength.Px(rowHeight + 2f))
-                            .cursor(UiCursorShape.GRAB)
+                            .cursor(UiCursorShape.RESIZE_EW)
                             .hovered { background(withAlpha(colors.accent, 0x80)) }
                             .onPress {
                                 resizeStartX = it.x
@@ -124,7 +126,7 @@ fun <T> DataTable(
                             },
                         )
                         .hovered { background(if (selected) withAlpha(colors.accent, 0x90) else colors.surfaceHover) }
-                        .then(if (onRowClick != null) Modifier.onClick { onRowClick(row) } else Modifier),
+                        .then(if (onRowClick != null) Modifier.cursor(UiCursorShape.POINTER).onClick { onRowClick(row) } else Modifier),
                 ) {
                     columns.forEachIndexed { index, column ->
                         Row(

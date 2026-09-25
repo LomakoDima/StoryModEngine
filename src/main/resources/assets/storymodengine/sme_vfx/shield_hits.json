@@ -1,0 +1,176 @@
+{
+  "parameters": {
+    "color": "#5FE0FF",
+    "intensity": 1.0,
+    "radius": 2.0
+  },
+  "cull": {
+    "distance": 64
+  },
+  "max": 900,
+  "emitters": [
+    {
+      "name": "motes",
+      "loop": true,
+      "duration": 2.0,
+      "max": 400,
+      "spawn": {
+        "rate": "=80 * $intensity"
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": "=$radius",
+        "surface": true
+      },
+      "init": {
+        "lifetime": [
+          2,
+          4
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            1.5,
+            3.5
+          ]
+        },
+        "size": [
+          0.06,
+          0.12
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "entity_collision",
+          "mode": "bounce",
+          "bounce": 0.9,
+          "every": 1,
+          "targets": "living",
+          "padding": 0.08,
+          "push": 1.2
+        },
+        {
+          "type": "attractor",
+          "point": [
+            0,
+            1,
+            0
+          ],
+          "strength": 2.5,
+          "falloff": "linear",
+          "radius": 6
+        },
+        {
+          "type": "speed_limit",
+          "max": 6,
+          "min": 0.8
+        },
+        {
+          "type": "color_by_speed",
+          "gradient": [
+            [
+              0,
+              "#2A6E8A"
+            ],
+            [
+              1,
+              "#BFF4FF"
+            ]
+          ],
+          "min_speed": 0.5,
+          "max_speed": 5
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              1
+            ],
+            [
+              0.9,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "impacts",
+      "loop": true,
+      "duration": 2.0,
+      "max": 120,
+      "spawn": {},
+      "shape": {
+        "type": "point"
+      },
+      "init": {
+        "lifetime": 0.4,
+        "size": [
+          0.5,
+          0.9
+        ],
+        "color": "#FFFFFF"
+      },
+      "modules": [
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0.3
+            ],
+            [
+              1,
+              1.4
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/ring",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ],
+  "events": [
+    {
+      "on": "collide",
+      "emitter": "motes",
+      "spawn": "impacts",
+      "chance": 0.5,
+      "count": 1,
+      "limit": 12
+    }
+  ]
+}

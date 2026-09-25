@@ -14,12 +14,15 @@ import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import com.dimalab.storymodengine.common.cinematic.track.VfxTrack;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Vector3f;
 
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.pos;
@@ -74,6 +77,9 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "sounds", new JsonArray())) {
             parseSound(builder, e.getAsJsonObject());
         }
+        for (JsonElement e : GsonHelper.getAsJsonArray(root, "vfx", new JsonArray())) {
+            parseVfx(builder, e.getAsJsonObject());
+        }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "fades", new JsonArray())) {
             parseFade(builder, e.getAsJsonObject());
         }
@@ -87,6 +93,40 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
         }
 
         return builder.build();
+    }
+
+    private static void parseVfx(CutsceneDefinition.Builder builder, JsonObject cue) {
+        int tick = GsonHelper.getAsInt(cue, "tick");
+        VfxTrack.Action action = VfxTrack.Action.valueOf(GsonHelper.getAsString(cue, "action", "play").toUpperCase(Locale.ROOT));
+        String name = GsonHelper.getAsString(cue, "name", "");
+        ResourceLocation effect = hasNonNull(cue, "effect") ? new ResourceLocation(GsonHelper.getAsString(cue, "effect")) : null;
+        Vector3f position = null;
+        if (hasNonNull(cue, "position")) {
+            JsonArray array = GsonHelper.getAsJsonArray(cue, "position");
+            position = new Vector3f(array.get(0).getAsFloat(), array.get(1).getAsFloat(), array.get(2).getAsFloat());
+        }
+        Vector3f offset = null;
+        if (hasNonNull(cue, "offset")) {
+            JsonArray array = GsonHelper.getAsJsonArray(cue, "offset");
+            offset = new Vector3f(array.get(0).getAsFloat(), array.get(1).getAsFloat(), array.get(2).getAsFloat());
+        }
+        Map<String, Double> params = new LinkedHashMap<>();
+        if (hasNonNull(cue, "params")) {
+            JsonObject object = GsonHelper.getAsJsonObject(cue, "params");
+            for (String key : object.keySet()) {
+                JsonElement value = object.get(key);
+                if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+                    params.put(key, (double) (0xFF000000 | parseColor(value.getAsString())));
+                } else {
+                    params.put(key, value.getAsDouble());
+                }
+            }
+        }
+        builder.vfx(new VfxTrack.Cue(tick, action, name, effect,
+                GsonHelper.getAsString(cue, "actor", ""), GsonHelper.getAsString(cue, "bone", ""),
+                position, offset, GsonHelper.getAsBoolean(cue, "follow", true), Map.copyOf(params),
+                GsonHelper.getAsString(cue, "param", ""), GsonHelper.getAsDouble(cue, "value", 0.0),
+                GsonHelper.getAsBoolean(cue, "immediate", false)));
     }
 
     private static void parseShot(CutsceneDefinition.Builder builder, JsonObject shot) {

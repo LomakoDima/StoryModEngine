@@ -1,0 +1,94 @@
+{
+  "parameters": { "intensity": 1.0, "color": "#FF7A2A", "radius": 0.35 },
+  "cull": { "distance": 96 },
+  "lod": [[24, 1.0], [48, 0.6], [96, 0.25]],
+  "emitters": [
+    {
+      "name": "flame",
+      "loop": true,
+      "duration": 1.0,
+      "max": 400,
+      "spawn": { "rate": { "value": 38, "mul": "intensity" } },
+      "shape": { "type": "circle", "radius": { "param": "radius" } },
+      "init": {
+        "lifetime": [0.55, 0.9],
+        "velocity": { "direction": "up", "cone": 10, "speed": [0.6, 1.1] },
+        "size": [0.45, 0.75],
+        "rotation": [-12, 12],
+        "color": "$color"
+      },
+      "modules": [
+        { "type": "acceleration", "value": [0, 1.4, 0] },
+        { "type": "drag", "amount": 1.2 },
+        { "type": "noise", "strength": 1.2, "frequency": 1.2, "speed": 1.5 },
+        { "type": "size_over_life", "curve": [[0, 0.55], [0.25, 1.0], [1, 0.25, "in_quad"]] },
+        { "type": "color_over_life", "gradient": [[0, "#FFF4C8"], [0.35, "#FFFFFF"], [1, "#6A1C0C"]] },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.12, 1], [0.7, 0.85], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/flame", "flipbook": [4, 4], "fps": 18, "random_start": true, "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "embers",
+      "loop": true,
+      "duration": 1.0,
+      "max": 200,
+      "spawn": { "rate": { "value": 9, "mul": "intensity" } },
+      "shape": { "type": "circle", "radius": { "param": "radius", "scale": 0.8 } },
+      "init": {
+        "lifetime": [1.2, 2.2],
+        "velocity": { "direction": "up", "cone": 25, "speed": [1.2, 2.4] },
+        "size": [0.04, 0.07],
+        "color": "#FFB060"
+      },
+      "modules": [
+        { "type": "noise", "strength": 3.0, "frequency": 0.9, "speed": 1.0 },
+        { "type": "drag", "amount": 0.5 },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.1, 1], [0.8, 0.9], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/soft_glow", "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "smoke",
+      "loop": true,
+      "duration": 1.0,
+      "max": 160,
+      "sort": true,
+      "spawn": { "rate": { "value": 5, "mul": "intensity" } },
+      "shape": { "type": "circle", "radius": { "param": "radius", "scale": 0.6 }, "offset": [0, 0.9, 0] },
+      "init": {
+        "lifetime": [2.5, 3.5],
+        "velocity": { "direction": "up", "cone": 12, "speed": [0.8, 1.2] },
+        "size": [0.6, 0.9],
+        "rotation": [0, 360],
+        "angular_velocity": [-25, 25],
+        "color": "#4A4642",
+        "alpha": 0.55
+      },
+      "modules": [
+        { "type": "noise", "strength": 0.6, "frequency": 0.5, "speed": 0.4 },
+        { "type": "drag", "amount": 0.3 },
+        { "type": "size_over_life", "curve": [[0, 0.6], [1, 2.2, "out_quad"]] },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.15, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/smoke", "flipbook": [4, 4], "fps": 4, "random_start": true, "blend": "alpha" }
+    },
+    {
+      "name": "glow",
+      "loop": true,
+      "duration": 1.0,
+      "max": 24,
+      "spawn": { "rate": 6 },
+      "shape": { "type": "point", "offset": [0, 0.35, 0] },
+      "init": {
+        "lifetime": [0.4, 0.6],
+        "size": { "value": [1.9, 2.4], "mul": "intensity" },
+        "color": "$color",
+        "alpha": [0.18, 0.3]
+      },
+      "modules": [
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.5, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/soft_glow", "blend": "additive", "emissive": true }
+    }
+  ]
+}

@@ -227,6 +227,10 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.set(BODY_WIDTH, width);
     }
 
+    public float bodyWidth() {
+        return this.entityData.get(BODY_WIDTH);
+    }
+
     public void resetBodyWidth() {
         this.entityData.set(BODY_WIDTH, AUTO_BODY_WIDTH);
     }

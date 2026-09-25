@@ -43,6 +43,7 @@ class UiComputedStyle {
     var gap: Float = 0f
 
     var grow: Float = 0f
+    var shrink: Boolean = true
     var alignSelfHorizontal: UiAlign = UiAlign.AUTO
     var alignSelfVertical: UiAlign = UiAlign.AUTO
     var alignItemsHorizontal: UiAlign = UiAlign.START
@@ -94,6 +95,7 @@ class UiComputedStyle {
     var scrollRequest: UiScrollRequest? = null
 
     var autoFocus: Boolean = false
+    var captureTab: Boolean = false
     var focusScope: Boolean = false
     var modal: Boolean = false
 

@@ -1911,7 +1911,7 @@ public final class ModelSelfTest {
                 + "}";
         byte[] modelBytes = json.getBytes(StandardCharsets.UTF_8);
 
-        ModelMetadata withOverrideMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), 1, null, false, List.of(), null);
+        ModelMetadata withOverrideMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), 1, null, false, List.of(), null, Map.of());
         ModelDefinition withOverride = GltfModelParser.parse(dummyId(), modelBytes, null, withOverrideMeta);
         String overriddenName = withOverride.nodeByName("tri").mesh().primitives().get(0).material().name();
         if (!MaterialData.SKIN_MATERIAL_NAME.equals(overriddenName)) {
@@ -1928,7 +1928,7 @@ public final class ModelSelfTest {
 
     private static String testModelInstanceAttachesPresetLayers() {
         ModelNode plain = flatNode(0, "tri", new Vector3f());
-        ModelMetadata controllerMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), null, StandardPlayerAnimatorPreset.ID, false, List.of(), null);
+        ModelMetadata controllerMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), null, StandardPlayerAnimatorPreset.ID, false, List.of(), null, Map.of());
         ModelDefinition withController = new ModelDefinition(dummyId(), List.of(plain), List.of(), controllerMeta);
         ModelInstance withControllerInstance = new ModelInstance(withController);
         if (withControllerInstance.animator().layers().size() != 3) {

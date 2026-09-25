@@ -1,0 +1,122 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "color": "#C8FF6A",
+    "only_night": 1.0
+  },
+  "cull": {
+    "distance": 64
+  },
+  "priority": "low",
+  "emitters": [
+    {
+      "name": "flies",
+      "loop": true,
+      "duration": 1.0,
+      "max": 160,
+      "spawn": {
+        "rate": "=4 * $intensity * lerp(1, night, $only_night)"
+      },
+      "shape": {
+        "type": "box",
+        "size": [
+          10,
+          2.5,
+          10
+        ],
+        "offset": [
+          0,
+          1.4,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          6,
+          11
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            0.1,
+            0.3
+          ]
+        },
+        "size": [
+          0.07,
+          0.11
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "noise",
+          "strength": 1.1,
+          "frequency": 0.45,
+          "speed": 0.35
+        },
+        {
+          "type": "drag",
+          "amount": 1.6
+        },
+        {
+          "type": "oscillate",
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "amplitude": 0.2,
+          "frequency": 0.3
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.08,
+              1
+            ],
+            [
+              0.2,
+              0.15
+            ],
+            [
+              0.32,
+              1
+            ],
+            [
+              0.46,
+              0.1
+            ],
+            [
+              0.6,
+              1
+            ],
+            [
+              0.74,
+              0.25
+            ],
+            [
+              0.88,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

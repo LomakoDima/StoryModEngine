@@ -16,6 +16,7 @@ import com.dimalab.storymodengine.common.cinematic.state.CameraState;
 import com.dimalab.storymodengine.common.cinematic.state.FadeState;
 import com.dimalab.storymodengine.common.cinematic.state.Subtitle;
 import com.dimalab.storymodengine.common.cinematic.track.ActorTrack;
+import com.dimalab.storymodengine.common.cinematic.track.VfxTrack;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.api.math.Angles;
 import com.dimalab.storymodengine.api.math.interp.Interpolators;
@@ -46,6 +47,7 @@ public final class ClientCutscenePlayer {
     private static Shot currentShot;
     private static Shot enteringFromShot;
     private static int lastAppliedAudioTick = -1;
+    private static int lastAppliedVfxTick = -1;
 
     private ClientCutscenePlayer() {
     }
@@ -71,10 +73,13 @@ public final class ClientCutscenePlayer {
         currentShot = null;
         enteringFromShot = null;
         lastAppliedAudioTick = -1;
+        lastAppliedVfxTick = -1;
+        VfxCueApplier.clear(true);
         runtime.play();
         if (startTick > 0) {
             runtime.seek(startTick);
             lastAppliedAudioTick = runtime.instance().currentTick();
+            lastAppliedVfxTick = lastAppliedAudioTick;
         }
     }
 
@@ -89,6 +94,7 @@ public final class ClientCutscenePlayer {
         CAMERA.stop();
         ClientCinematicHud.clearSubtitle();
         ClientCinematicHud.clearFade();
+        VfxCueApplier.clear(false);
         lastSubtitle = null;
         currentShot = null;
         enteringFromShot = null;
@@ -127,6 +133,7 @@ public final class ClientCutscenePlayer {
         }
         runtime.seek(tick);
         lastAppliedAudioTick = runtime.instance().currentTick();
+        lastAppliedVfxTick = lastAppliedAudioTick;
     }
 
     public static void jumpTo(String markerName) {
@@ -135,6 +142,7 @@ public final class ClientCutscenePlayer {
         }
         runtime.jumpTo(markerName);
         lastAppliedAudioTick = runtime.instance().currentTick();
+        lastAppliedVfxTick = lastAppliedAudioTick;
     }
 
     public static void skip() {
@@ -143,6 +151,7 @@ public final class ClientCutscenePlayer {
         }
         runtime.skip();
         lastAppliedAudioTick = runtime.instance().currentTick();
+        lastAppliedVfxTick = lastAppliedAudioTick;
     }
 
     public static void applySync(ResourceLocation cutsceneId, int tick, float speed, boolean paused) {
@@ -206,6 +215,14 @@ public final class ClientCutscenePlayer {
             timeline.audio().evaluate(t, 0f).ifPresent(AudioApplier::play);
         }
         lastAppliedAudioTick = tick;
+        if (!timeline.vfx().isEmpty()) {
+            for (int t = lastAppliedVfxTick + 1; t <= tick; t++) {
+                for (VfxTrack.Cue cue : timeline.vfx().at(t)) {
+                    VfxCueApplier.apply(cue, context);
+                }
+            }
+        }
+        lastAppliedVfxTick = tick;
 
         runtime.tickOnce();
 

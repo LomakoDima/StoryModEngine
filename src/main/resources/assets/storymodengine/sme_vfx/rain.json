@@ -1,0 +1,224 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "area": 28.0,
+    "wind": 1.5,
+    "color": "#AFC8E8"
+  },
+  "cull": {
+    "distance": 64,
+    "simulate": "always"
+  },
+  "priority": "low",
+  "max": 6000,
+  "emitters": [
+    {
+      "name": "drops",
+      "loop": true,
+      "duration": 1.0,
+      "max": 4000,
+      "spawn": {
+        "rate": "=900 * $intensity * ($area / 28) * ($area / 28)"
+      },
+      "shape": {
+        "type": "box",
+        "size": [
+          {
+            "param": "area"
+          },
+          1,
+          {
+            "param": "area"
+          }
+        ],
+        "offset": [
+          0,
+          16,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          1.3,
+          1.6
+        ],
+        "velocity": {
+          "direction": [
+            0,
+            -1,
+            0
+          ],
+          "speed": [
+            15,
+            18
+          ]
+        },
+        "size": [
+          0.05,
+          0.07
+        ],
+        "color": "$color",
+        "alpha": [
+          0.45,
+          0.7
+        ]
+      },
+      "modules": [
+        {
+          "type": "wind",
+          "direction": [
+            1,
+            0,
+            0.35
+          ],
+          "strength": "$wind",
+          "response": 0.8,
+          "gust": 0.4
+        },
+        {
+          "type": "world_wind",
+          "strength": 0.7,
+          "turbulence": 0.3,
+          "response": 1.0,
+          "weather": 0.3
+        },
+        {
+          "type": "collision",
+          "mode": "kill",
+          "every": 2
+        },
+        {
+          "type": "kill_zone",
+          "zone": "below",
+          "height": -12
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/raindrop",
+        "blend": "alpha",
+        "align": "velocity",
+        "stretch": 0.06
+      }
+    },
+    {
+      "name": "splash",
+      "max": 800,
+      "init": {
+        "lifetime": [
+          0.18,
+          0.28
+        ],
+        "size": [
+          0.12,
+          0.2
+        ],
+        "color": "$color",
+        "alpha": 0.7
+      },
+      "modules": [
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0.3
+            ],
+            [
+              1,
+              1.2
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/ring",
+        "blend": "alpha",
+        "align": "horizontal"
+      }
+    },
+    {
+      "name": "droplets",
+      "max": 600,
+      "init": {
+        "lifetime": [
+          0.2,
+          0.35
+        ],
+        "velocity": {
+          "direction": "up",
+          "cone": 50,
+          "speed": [
+            1.2,
+            2.4
+          ]
+        },
+        "size": [
+          0.025,
+          0.04
+        ],
+        "color": "$color",
+        "alpha": 0.8
+      },
+      "modules": [
+        {
+          "type": "gravity",
+          "strength": 16
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/soft_glow",
+        "blend": "alpha"
+      }
+    }
+  ],
+  "events": [
+    {
+      "on": "collide",
+      "emitter": "drops",
+      "spawn": "splash",
+      "chance": 0.35,
+      "count": 1,
+      "limit": 30
+    },
+    {
+      "on": "collide",
+      "emitter": "drops",
+      "spawn": "droplets",
+      "chance": 0.15,
+      "count": [
+        1,
+        2
+      ],
+      "limit": 20
+    }
+  ]
+}

@@ -304,6 +304,7 @@ private fun MenuRow(
 private fun Leading(icon: ItemStack?, image: String?) {
     when {
         icon != null -> Item(icon, tooltip = false, decorations = false, modifier = Modifier.size(UiLength.Px(ICON), UiLength.Px(ICON)))
+        image != null && UiIcons.has(image) -> Icon(image, ICON)
         image != null -> Image(image, modifier = Modifier.size(UiLength.Px(ICON), UiLength.Px(ICON)))
     }
 }

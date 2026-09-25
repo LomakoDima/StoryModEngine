@@ -4,6 +4,8 @@ import com.dimalab.storymodengine.client.editor.EditorSceneState;
 import com.dimalab.storymodengine.client.editor.EditorSelection;
 import com.dimalab.storymodengine.client.editor.viewport.EditorViewport;
 import com.dimalab.storymodengine.client.ui.UiIconRegion;
+import com.dimalab.storymodengine.client.vfx.ActorVfx;
+import com.dimalab.storymodengine.client.vfx.EffectHandle;
 import com.dimalab.storymodengine.client.ui.UiIcons;
 import com.dimalab.storymodengine.common.actor.ActorKind;
 import com.dimalab.storymodengine.common.actor.SmeActorEntity;
@@ -25,7 +27,7 @@ import org.joml.Matrix4f;
 
 public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
 
-    private static final ResourceLocation ATLAS = new ResourceLocation("storymodengine", "textures/gui/editor_icons.png");
+    private static final ResourceLocation ATLAS = new ResourceLocation("storymodengine", "textures/gui/editor_icons_world.png");
     private static final float ICON_SIZE = 0.5f;
     private static final int CIRCLE_SEGMENTS = 48;
 
@@ -34,7 +36,7 @@ public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
     }
 
     public static boolean markersVisible() {
-        return EditorViewport.INSTANCE.isOpen() || net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().shouldRenderHitBoxes();
+        return EditorViewport.INSTANCE.showsHelpers() || net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().shouldRenderHitBoxes();
     }
 
     @Override
@@ -48,13 +50,16 @@ public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
             return;
         }
         ActorKind kind = entity.kind();
-        boolean selected = Integer.valueOf(entity.getId()).equals(EditorSelection.INSTANCE.getEntityId());
+        boolean selected = EditorSelection.isSelected(entity.getId());
         int color = selected ? 0xFFF0A63A : kind.color();
         float r = ((color >> 16) & 0xFF) / 255f;
         float g = ((color >> 8) & 0xFF) / 255f;
         float b = (color & 0xFF) / 255f;
 
         drawShapes(entity, kind, poseStack, buffers.getBuffer(RenderType.lines()), r, g, b, selected ? 1f : 0.8f);
+        if (kind == ActorKind.VFX) {
+            vfxHelpers(entity, selected, poseStack, buffers.getBuffer(RenderType.lines()), r, g, b);
+        }
         drawIcon(kind, poseStack, buffers, color);
     }
 
@@ -105,6 +110,25 @@ public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
             }
             case CAMERA -> frustum(entity, poseStack, lines, r, g, b, a);
             case WAYPOINT -> waypointLink(entity, poseStack, lines, r, g, b, a);
+        }
+    }
+
+    private void vfxHelpers(SmeActorEntity entity, boolean selected, PoseStack poseStack, VertexConsumer lines, float r, float g, float b) {
+        Vec3 forward = Vec3.directionFromRotation(0f, entity.getYRot());
+        Vec3 tip = forward.scale(0.9).add(0, 0.05, 0);
+        Vec3 side = new Vec3(-forward.z, 0, forward.x).scale(0.18);
+        Vec3 back = tip.subtract(forward.scale(0.25));
+        line(poseStack, lines, new Vec3(0, 0.05, 0), tip, r, g, b, 0.9f);
+        line(poseStack, lines, tip, back.add(side), r, g, b, 0.9f);
+        line(poseStack, lines, tip, back.subtract(side), r, g, b, 0.9f);
+        if (!selected) {
+            return;
+        }
+        circle(poseStack, lines, 0f, 0.05f, 0f, (float) entity.propDouble("range"), 1, r, g, b, 0.25f);
+        EffectHandle handle = ActorVfx.handleOf(entity);
+        AABB bounds = handle == null ? null : handle.bounds();
+        if (bounds != null) {
+            LevelRenderer.renderLineBox(poseStack, lines, bounds.move(-entity.getX(), -entity.getY(), -entity.getZ()), 0.35f, 0.9f, 1f, 0.9f);
         }
     }
 

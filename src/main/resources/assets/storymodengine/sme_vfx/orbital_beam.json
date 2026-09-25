@@ -1,0 +1,841 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "width": 1.0,
+    "color": "#6FD2FF",
+    "core": "#F4FBFF"
+  },
+  "cull": {
+    "distance": 192
+  },
+  "priority": "high",
+  "max": 7000,
+  "emitters": [
+    {
+      "name": "charge_ring",
+      "duration": 1.2,
+      "max": 2,
+      "space": "local",
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": 1
+          }
+        ]
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          0.06,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 1.25,
+        "size": "=7 * $width",
+        "angular_velocity": 140,
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0.18,
+              "in_cubic"
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/ring",
+        "blend": "additive",
+        "emissive": true,
+        "align": "horizontal"
+      }
+    },
+    {
+      "name": "charge_motes",
+      "duration": 1.15,
+      "max": 400,
+      "space": "local",
+      "spawn": {
+        "rate": "=220 * $intensity"
+      },
+      "shape": {
+        "type": "circle",
+        "radius": "=5 * $width",
+        "surface": true,
+        "offset": [
+          0,
+          0.3,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 1.2,
+        "size": [
+          0.06,
+          0.11
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "attractor",
+          "point": [
+            0,
+            0.4,
+            0
+          ],
+          "strength": 26,
+          "kill_radius": 0.35
+        },
+        {
+          "type": "vortex",
+          "center": [
+            0,
+            0.4,
+            0
+          ],
+          "speed": 4,
+          "response": 4
+        },
+        {
+          "type": "speed_limit",
+          "max": 9
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.2,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "guide",
+      "duration": 1.2,
+      "max": 12,
+      "space": "local",
+      "spawn": {
+        "rate": 40
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          32,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.1,
+        "size": "=$width * (0.1 + 0.12 * rand)",
+        "color": "$color",
+        "alpha": "=0.15 + 0.6 * progress"
+      },
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/beam",
+        "blend": "additive",
+        "emissive": true,
+        "align": "axis",
+        "length": 64,
+        "flipbook": [
+          4,
+          1
+        ],
+        "fps": 24,
+        "random_start": true
+      }
+    },
+    {
+      "name": "core",
+      "delay": 1.2,
+      "duration": 2.4,
+      "max": 20,
+      "space": "local",
+      "spawn": {
+        "rate": 60
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          32,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.09,
+        "size": "=$width * (0.55 + 0.2 * rand) * (1 - smoothstep(0.75, 1, progress)) * smoothstep(0, 0.05, progress)",
+        "color": "$core"
+      },
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/beam",
+        "blend": "additive",
+        "emissive": true,
+        "align": "axis",
+        "length": 64,
+        "flipbook": [
+          4,
+          1
+        ],
+        "fps": 24,
+        "random_start": true
+      }
+    },
+    {
+      "name": "halo",
+      "delay": 1.2,
+      "duration": 2.4,
+      "max": 20,
+      "space": "local",
+      "spawn": {
+        "rate": 45
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          32,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.12,
+        "size": "=$width * (1.9 + 0.6 * rand) * (1 - smoothstep(0.75, 1, progress)) * (0.3 + 0.7 * smoothstep(0, 0.08, progress))",
+        "color": "$color",
+        "alpha": 0.6
+      },
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/beam",
+        "blend": "additive",
+        "emissive": true,
+        "align": "axis",
+        "length": 64,
+        "flipbook": [
+          4,
+          1
+        ],
+        "fps": 24,
+        "random_start": true
+      }
+    },
+    {
+      "name": "aura",
+      "delay": 1.2,
+      "duration": 2.4,
+      "max": 12,
+      "space": "local",
+      "spawn": {
+        "rate": 12
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          18,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.3,
+        "size": "=$width * 6 * (1 - smoothstep(0.75, 1, progress))",
+        "color": "$color",
+        "alpha": 0.14
+      },
+      "modules": [
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.5,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/soft_glow",
+        "blend": "additive",
+        "emissive": true,
+        "align": "axis",
+        "length": 40
+      }
+    },
+    {
+      "name": "flash",
+      "delay": 1.2,
+      "duration": 0.1,
+      "max": 2,
+      "space": "local",
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": 1
+          }
+        ]
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          1,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.45,
+        "size": "=10 * $width",
+        "color": "$core"
+      },
+      "modules": [
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0.3
+            ],
+            [
+              0.15,
+              1
+            ],
+            [
+              1,
+              1.4
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/soft_glow",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "shockwave",
+      "delay": 1.2,
+      "duration": 1.2,
+      "max": 6,
+      "space": "local",
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": 1,
+            "cycles": 3,
+            "interval": 0.4
+          }
+        ]
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          0.08,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.9,
+        "size": "=16 * $width",
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0.05
+            ],
+            [
+              1,
+              1,
+              "out_cubic"
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/ring",
+        "blend": "additive",
+        "emissive": true,
+        "align": "horizontal"
+      }
+    },
+    {
+      "name": "ground_glow",
+      "delay": 1.2,
+      "duration": 2.4,
+      "max": 10,
+      "space": "local",
+      "spawn": {
+        "rate": 14
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          0.05,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.3,
+        "size": "=$width * (4 + rand) * (1 - smoothstep(0.75, 1, progress))",
+        "color": "$color",
+        "alpha": 0.55
+      },
+      "modules": [
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.5,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/soft_glow",
+        "blend": "additive",
+        "emissive": true,
+        "align": "horizontal"
+      }
+    },
+    {
+      "name": "helix",
+      "delay": 1.25,
+      "duration": 2.1,
+      "max": 900,
+      "space": "local",
+      "spawn": {
+        "rate": "=320 * $intensity"
+      },
+      "shape": {
+        "type": "circle",
+        "radius": "=1.1 * $width",
+        "surface": true
+      },
+      "init": {
+        "lifetime": [
+          1.6,
+          2.4
+        ],
+        "velocity": {
+          "direction": "up",
+          "speed": [
+            9,
+            14
+          ]
+        },
+        "size": [
+          0.07,
+          0.12
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "orbit",
+          "speed": 7,
+          "radius": "=1.1 * $width",
+          "pull": 5
+        },
+        {
+          "type": "color_over_life",
+          "gradient": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.4,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#3A8CFF"
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              1
+            ],
+            [
+              0.7,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "sparks",
+      "delay": 1.25,
+      "duration": 2.2,
+      "max": 500,
+      "spawn": {
+        "rate": "=110 * $intensity"
+      },
+      "shape": {
+        "type": "circle",
+        "radius": 0.6,
+        "offset": [
+          0,
+          0.2,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          1.0,
+          1.8
+        ],
+        "velocity": {
+          "direction": "up",
+          "cone": 75,
+          "speed": [
+            6,
+            13
+          ]
+        },
+        "size": [
+          0.04,
+          0.07
+        ],
+        "color": "$core"
+      },
+      "modules": [
+        {
+          "type": "gravity",
+          "strength": 16
+        },
+        {
+          "type": "collision",
+          "mode": "bounce",
+          "bounce": 0.3,
+          "friction": 0.5,
+          "every": 2
+        },
+        {
+          "type": "color_over_life",
+          "gradient": [
+            [
+              0,
+              "#FFFFFF"
+            ],
+            [
+              0.5,
+              "#9FE4FF"
+            ],
+            [
+              1,
+              "#2A6CFF"
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              0.8,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/spark",
+        "blend": "additive",
+        "emissive": true,
+        "align": "velocity",
+        "stretch": 0.05
+      }
+    },
+    {
+      "name": "dust",
+      "delay": 1.25,
+      "duration": 2.0,
+      "max": 160,
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": 50
+          }
+        ],
+        "rate": 12
+      },
+      "shape": {
+        "type": "circle",
+        "radius": 1.6,
+        "offset": [
+          0,
+          0.3,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          2.0,
+          3.0
+        ],
+        "velocity": {
+          "direction": "shape",
+          "speed": [
+            4,
+            8
+          ]
+        },
+        "size": [
+          1.0,
+          1.6
+        ],
+        "rotation": [
+          0,
+          360
+        ],
+        "angular_velocity": [
+          -20,
+          20
+        ],
+        "color": "#8A96A8",
+        "alpha": 0.4
+      },
+      "modules": [
+        {
+          "type": "drag",
+          "amount": 2.2
+        },
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0.6
+            ],
+            [
+              1,
+              2.6
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/smoke",
+        "blend": "alpha",
+        "flipbook": [
+          4,
+          4
+        ],
+        "random_start": true,
+        "fps": 2
+      }
+    },
+    {
+      "name": "afterglow",
+      "delay": 3.3,
+      "duration": 1.6,
+      "max": 200,
+      "spawn": {
+        "rate": "=70 * $intensity * (1 - progress)"
+      },
+      "shape": {
+        "type": "circle",
+        "radius": 1.6
+      },
+      "init": {
+        "lifetime": [
+          1.2,
+          2.2
+        ],
+        "velocity": {
+          "direction": "up",
+          "speed": [
+            0.6,
+            1.6
+          ]
+        },
+        "size": [
+          0.04,
+          0.08
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "noise",
+          "strength": 1.5,
+          "frequency": 0.8,
+          "speed": 0.8
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.2,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

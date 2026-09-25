@@ -1,0 +1,70 @@
+{
+  "parameters": { "intensity": 1.0, "radius": 6.0, "bottom": "#2FD6FF", "top": "#B040FF" },
+  "cull": { "distance": 128 },
+  "lod": [[48, 1.0], [96, 0.6], [128, 0.35]],
+  "priority": "high",
+  "max": 6000,
+  "emitters": [
+    {
+      "name": "shell",
+      "loop": true,
+      "duration": 1.0,
+      "max": 3500,
+      "space": "local",
+      "spawn": { "rate": { "value": 520, "mul": "intensity" } },
+      "shape": { "type": "hemisphere", "radius": { "param": "radius" }, "surface": true },
+      "init": {
+        "lifetime": [2.4, 3.4],
+        "size": [0.14, 0.24]
+      },
+      "modules": [
+        { "type": "color_by_height", "from": "$bottom", "to": "$top", "height": { "param": "radius" } },
+        { "type": "orbit", "speed": 0.35 },
+        { "type": "size_over_life", "curve": [[0, 0.2], [0.2, 1.0], [0.8, 1.0], [1, 0.2]] },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.2, 0.9], [0.8, 0.9], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/soft_glow", "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "sparkles",
+      "loop": true,
+      "duration": 1.0,
+      "max": 300,
+      "space": "local",
+      "spawn": { "rate": { "value": 45, "mul": "intensity" } },
+      "shape": { "type": "hemisphere", "radius": { "param": "radius" }, "surface": true },
+      "init": {
+        "lifetime": [0.6, 1.1],
+        "size": [0.35, 0.55],
+        "angular_velocity": [-120, 120],
+        "color": { "pick": ["$bottom", "$top"] }
+      },
+      "modules": [
+        { "type": "orbit", "speed": 0.35 },
+        { "type": "size_over_life", "curve": [[0, 0], [0.3, 1.0], [1, 0]] },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.3, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/star", "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "base",
+      "loop": true,
+      "duration": 1.0,
+      "max": 8,
+      "space": "local",
+      "spawn": { "rate": 1.2 },
+      "shape": { "type": "point", "offset": [0, 0.05, 0] },
+      "init": {
+        "lifetime": 2.0,
+        "size": { "param": "radius", "scale": 2.1 },
+        "color": "$bottom",
+        "angular_velocity": 12
+      },
+      "modules": [
+        { "type": "size_over_life", "curve": [[0, 0.96], [1, 1.02]] },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.3, 0.8], [0.7, 0.8], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/ring", "align": "horizontal", "blend": "additive", "emissive": true }
+    }
+  ]
+}

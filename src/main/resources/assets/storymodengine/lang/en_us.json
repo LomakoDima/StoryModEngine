@@ -1,6 +1,10 @@
 {
   "key.categories.storymodengine": "StoryModEngine",
   "key.storymodengine.editor": "Open SME Editor",
+  "key.storymodengine.ui_designer": "Open UI Designer",
+  "key.storymodengine.ui_scale_up": "Engine UI: zoom in",
+  "key.storymodengine.ui_scale_down": "Engine UI: zoom out",
+  "key.storymodengine.ui_scale_reset": "Engine UI: reset scale",
   "key.storymodengine.dialogue_continue": "Continue dialogue",
   "key.storymodengine.gizmo_toggle": "Gizmo: toggle",
   "key.storymodengine.gizmo_mode": "Gizmo: mode",

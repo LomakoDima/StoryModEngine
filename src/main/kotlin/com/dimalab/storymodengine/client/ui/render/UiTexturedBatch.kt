@@ -208,6 +208,7 @@ object UiTexturedBatch {
 
     fun draw() {
         closeRun()
+        com.dimalab.storymodengine.client.ui.UiFrameStats.batches++
         if (vertexCount == 0) {
             reset()
             return
@@ -252,6 +253,7 @@ object UiTexturedBatch {
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
             )
             GL11.glDrawArrays(GL11.GL_TRIANGLES, runStarts[run], count)
+            com.dimalab.storymodengine.client.ui.UiFrameStats.drawCalls++
             shader.clear()
             type?.clearRenderState()
         }

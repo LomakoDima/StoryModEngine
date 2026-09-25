@@ -1,0 +1,144 @@
+{
+  "parameters": {
+    "color": "#BFE8FF",
+    "width": 1.0
+  },
+  "cull": {
+    "distance": 64
+  },
+  "max": 400,
+  "emitters": [
+    {
+      "name": "ribbon",
+      "loop": true,
+      "duration": 1.0,
+      "max": 40,
+      "spawn": {
+        "rate": 24
+      },
+      "shape": {
+        "type": "point"
+      },
+      "init": {
+        "lifetime": 0.45,
+        "size": "=$width",
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              0.5,
+              0.8
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "trail",
+        "texture": "storymodengine:vfx/beam",
+        "length": 14,
+        "sample_every": 1,
+        "width": 0.5,
+        "blend": "additive",
+        "emissive": true,
+        "use_size": true,
+        "width_over_trail": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0.05
+          ]
+        ],
+        "alpha_over_trail": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "color_over_trail": [
+          [
+            0,
+            "#FFFFFF"
+          ],
+          [
+            1,
+            "#4FA8FF"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "dust",
+      "loop": true,
+      "duration": 1.0,
+      "max": 120,
+      "spawn": {
+        "rate": 30
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.08
+      },
+      "init": {
+        "lifetime": [
+          0.3,
+          0.6
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            0.1,
+            0.5
+          ]
+        },
+        "size": [
+          0.03,
+          0.07
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "drag",
+          "amount": 2.5
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0.8
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

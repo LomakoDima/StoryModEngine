@@ -38,6 +38,7 @@ class UiCanvas internal constructor() {
     internal var originY = 0f
     internal var opacity = 1f
     internal lateinit var flush: () -> Unit
+    internal var scene3DHook: (Float, Float, Float, Float, (Int, Int) -> Unit) -> Unit = { _, _, _, _, _ -> }
 
     var width = 0f
         internal set
@@ -164,6 +165,34 @@ class UiCanvas internal constructor() {
         )
     }
 
+    fun sdfRegion(
+        source: String, x: Float, y: Float, w: Float, h: Float,
+        u0: Float, v0: Float, u1: Float, v1: Float,
+        unitRange: Float, tint: Int = 0xFFFFFFFF.toInt(), expand: Float = 0f, softness: Float = 0f,
+    ): Boolean {
+        if (w <= 0f || h <= 0f || !UiTexturedBatch.isAvailable()) return false
+        val texture = resolveImage(source) ?: return false
+        val left = originX + x
+        val top = originY + y
+        UiTexturedBatch.glyph(
+            pose, texture.textureId,
+            left, top, left, top + h, left + w, top + h, left + w, top,
+            u0, v0, u1, v1, fade(tint), unitRange, expand, softness,
+        )
+        return true
+    }
+
+    fun texture(
+        textureId: Int, x: Float, y: Float, w: Float, h: Float,
+        u0: Float = 0f, v0: Float = 0f, u1: Float = 1f, v1: Float = 1f, tint: Int = 0xFFFFFFFF.toInt(),
+    ) {
+        if (w <= 0f || h <= 0f || textureId <= 0 || !UiTexturedBatch.isAvailable()) return
+        UiTexturedBatch.image(
+            pose, textureId, originX + x, originY + y, w, h, u0, v0, u1, v1, fade(tint),
+            originX + x, originY + y, w, h, 0f,
+        )
+    }
+
     fun imageSize(source: String): Pair<Int, Int>? = resolveImage(source)?.let { it.width to it.height }
 
     private fun resolveImage(source: String): UiImageTextures.Resolved? {
@@ -200,6 +229,10 @@ class UiCanvas internal constructor() {
         }
         graphics.flush()
         poseStack.popPose()
+    }
+
+    fun scene3D(x: Float = 0f, y: Float = 0f, w: Float = width, h: Float = height, render: (widthPx: Int, heightPx: Int) -> Unit) {
+        scene3DHook(originX + x, originY + y, w, h, render)
     }
 
     fun withTransform(translateX: Float = 0f, translateY: Float = 0f, rotateDegrees: Float = 0f, scale: Float = 1f, block: UiCanvas.() -> Unit) {

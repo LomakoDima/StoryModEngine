@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.dimalab.storymodengine.client.editor.assets.SpinningModel
 import com.dimalab.storymodengine.client.entity.ClientNpcTemplates
+import com.dimalab.storymodengine.client.ui.textStyle
+import com.dimalab.storymodengine.client.ui.UiTextRole
 import com.dimalab.storymodengine.client.ui.Box
 import com.dimalab.storymodengine.client.ui.Column
 import com.dimalab.storymodengine.client.ui.Grid
@@ -55,6 +57,7 @@ private class PlaceCategory(val id: String, val title: String, val icon: String,
 private val CATEGORIES: List<PlaceCategory> = listOf(
     PlaceCategory(EditorSpawnActorPacket.NPC, "NPC", "npc", 0xFFE8A3C8.toInt()),
     PlaceCategory(EditorSpawnActorPacket.MODEL, "Модель", "model", 0xFF6BD68A.toInt()),
+    PlaceCategory(com.dimalab.storymodengine.client.editor.prefab.Prefabs.CATEGORY, "Префабы", "objects", com.dimalab.storymodengine.client.editor.prefab.Prefabs.COLOR),
 ) + ActorKind.values().map { PlaceCategory(it.id(), it.title(), it.icon(), it.color()) }
 
 private object PlaceActorsState {
@@ -75,6 +78,8 @@ private fun itemsFor(category: String): List<PlaceItem> {
                 PlaceItem(category, template.name(), template.displayName().ifEmpty { template.name() }, "npc", color, template.name())
             }
         EditorSpawnActorPacket.MODEL -> ModelPreviews.names().map { PlaceItem.model(it) }
+        com.dimalab.storymodengine.client.editor.prefab.Prefabs.CATEGORY -> com.dimalab.storymodengine.client.editor.prefab.Prefabs.all().map { com.dimalab.storymodengine.client.editor.prefab.Prefabs.placeItem(it) }
+        ActorKind.VFX.id() -> VfxEffects.placeItems()
         else -> {
             val kind = ActorKind.byId(category) ?: return emptyList()
             kind.presets().keys.map { preset ->
@@ -166,7 +171,7 @@ fun PlaceActorsPanel() {
         }
         Text(
             "Перетащите во вьюпорт или кликните и поставьте ЛКМ",
-            modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted),
+            modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
         )
     }
 }
@@ -212,9 +217,9 @@ private fun PlaceTile(item: PlaceItem) {
                 Icon(item.icon, TILE_PREVIEW * 0.55f, item.color, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER))
             }
         }
-        Text(item.title, modifier = Modifier.width(UiLength.Percent(100f)).fontSize(7f).textOverflow(if (hovered) UiTextOverflow.MARQUEE else UiTextOverflow.ELLIPSIS))
+        Text(item.title, modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).textOverflow(if (hovered) UiTextOverflow.MARQUEE else UiTextOverflow.ELLIPSIS))
         if (item.subtitle.isNotEmpty() && item.subtitle != item.title) {
-            Text(item.subtitle, modifier = Modifier.width(UiLength.Percent(100f)).fontSize(6f).textOverflow(UiTextOverflow.ELLIPSIS).foreground(colors.textMuted))
+            Text(item.subtitle, modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).textOverflow(UiTextOverflow.ELLIPSIS).foreground(colors.textMuted))
         }
     }
 }

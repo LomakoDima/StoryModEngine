@@ -166,10 +166,28 @@ object UiLayoutPipeline {
         val finalWidth = constraints.constrainWidth(borderWidth)
         val finalHeight = constraints.constrainHeight(borderHeight)
 
+        val finalInnerWidth = (finalWidth - style.paddingLeft - style.paddingRight).coerceAtLeast(0f)
+        val finalInnerHeight = (finalHeight - style.paddingTop - style.paddingBottom).coerceAtLeast(0f)
+        val stretchWidth = !style.scrollableHorizontal && finalInnerWidth > content.width + STRETCH_EPSILON
+        val stretchHeight = !style.scrollableVertical && finalInnerHeight > content.height + STRETCH_EPSILON
+        val placed = if (stretchWidth || stretchHeight) {
+            measureContent(
+                node,
+                UiConstraints(
+                    if (stretchWidth) finalInnerWidth else innerConstraints.minWidth,
+                    if (stretchWidth) finalInnerWidth else innerConstraints.maxWidth,
+                    if (stretchHeight) finalInnerHeight else innerConstraints.minHeight,
+                    if (stretchHeight) finalInnerHeight else innerConstraints.maxHeight,
+                ),
+            )
+        } else {
+            content
+        }
+
         return UiPlaceable(finalWidth, finalHeight) { x, y ->
             node.layoutRect = UiRect(x, y, finalWidth, finalHeight)
             for (callback in node.handlers.onPlaced) callback(node.layoutRect)
-            content.placeChildren(x + style.paddingLeft, y + style.paddingTop)
+            placed.placeChildren(x + style.paddingLeft, y + style.paddingTop)
         }
     }
 
@@ -287,4 +305,6 @@ object UiLayoutPipeline {
     private class SimpleMeasureScope(override val containerStyle: UiComputedStyle) : UiMeasureScope
 
     private const val MEASURE_CACHE_SIZE = 4
+
+    private const val STRETCH_EPSILON = 0.01f
 }

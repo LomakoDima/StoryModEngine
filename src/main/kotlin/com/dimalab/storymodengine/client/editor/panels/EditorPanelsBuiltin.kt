@@ -11,6 +11,8 @@ import androidx.compose.runtime.withFrameNanos
 import com.dimalab.storymodengine.api.logging.LogLevel
 import com.dimalab.storymodengine.client.editor.EditorLogBuffer
 import com.dimalab.storymodengine.client.editor.EditorSelection
+import com.dimalab.storymodengine.client.ui.textStyle
+import com.dimalab.storymodengine.client.ui.UiTextRole
 import com.dimalab.storymodengine.client.ui.Box
 import com.dimalab.storymodengine.client.ui.Button
 import com.dimalab.storymodengine.client.ui.Checkbox
@@ -115,11 +117,12 @@ fun ConsolePanel() {
             TextField(search, { search = it }, placeholder = "Поиск…", modifier = Modifier.width(UiLength.Px(90f)))
             Checkbox(autoscroll, { autoscroll = it }, label = "Автопрокрутка")
             Button("Очистить", { EditorLogBuffer.clear() }, variant = UiButtonVariant.GHOST)
-            Text("${filtered.size} / ${records.size}", modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted))
+            Text("${filtered.size} / ${records.size}", modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
         }
         LazyColumn(state = listState, modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).background(withAlpha(0xFF000000.toInt(), 0x40)).borderRadius(3f)) {
             items(filtered) { record -> ConsoleRow(record) }
         }
+        ConsoleCommandBar()
     }
 }
 
@@ -176,56 +179,35 @@ private data class PropertyLine(val label: String, val value: String)
 
 @Composable
 fun PropertiesPanel() {
+    com.dimalab.storymodengine.client.editor.props.DetailsPanel()
+}
+@Composable
+private fun SelectionTools() {
     val colors = LocalUiTheme.current.colors
-    var lines by remember { mutableStateOf<List<PropertyLine>?>(null) }
-    var title by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        var last = 0L
-        var lastId: Int? = null
-        while (isActive) {
-            val now = withFrameNanos { it }
-            if (now - last < 100_000_000L && EditorSelection.entityId == lastId) continue
-            last = now
-            lastId = EditorSelection.entityId
-            val id = EditorSelection.entityId
-            val entity = id?.let { Minecraft.getInstance().level?.getEntity(it) }
-            if (entity == null) {
-                if (lines != null) lines = null
-                continue
-            }
-            val next = describe(entity)
-            if (next != lines) lines = next
-            val name = displayName(entity)
-            if (name != title) title = name
-        }
-    }
-
-    val shown = lines
-    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).padding(6f).gap(4f).scrollable()) {
-        if (shown == null) {
-            Box(modifier = Modifier.width(UiLength.Percent(100f)).padding(4f, 12f)) {
-                Text(
-                    "Выберите объект в панели «Объекты» или кликом во вьюпорте",
-                    modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER).foreground(colors.textMuted),
-                )
-            }
-        } else {
-            Text(title, modifier = Modifier.textOverflow(UiTextOverflow.ELLIPSIS).fontSize(11f))
-            for (line in shown) {
-                Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(6f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-                    Text(line.label, modifier = Modifier.width(UiLength.Px(62f)).textWrap(false).foreground(colors.textMuted))
-                    Box(modifier = Modifier.grow(1f).padding(4f, 2f).borderRadius(3f).background(withAlpha(0xFF000000.toInt(), 0x40))) {
-                        Text(line.value, modifier = Modifier.textOverflow(UiTextOverflow.ELLIPSIS))
+    val count = EditorSelection.count
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).padding(5f).borderRadius(4f).background(withAlpha(colors.accent, 0x22))) {
+        Text("Выбрано: $count", modifier = Modifier.textStyle(UiTextRole.SUBTITLE).textWrap(false))
+        Text("Ниже — свойства активного объекта; гизмо двигает всю группу", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        for (axis in listOf(net.minecraft.core.Direction.Axis.X, net.minecraft.core.Direction.Axis.Y, net.minecraft.core.Direction.Axis.Z)) {
+            Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                Text(axis.name, modifier = Modifier.width(UiLength.Px(12f)).textWrap(false).foreground(colors.textMuted))
+                for (edge in com.dimalab.storymodengine.client.editor.history.AlignEdge.values()) {
+                    val label = when (edge) {
+                        com.dimalab.storymodengine.client.editor.history.AlignEdge.MIN -> "Мин"
+                        com.dimalab.storymodengine.client.editor.history.AlignEdge.CENTER -> "Центр"
+                        com.dimalab.storymodengine.client.editor.history.AlignEdge.MAX -> "Макс"
                     }
+                    Button(label, { com.dimalab.storymodengine.client.editor.history.EditorAlign.align(axis, edge) }, variant = UiButtonVariant.GHOST)
+                }
+                if (axis != net.minecraft.core.Direction.Axis.Y) {
+                    Button("Распр.", { com.dimalab.storymodengine.client.editor.history.EditorAlign.distribute(axis) }, enabled = count >= 3, variant = UiButtonVariant.GHOST)
                 }
             }
-            EditorSelection.entityId?.let { id ->
-                TransformEditor(id)
-                if (Minecraft.getInstance().level?.getEntity(id) is com.dimalab.storymodengine.common.actor.SmeActorEntity) {
-                    ActorPropertiesEditor(id)
-                }
-            }
+        }
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f)) {
+            Button("На землю", { com.dimalab.storymodengine.client.editor.history.EditorAlign.dropToGround() }, variant = UiButtonVariant.GHOST)
+            Button("Префаб…", { com.dimalab.storymodengine.client.editor.prefab.Prefabs.saveDialogOpen = true }, variant = UiButtonVariant.GHOST)
+            Button("Удалить", { com.dimalab.storymodengine.client.editor.viewport.EditorWorldOps.delete() }, variant = UiButtonVariant.DANGER)
         }
     }
 }

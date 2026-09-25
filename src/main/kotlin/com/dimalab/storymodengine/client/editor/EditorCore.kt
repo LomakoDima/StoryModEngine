@@ -61,7 +61,48 @@ object EditorLogBuffer {
 }
 
 object EditorSelection {
-    var entityId by mutableStateOf<Int?>(null)
+
+    var ids by mutableStateOf<List<Int>>(emptyList())
+        private set
+
+    var entityId: Int?
+        get() = ids.lastOrNull()
+        set(value) {
+            ids = if (value == null) emptyList() else listOf(value)
+        }
+
+    val count: Int get() = ids.size
+
+    @JvmStatic
+    fun isSelected(id: Int): Boolean = id in ids
+
+    @JvmStatic
+    fun isPrimary(id: Int): Boolean = ids.lastOrNull() == id
+
+    fun set(values: Collection<Int>) {
+        ids = values.distinct()
+    }
+
+    fun add(values: Collection<Int>) {
+        ids = (ids.filter { it !in values } + values).distinct()
+    }
+
+    fun toggle(id: Int) {
+        ids = if (id in ids) ids - id else ids + id
+    }
+
+    fun remove(values: Collection<Int>) {
+        if (ids.any { it in values }) ids = ids.filter { it !in values }
+    }
+
+    fun clear() {
+        if (ids.isNotEmpty()) ids = emptyList()
+    }
+
+    fun entities(): List<net.minecraft.world.entity.Entity> {
+        val level = net.minecraft.client.Minecraft.getInstance().level ?: return emptyList()
+        return ids.mapNotNull { id -> level.getEntity(id)?.takeIf { it.isAlive } }
+    }
 }
 
 data class EditorShortcut(val key: Int, val ctrl: Boolean = false, val shift: Boolean = false, val alt: Boolean = false) {
@@ -86,6 +127,9 @@ data class EditorShortcut(val key: Int, val ctrl: Boolean = false, val shift: Bo
         in GLFW.GLFW_KEY_0..GLFW.GLFW_KEY_9 -> ('0' + (key - GLFW.GLFW_KEY_0)).toString()
         GLFW.GLFW_KEY_ESCAPE -> "Esc"
         GLFW.GLFW_KEY_DELETE -> "Del"
+        GLFW.GLFW_KEY_TAB -> "Tab"
+        GLFW.GLFW_KEY_EQUAL -> "="
+        GLFW.GLFW_KEY_MINUS -> "−"
         else -> "#$key"
     }
 }
@@ -133,12 +177,22 @@ object EditorActions {
     }
 }
 
-enum class EditorDialogKind { ABOUT, SHORTCUTS }
+enum class EditorDialogKind { ABOUT, SHORTCUTS, LAYOUTS }
 
 object EditorSession {
     var paletteOpen by mutableStateOf(false)
     var dialog by mutableStateOf<EditorDialogKind?>(null)
     var closeRequest: (() -> Unit)? = null
+    var density by mutableStateOf(com.dimalab.storymodengine.client.ui.UiDensity.COMFORTABLE)
+
+    fun toggleDensity() {
+        density = if (density == com.dimalab.storymodengine.client.ui.UiDensity.COMFORTABLE) {
+            com.dimalab.storymodengine.client.ui.UiDensity.COMPACT
+        } else {
+            com.dimalab.storymodengine.client.ui.UiDensity.COMFORTABLE
+        }
+        com.dimalab.storymodengine.client.editor.dock.EditorLayout.save()
+    }
 
     fun closeEditor() {
         closeRequest?.invoke()

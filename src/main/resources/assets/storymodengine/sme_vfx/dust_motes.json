@@ -1,0 +1,94 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "color": "#E8D8B0"
+  },
+  "cull": {
+    "distance": 40
+  },
+  "priority": "low",
+  "emitters": [
+    {
+      "name": "motes",
+      "loop": true,
+      "duration": 1.0,
+      "max": 400,
+      "spawn": {
+        "rate": "=24 * $intensity"
+      },
+      "shape": {
+        "type": "box",
+        "size": [
+          8,
+          3.5,
+          8
+        ],
+        "offset": [
+          0,
+          1.8,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          6,
+          10
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            0.02,
+            0.08
+          ]
+        },
+        "size": [
+          0.025,
+          0.05
+        ],
+        "color": "$color",
+        "alpha": [
+          0.25,
+          0.5
+        ]
+      },
+      "modules": [
+        {
+          "type": "noise",
+          "strength": 0.25,
+          "frequency": 0.4,
+          "speed": 0.2
+        },
+        {
+          "type": "drag",
+          "amount": 1.2
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.25,
+              1
+            ],
+            [
+              0.7,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive"
+      }
+    }
+  ]
+}

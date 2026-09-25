@@ -36,7 +36,14 @@ public class ModelEntityRenderer extends EntityRenderer<ModelEntity> {
         if (instance == null) {
             return;
         }
-        instance.advance(instances.deltaSeconds(entity, entity.tickCount + partialTick));
+        float delta = instances.deltaSeconds(entity, entity.tickCount + partialTick);
+        ModelPreviewControl control = ModelPreviewControl.of(entity);
+        instance.animContext().eventEntity = UiModelRenderContext.isActive() || control != null ? null : entity;
+        if (control != null) {
+            control.drive(instance);
+        } else {
+            instance.advance(delta);
+        }
 
         var bounds = ModelPhysics.bounds(name);
         Vector3f center = bounds.center(centerScratch);
@@ -46,6 +53,7 @@ public class ModelEntityRenderer extends EntityRenderer<ModelEntity> {
         Vector3f scale = entity.modelScale();
         poseStack.scale(scale.x, scale.y, scale.z);
         poseStack.translate(-center.x, -bounds.min().y, -center.z);
+        ModelPoses.record(entity, instance, poseStack.last().pose());
         renderer.render(instance, poseStack, bufferSource, packedLight, OverlayTexture.NO_OVERLAY, "", java.util.Map.of());
         poseStack.popPose();
 

@@ -272,7 +272,7 @@ class SmeUiInputController {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && escapePopups(popups)) {
             return true
         }
-        if (keyCode == GLFW.GLFW_KEY_TAB) {
+        if (keyCode == GLFW.GLFW_KEY_TAB && !capturesTab(focusedNode)) {
             moveFocus(root, popups, backwards = (modifiers and GLFW.GLFW_MOD_SHIFT) != 0)
             return true
         }
@@ -319,11 +319,26 @@ class SmeUiInputController {
         }
     }
 
+    private fun capturesTab(node: UiNode?): Boolean {
+        var current = node
+        while (current != null) {
+            if (current.style.captureTab) return true
+            current = current.parent
+        }
+        return false
+    }
+
     fun cursorShape(): UiCursorShape {
+        if (drag.session != null) {
+            return UiCursorShape.GRABBING
+        }
         if (scrollbarDrag != null || scrollbarHoverNode != null) {
             return UiCursorShape.DEFAULT
         }
         val node = capture ?: hoveredNode ?: return UiCursorShape.DEFAULT
+        if (node.style.cursor == UiCursorShape.GRAB && capture === node) {
+            return UiCursorShape.GRABBING
+        }
         return node.style.cursor
     }
 

@@ -53,6 +53,37 @@ fun Grid(columns: Int, id: String? = null, modifier: Modifier = Modifier, conten
 }
 
 @Composable
+fun FlowRow(id: String? = null, modifier: Modifier = Modifier, content: UiContent = {}) {
+    Layout(modifier = modifier, id = id, measurePolicy = UiMeasurePolicies.Flow, content = content)
+}
+
+@Composable
+fun Center(id: String? = null, modifier: Modifier = Modifier, content: UiContent = {}) {
+    Layout(
+        modifier = Modifier.alignItems(UiAlign.CENTER, UiAlign.CENTER).then(modifier),
+        id = id,
+        measurePolicy = UiMeasurePolicies.Row,
+        content = content,
+    )
+}
+
+@Composable
+fun Spacer(grow: Float = 1f, modifier: Modifier = Modifier) {
+    Box(modifier = Modifier.grow(grow).inputTransparent().then(modifier))
+}
+
+@Composable
+fun Divider(vertical: Boolean = false, color: Int? = null, modifier: Modifier = Modifier) {
+    val tint = color ?: LocalUiTheme.current.colors.borderSubtle
+    val size = if (vertical) {
+        Modifier.size(UiLength.Px(1f), UiLength.Percent(100f))
+    } else {
+        Modifier.size(UiLength.Percent(100f), UiLength.Px(1f))
+    }
+    Box(modifier = size.background(tint).inputTransparent().then(modifier))
+}
+
+@Composable
 fun Text(value: String, id: String? = null, modifier: Modifier = Modifier, revealed: Int? = null) {
     ComposeNode<UiNode, SmeUiApplier>(
         factory = { UiNode(UiNodeType.TEXT) },

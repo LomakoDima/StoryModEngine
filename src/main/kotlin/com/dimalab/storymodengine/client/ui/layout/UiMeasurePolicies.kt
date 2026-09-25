@@ -6,6 +6,7 @@ import com.dimalab.storymodengine.client.ui.UiComputedStyle
 import com.dimalab.storymodengine.client.ui.UiLength
 import com.dimalab.storymodengine.client.ui.UiNode
 import com.dimalab.storymodengine.client.ui.UiNodeType
+import kotlin.math.max
 
 object UiMeasurePolicies {
 
@@ -21,9 +22,64 @@ object UiMeasurePolicies {
         layoutResult(width, height) { originX, originY ->
             for ((measurable, placeable) in placed) {
                 val style = measurable.node.style
-                val x = crossOffset(style.alignSelfHorizontal, width, placeable.width) + style.positionX + style.marginLeft
-                val y = crossOffset(style.alignSelfVertical, height, placeable.height) + style.positionY + style.marginTop
+                val horizontal = if (style.alignSelfHorizontal != UiAlign.AUTO) style.alignSelfHorizontal else containerStyle.alignItemsHorizontal
+                val vertical = if (style.alignSelfVertical != UiAlign.AUTO) style.alignSelfVertical else containerStyle.alignItemsVertical
+                val x = crossOffset(horizontal, width, placeable.width) + style.positionX + style.marginLeft
+                val y = crossOffset(vertical, height, placeable.height) + style.positionY + style.marginTop
                 placeable.place(originX + x, originY + y)
+            }
+        }
+    }
+
+    val Flow: UiMeasurePolicy = UiMeasurePolicy { measurables, constraints ->
+        if (measurables.isEmpty()) {
+            layoutResult(0f, 0f) { _, _ -> }
+        } else {
+            val gap = containerStyle.gap
+            val available = if (constraints.maxWidth.isFinite()) constraints.maxWidth else Float.POSITIVE_INFINITY
+            val placeables = measurables.map { it.measure(UiConstraints(0f, available, 0f, Float.POSITIVE_INFINITY)) }
+            val lineStarts = ArrayList<Int>()
+            val lineWidths = ArrayList<Float>()
+            val lineHeights = ArrayList<Float>()
+            var start = 0
+            var lineWidth = 0f
+            var lineHeight = 0f
+            for (index in placeables.indices) {
+                val placeable = placeables[index]
+                val extra = if (index == start) placeable.width else lineWidth + gap + placeable.width
+                if (index > start && extra > available) {
+                    lineStarts += start
+                    lineWidths += lineWidth
+                    lineHeights += lineHeight
+                    start = index
+                    lineWidth = placeable.width
+                    lineHeight = placeable.height
+                } else {
+                    lineWidth = extra
+                    lineHeight = max(lineHeight, placeable.height)
+                }
+            }
+            lineStarts += start
+            lineWidths += lineWidth
+            lineHeights += lineHeight
+            val width = constraints.constrainWidth(lineWidths.max())
+            val height = constraints.constrainHeight(lineHeights.sum() + gap * (lineHeights.size - 1))
+            layoutResult(width, height) { originX, originY ->
+                var y = originY
+                for (line in lineStarts.indices) {
+                    val from = lineStarts[line]
+                    val to = if (line + 1 < lineStarts.size) lineStarts[line + 1] else placeables.size
+                    val extraSpace = width - lineWidths[line]
+                    val (leading, between) = distributeSpace(containerStyle.alignItemsHorizontal, extraSpace, to - from)
+                    var x = originX + leading
+                    for (index in from until to) {
+                        val placeable = placeables[index]
+                        val offset = crossOffset(containerStyle.alignItemsVertical, lineHeights[line], placeable.height)
+                        placeable.place(x, y + offset)
+                        x += placeable.width + gap + between
+                    }
+                    y += lineHeights[line] + gap
+                }
             }
         }
     }
@@ -86,12 +142,14 @@ object UiMeasurePolicies {
         fun crossMarginOf(style: UiComputedStyle) =
             if (horizontal) style.marginTop + style.marginBottom else style.marginLeft + style.marginRight
 
+        val mainBudget = if (horizontal) constraints.maxWidth else constraints.maxHeight
+
         var entries = measurables.map { m ->
             val style = m.node.style
             val childConstraints = if (horizontal)
-                UiConstraints(0f, Float.POSITIVE_INFINITY, 0f, crossMax)
+                UiConstraints(0f, mainBudget, 0f, crossMax)
             else
-                UiConstraints(0f, crossMax, 0f, Float.POSITIVE_INFINITY)
+                UiConstraints(0f, crossMax, 0f, mainBudget)
             Entry(m, m.measure(childConstraints), mainMarginOf(style), crossMarginOf(style))
         }
 
@@ -191,6 +249,7 @@ object UiMeasurePolicies {
     }
 
     private fun canShrink(node: UiNode): Boolean {
+        if (!node.style.shrink) return false
         if (node.type != UiNodeType.TEXT && node.type != UiNodeType.RICH_TEXT && node.type != UiNodeType.LAYOUT) {
             return false
         }

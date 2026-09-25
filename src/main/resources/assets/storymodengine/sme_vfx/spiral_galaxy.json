@@ -1,0 +1,373 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "arm_a": "#8FB8FF",
+    "arm_b": "#FF8FD8",
+    "height": 2.5
+  },
+  "cull": {
+    "distance": 128
+  },
+  "max": 6000,
+  "emitters": [
+    {
+      "name": "arm_a",
+      "loop": true,
+      "duration": 1.0,
+      "max": 1400,
+      "space": "local",
+      "spawn": {
+        "rate": "=240 * $intensity"
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.3,
+        "offset": [
+          "=0.4 * cos(t * 1.1)",
+          "$height",
+          "=0.4 * sin(t * 1.1)"
+        ]
+      },
+      "init": {
+        "lifetime": [
+          5.5,
+          6.5
+        ],
+        "size": [
+          0.05,
+          0.12
+        ],
+        "color": {
+          "random": [
+            "$arm_a",
+            "#FFFFFF"
+          ]
+        },
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            0,
+            0.25
+          ],
+          "add": [
+            "=1.15 * cos(t * 1.1)",
+            0,
+            "=1.15 * sin(t * 1.1)"
+          ]
+        }
+      },
+      "modules": [
+        {
+          "type": "vortex",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "speed": 0.35,
+          "response": 0.4
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              1
+            ],
+            [
+              0.75,
+              0.8
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "arm_b",
+      "loop": true,
+      "duration": 1.0,
+      "max": 1400,
+      "space": "local",
+      "spawn": {
+        "rate": "=240 * $intensity"
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.3,
+        "offset": [
+          "=0.4 * cos(t * 1.1 + pi)",
+          "$height",
+          "=0.4 * sin(t * 1.1 + pi)"
+        ]
+      },
+      "init": {
+        "lifetime": [
+          5.5,
+          6.5
+        ],
+        "size": [
+          0.05,
+          0.12
+        ],
+        "color": {
+          "random": [
+            "$arm_b",
+            "#FFFFFF"
+          ]
+        },
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            0,
+            0.25
+          ],
+          "add": [
+            "=1.15 * cos(t * 1.1 + pi)",
+            0,
+            "=1.15 * sin(t * 1.1 + pi)"
+          ]
+        }
+      },
+      "modules": [
+        {
+          "type": "vortex",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ],
+          "speed": 0.35,
+          "response": 0.4
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.1,
+              1
+            ],
+            [
+              0.75,
+              0.8
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "core",
+      "loop": true,
+      "duration": 1.0,
+      "max": 12,
+      "space": "local",
+      "spawn": {
+        "rate": 8
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          "$height",
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 1.2,
+        "size": "=2.6 + 0.4 * sin(age * 2)",
+        "color": "#FFE8C0",
+        "alpha": 0.55
+      },
+      "modules": [
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.5,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/soft_glow",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "bulge",
+      "loop": true,
+      "duration": 1.0,
+      "max": 300,
+      "space": "local",
+      "spawn": {
+        "rate": 60
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.9,
+        "offset": [
+          0,
+          "$height",
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          2,
+          3
+        ],
+        "size": [
+          0.05,
+          0.09
+        ],
+        "color": "#FFE8C0"
+      },
+      "modules": [
+        {
+          "type": "vortex",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "speed": 1.4,
+          "response": 2
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.3,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    },
+    {
+      "name": "stars",
+      "loop": true,
+      "duration": 1.0,
+      "max": 120,
+      "space": "local",
+      "spawn": {
+        "rate": 18
+      },
+      "shape": {
+        "type": "box",
+        "size": [
+          14,
+          0.8,
+          14
+        ],
+        "offset": [
+          0,
+          "$height",
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          0.8,
+          1.4
+        ],
+        "size": [
+          0.12,
+          0.22
+        ],
+        "angular_velocity": [
+          -90,
+          90
+        ],
+        "color": "#FFFFFF"
+      },
+      "modules": [
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.5,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/star",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

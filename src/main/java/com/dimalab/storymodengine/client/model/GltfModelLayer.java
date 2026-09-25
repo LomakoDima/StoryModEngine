@@ -102,6 +102,7 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
         float blocksPerTick = (float) Math.sqrt(dx * dx + dz * dz);
         animContext.horizontalSpeed = blocksPerTick;
         animContext.signedHorizontalSpeed = blocksPerTick * 20f;
+        animContext.eventEntity = portrait ? null : entity;
 
         if (portrait || shouldFullyPose(entity)) {
             instance.advanceAndPoseWith(store.deltaSeconds(owner, ageInTicks),
@@ -113,6 +114,9 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
         poseStack.pushPose();
         poseStack.translate(0.0F, VANILLA_MODEL_Y_OFFSET, 0.0F);
         poseStack.scale(-1.0F, -1.0F, 1.0F);
+        if (!portrait) {
+            ModelPoses.record(entity, instance, poseStack.last().pose());
+        }
 
         MaterialOverrides overrides = Capabilities.get(entity, MaterialOverrideCapabilities.OVERRIDES);
         modelRenderer.render(instance, poseStack, bufferSource, packedLight, overlay, skinOwner == null ? "" : skinOwner,

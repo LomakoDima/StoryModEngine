@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.model.animator;
 
+import com.dimalab.storymodengine.client.model.AnimationEvents;
 import com.dimalab.storymodengine.client.model.AnimationPose;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimEvalContext;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimExpr;
@@ -48,7 +49,14 @@ public final class ClipLayer extends SpecLayer {
             return null;
         }
         float speed = AnimExpr.evalFloat(spec.speed(), context, 1f);
+        float before = playback.time();
+        boolean wasEnded = playback.ended();
+        float rawAfter = before + speed * context.deltaTime * (playback.reversed() ? -1f : 1f);
         float sampleTime = playback.advance(animation.duration(), spec.playMode(), speed, context.deltaTime);
+        if (!wasEnded) {
+            AnimationEvents.scan(context, spec.animation(), before, rawAfter, playback.time(), animation.duration(),
+                    spec.playMode() == AnimationPlayMode.LOOP);
+        }
 
         float fadeOut = fadeOutScale(spec);
         if (playback.ended() && spec.removeOnEnd() && fadeOut <= 0f) {

@@ -1,6 +1,5 @@
 package com.dimalab.storymodengine.client.editor.dock
 
-import com.dimalab.storymodengine.client.ui.IconOrText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,290 +10,535 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.dimalab.storymodengine.client.ui.Box
 import com.dimalab.storymodengine.client.ui.Column
+import com.dimalab.storymodengine.client.ui.ContextMenu
+import com.dimalab.storymodengine.client.ui.Icon
+import com.dimalab.storymodengine.client.ui.IconOrText
 import com.dimalab.storymodengine.client.ui.LocalUiDrag
 import com.dimalab.storymodengine.client.ui.LocalUiTheme
 import com.dimalab.storymodengine.client.ui.Modifier
+import com.dimalab.storymodengine.client.ui.Popup
 import com.dimalab.storymodengine.client.ui.Row
 import com.dimalab.storymodengine.client.ui.Text
+import com.dimalab.storymodengine.client.ui.Tooltip
 import com.dimalab.storymodengine.client.ui.UiAlign
 import com.dimalab.storymodengine.client.ui.UiCursorShape
 import com.dimalab.storymodengine.client.ui.UiDragOffer
 import com.dimalab.storymodengine.client.ui.UiLength
+import com.dimalab.storymodengine.client.ui.UiPoint
+import com.dimalab.storymodengine.client.ui.UiPopupAlignment
+import com.dimalab.storymodengine.client.ui.UiRadius
+import com.dimalab.storymodengine.client.ui.UiRect
+import com.dimalab.storymodengine.client.ui.UiSpacing
 import com.dimalab.storymodengine.client.ui.UiTextOverflow
+import com.dimalab.storymodengine.client.ui.UiTextRole
 import com.dimalab.storymodengine.client.ui.align
 import com.dimalab.storymodengine.client.ui.alignItems
 import com.dimalab.storymodengine.client.ui.background
 import com.dimalab.storymodengine.client.ui.border
 import com.dimalab.storymodengine.client.ui.borderRadius
+import com.dimalab.storymodengine.client.ui.centerItems
 import com.dimalab.storymodengine.client.ui.clip
 import com.dimalab.storymodengine.client.ui.cursor
 import com.dimalab.storymodengine.client.ui.dragOver
 import com.dimalab.storymodengine.client.ui.dragSource
 import com.dimalab.storymodengine.client.ui.dropTarget
-import com.dimalab.storymodengine.client.ui.fontSize
 import com.dimalab.storymodengine.client.ui.foreground
 import com.dimalab.storymodengine.client.ui.gap
 import com.dimalab.storymodengine.client.ui.grow
+import com.dimalab.storymodengine.client.ui.height
 import com.dimalab.storymodengine.client.ui.hovered
+import com.dimalab.storymodengine.client.ui.maxSize
+import com.dimalab.storymodengine.client.ui.menu
+import com.dimalab.storymodengine.client.ui.minSize
+import com.dimalab.storymodengine.client.ui.panel
+import com.dimalab.storymodengine.client.ui.transitions
 import com.dimalab.storymodengine.client.ui.onClick
+import com.dimalab.storymodengine.client.ui.onContextMenu
 import com.dimalab.storymodengine.client.ui.onDrag
+import com.dimalab.storymodengine.client.ui.onEnter
+import com.dimalab.storymodengine.client.ui.onPlaced
 import com.dimalab.storymodengine.client.ui.onPress
 import com.dimalab.storymodengine.client.ui.onRelease
 import com.dimalab.storymodengine.client.ui.padding
 import com.dimalab.storymodengine.client.ui.position
+import com.dimalab.storymodengine.client.ui.scrollable
 import com.dimalab.storymodengine.client.ui.size
 import com.dimalab.storymodengine.client.ui.textOverflow
+import com.dimalab.storymodengine.client.ui.textStyle
 import com.dimalab.storymodengine.client.ui.textWrap
 import com.dimalab.storymodengine.client.ui.width
 import com.dimalab.storymodengine.client.ui.withAlpha
 import kotlinx.coroutines.isActive
-import net.minecraft.client.Minecraft
 
-class PanelTabDrag(val panelId: String)
+class DockTabDrag(val tabId: String)
 
 const val DOCK_HEADER = 18f
 private const val SPLITTER = 4f
-private const val COLLAPSED_SIDE = 20f
+private const val RAIL = 22f
+private const val MIN_WEIGHT = 0.06f
 
 val EditorChromeColor: Int @Composable get() = withAlpha(LocalUiTheme.current.colors.surface, 0xF2)
 
 @Composable
-fun EditorDockView(side: DockSide, modifier: Modifier = Modifier) {
-    val dock = EditorLayout.dock(side)
-    if (!dock.visible) return
-    val theme = LocalUiTheme.current
-    val colors = theme.colors
-    val window = Minecraft.getInstance().window
-    val maxSize = if (side == DockSide.BOTTOM) window.guiScaledHeight * 0.45f else window.guiScaledWidth * 0.45f
-    val size = dock.size.coerceIn(MIN_SIZE, maxSize.coerceAtLeast(MIN_SIZE))
-    val vertical = side != DockSide.BOTTOM
-
-    val outer = when {
-        dock.collapsed && vertical -> Modifier.size(UiLength.Px(COLLAPSED_SIDE), UiLength.Percent(100f))
-        dock.collapsed -> Modifier.size(UiLength.Percent(100f), UiLength.Px(DOCK_HEADER))
-        vertical -> Modifier.size(UiLength.Px(size + SPLITTER), UiLength.Percent(100f))
-        else -> Modifier.size(UiLength.Percent(100f), UiLength.Px(size + SPLITTER))
-    }
-
-    Box(
-        modifier = outer
-            .background(EditorChromeColor)
-            .dropTarget(accepts = { it is PanelTabDrag }, onDrop = { payload, _ ->
-                EditorLayout.move((payload as PanelTabDrag).panelId, side)
-                true
-            })
-            .dragOver { border(1f, colors.accent, 0f) }
-            .then(modifier),
-    ) {
-        if (dock.collapsed && vertical) {
-            Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).padding(2f).gap(2f).alignItems(UiAlign.CENTER, UiAlign.START)) {
-                for (id in dock.panels.toList()) {
-                    val panel = EditorPanels.get(id) ?: continue
-                    Box(
-                        modifier = Modifier
-                            .size(UiLength.Px(16f), UiLength.Px(16f))
-                            .borderRadius(3f)
-                            .cursor(UiCursorShape.POINTER)
-                            .hovered { background(colors.surfaceHover) }
-                            .onClick {
-                                dock.active = id
-                                dock.collapsed = false
-                                EditorLayout.save()
-                            },
-                    ) {
-                        IconOrText(panel.icon, 11f, colors.textMuted, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER))
-                    }
-                }
-            }
-            return@Box
-        }
-
-        val contentModifier = when (side) {
-            DockSide.LEFT -> Modifier.position(0f, 0f).size(UiLength.Px(size), UiLength.Percent(100f))
-            DockSide.RIGHT -> Modifier.position(SPLITTER, 0f).size(UiLength.Px(size), UiLength.Percent(100f))
-            DockSide.BOTTOM -> Modifier.position(0f, SPLITTER).size(UiLength.Percent(100f), UiLength.Px(if (dock.collapsed) DOCK_HEADER else size))
-        }
-        Column(modifier = contentModifier) {
-            DockHeader(dock)
-            if (!dock.collapsed) {
-                val activePanel = dock.active?.let { EditorPanels.get(it) }
-                Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).clip()) {
-                    if (activePanel != null) {
-                        key(activePanel.id) {
-                            activePanel.content()
-                        }
-                    }
-                }
-            }
-        }
-        if (!dock.collapsed) {
-            Splitter(dock, side, size, maxSize)
+fun DockRootView(node: DockNode, modifier: Modifier = Modifier) {
+    val maximized = EditorLayout.maximized
+    Box(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).then(modifier)) {
+        if (maximized != null && EditorLayout.groups().any { it === maximized }) {
+            DockGroupView(maximized)
+        } else {
+            DockNodeView(node)
         }
     }
 }
 
 @Composable
-private fun DockHeader(dock: DockState) {
-    val theme = LocalUiTheme.current
-    val colors = theme.colors
-    Row(
-        modifier = Modifier
-            .size(UiLength.Percent(100f), UiLength.Px(DOCK_HEADER))
-            .padding(2f, 1f)
-            .gap(2f)
-            .alignItems(UiAlign.START, UiAlign.CENTER)
-            .background(withAlpha(0xFF000000.toInt(), 0x30)),
-    ) {
-        Row(modifier = Modifier.grow(1f).gap(2f).clip().alignItems(UiAlign.START, UiAlign.CENTER)) {
-            for (id in dock.panels.toList()) {
-                val panel = EditorPanels.get(id) ?: continue
-                key(id) { DockTab(dock, panel) }
-            }
-        }
-        HeaderButton(if (dock.collapsed) "▸" else "▾") {
-            dock.collapsed = !dock.collapsed
-            EditorLayout.save()
-        }
-        dock.active?.let { active ->
-            HeaderButton("×") { EditorLayout.close(active) }
-        }
+fun DockNodeView(node: DockNode) {
+    when (node) {
+        is DockSplit -> DockSplitView(node)
+        is DockGroup -> DockGroupView(node)
     }
 }
 
 @Composable
-private fun DockTab(dock: DockState, panel: EditorPanel) {
-    val colors = LocalUiTheme.current.colors
-    val active = dock.active == panel.id
-    var badge by remember(panel.id) { mutableStateOf(0) }
-    if (panel.badge != null) {
-        LaunchedEffect(panel.id) {
-            while (isActive) {
-                withFrameNanos { }
-                val next = panel.badge.invoke()
-                if (next != badge) badge = next
+private fun DockSplitView(split: DockSplit) {
+    var extent by remember { mutableStateOf(0f) }
+    val children = split.children.toList()
+    if (children.isEmpty()) return
+    val gaps = SPLITTER * (children.size - 1)
+    val collapsed = children.map { it is DockGroup && it.collapsed }
+    val railSpace = collapsed.count { it } * RAIL
+    val available = (extent - gaps).coerceAtLeast(0f)
+    val flexible = (available - railSpace).coerceAtLeast(0f)
+    val weightSum = children.indices
+        .filter { !collapsed[it] }
+        .fold(0f) { sum, index -> sum + split.weights.getOrElse(index) { 0f } }
+        .coerceAtLeast(0.0001f)
+    val body: @Composable () -> Unit = {
+        for (index in children.indices) {
+            val child = children[index]
+            val weight = split.weights.getOrElse(index) { 1f / children.size }
+            val main = when {
+                collapsed[index] -> UiLength.Px(RAIL)
+                available > 0f -> UiLength.Px(flexible * weight / weightSum)
+                else -> UiLength.Percent(weight * 100f)
+            }
+            val sizing = if (split.vertical) {
+                Modifier.size(UiLength.Percent(100f), main)
+            } else {
+                Modifier.size(main, UiLength.Percent(100f))
+            }
+            key(child) {
+                Box(modifier = sizing.clip()) { DockNodeView(child) }
+            }
+            if (index < children.size - 1) {
+                DockSplitterView(split, index, available)
             }
         }
     }
-    Row(
-        modifier = Modifier
-            .padding(5f, 2f)
-            .gap(3f)
-            .alignItems(UiAlign.START, UiAlign.CENTER)
-            .borderRadius(3f)
-            .background(if (active) withAlpha(colors.accent, 0x40) else 0)
-            .foreground(if (active) colors.text else colors.textMuted)
-            .cursor(UiCursorShape.POINTER)
-            .hovered { background(if (active) withAlpha(colors.accent, 0x55) else colors.surfaceHover) }
-            .onClick {
-                dock.active = panel.id
-                dock.collapsed = false
-                EditorLayout.save()
-            }
-            .dragSource { UiDragOffer(PanelTabDrag(panel.id)) { TabPreview(panel) } },
-    ) {
-        IconOrText(panel.icon, 10f)
-        Text(panel.title, modifier = Modifier.textWrap(false))
-        if (badge > 0) {
-            Box(modifier = Modifier.padding(3f, 0f).borderRadius(4f).background(colors.danger)) {
-                Text(badge.coerceAtMost(99).toString(), modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.onAccent))
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabPreview(panel: EditorPanel) {
-    val colors = LocalUiTheme.current.colors
-    Row(modifier = Modifier.padding(6f, 3f).gap(3f).borderRadius(3f).background(colors.surfaceRaised).border(1f, colors.accent, 3f)) {
-        IconOrText(panel.icon, 10f)
-        Text(panel.title, modifier = Modifier.textWrap(false))
-    }
-}
-
-@Composable
-private fun HeaderButton(glyph: String, onClick: () -> Unit) {
-    val colors = LocalUiTheme.current.colors
-    Box(
-        modifier = Modifier
-            .size(UiLength.Px(14f), UiLength.Px(14f))
-            .borderRadius(3f)
-            .foreground(colors.textMuted)
-            .cursor(UiCursorShape.POINTER)
-            .hovered { background(colors.surfaceHover).foreground(colors.text) }
-            .onClick { onClick() },
-    ) {
-        Text(glyph, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER).textWrap(false))
+    val container = Modifier
+        .size(UiLength.Percent(100f), UiLength.Percent(100f))
+        .onPlaced { extent = if (split.vertical) it.height else it.width }
+    if (split.vertical) {
+        Column(modifier = container, content = body)
+    } else {
+        Row(modifier = container, content = body)
     }
 }
 
 private class SplitterDrag {
-    var startPointer = 0f
-    var startSize = 0f
+    var start = 0f
+    var first = 0f
+    var second = 0f
 }
 
 @Composable
-private fun Splitter(dock: DockState, side: DockSide, size: Float, maxSize: Float) {
+private fun DockSplitterView(split: DockSplit, index: Int, available: Float) {
     val colors = LocalUiTheme.current.colors
     val drag = remember { SplitterDrag() }
-    val placement = when (side) {
-        DockSide.LEFT -> Modifier.position(size, 0f).size(UiLength.Px(SPLITTER), UiLength.Percent(100f))
-        DockSide.RIGHT -> Modifier.position(0f, 0f).size(UiLength.Px(SPLITTER), UiLength.Percent(100f))
-        DockSide.BOTTOM -> Modifier.position(0f, 0f).size(UiLength.Percent(100f), UiLength.Px(SPLITTER))
+    val sizing = if (split.vertical) {
+        Modifier.size(UiLength.Percent(100f), UiLength.Px(SPLITTER))
+    } else {
+        Modifier.size(UiLength.Px(SPLITTER), UiLength.Percent(100f))
     }
+    val interactive = !EditorLayout.locked
     Box(
-        modifier = placement
-            .background(withAlpha(colors.border, 0x80))
-            .cursor(UiCursorShape.GRAB)
-            .hovered { background(colors.accent) }
-            .onPress {
-                drag.startPointer = if (side == DockSide.BOTTOM) it.y else it.x
-                drag.startSize = size
-            }
-            .onDrag {
-                val pointer = if (side == DockSide.BOTTOM) it.y else it.x
-                val delta = pointer - drag.startPointer
-                val next = when (side) {
-                    DockSide.LEFT -> drag.startSize + delta
-                    DockSide.RIGHT, DockSide.BOTTOM -> drag.startSize - delta
-                }
-                dock.size = next.coerceIn(MIN_SIZE, maxSize.coerceAtLeast(MIN_SIZE))
-            }
-            .onRelease { EditorLayout.save() },
+        modifier = sizing
+            .background(withAlpha(colors.borderSubtle, 0xC0))
+            .then(if (!interactive) Modifier else Modifier.cursor(if (split.vertical) UiCursorShape.RESIZE_NS else UiCursorShape.RESIZE_EW))
+            .then(if (!interactive) Modifier else Modifier.hovered { background(colors.accent) })
+            .then(
+                if (!interactive) Modifier else Modifier
+                    .onPress { event ->
+                        drag.start = if (split.vertical) event.y else event.x
+                        drag.first = split.weights.getOrElse(index) { 0.5f }
+                        drag.second = split.weights.getOrElse(index + 1) { 0.5f }
+                    }
+                    .onDrag { event ->
+                        if (available <= 0f) return@onDrag
+                        val pointer = if (split.vertical) event.y else event.x
+                        val shift = (pointer - drag.start) / available
+                        val total = drag.first + drag.second
+                        val first = (drag.first + shift).coerceIn(MIN_WEIGHT, total - MIN_WEIGHT)
+                        split.weights[index] = first
+                        split.weights[index + 1] = total - first
+                    }
+                    .onRelease { EditorLayout.save() },
+            ),
     )
 }
 
 @Composable
-fun DockDropZones() {
-    val session = LocalUiDrag.current?.session ?: return
-    if (session.payload !is PanelTabDrag) return
-    val colors = LocalUiTheme.current.colors
-    for (side in DockSide.values()) {
-        if (EditorLayout.dock(side).visible) continue
-        val placement = when (side) {
-            DockSide.LEFT -> Modifier.align(UiAlign.START, UiAlign.CENTER).size(UiLength.Px(34f), UiLength.Percent(100f))
-            DockSide.RIGHT -> Modifier.align(UiAlign.END, UiAlign.CENTER).size(UiLength.Px(34f), UiLength.Percent(100f))
-            DockSide.BOTTOM -> Modifier.align(UiAlign.CENTER, UiAlign.END).size(UiLength.Percent(100f), UiLength.Px(34f))
-        }
+private fun DockGroupView(group: DockGroup) {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    if (group.collapsed && group.tabs.all { DockTabs.resolve(it)?.collapsible != false }) {
+        DockRail(group)
+        return
+    }
+    val activeTab = group.active?.takeIf { it in group.tabs } ?: group.tabs.firstOrNull()
+    val info = activeTab?.let { DockTabs.resolve(it) }
+    val opaque = info?.opaque != false
+    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+        DockTabBar(group)
         Box(
-            modifier = placement
-                .background(withAlpha(colors.accent, 0x30))
-                .border(1f, withAlpha(colors.accent, 0x90), 3f)
-                .dragOver { background(withAlpha(colors.accent, 0x70)) }
-                .dropTarget(accepts = { it is PanelTabDrag }, onDrop = { payload, _ ->
-                    EditorLayout.move((payload as PanelTabDrag).panelId, side)
-                    true
-                }),
+            modifier = Modifier
+                .width(UiLength.Percent(100f))
+                .grow(1f)
+                .clip()
+                .then(if (opaque) Modifier.background(EditorChromeColor) else Modifier),
         ) {
-            Text(
-                when (side) {
-                    DockSide.LEFT -> "◀"
-                    DockSide.RIGHT -> "▶"
-                    DockSide.BOTTOM -> "▼"
-                },
-                modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER).textWrap(false).foreground(colors.text),
-            )
+            if (info != null) {
+                key(activeTab) { info.content() }
+            }
+            DockDropZones(group)
         }
     }
 }
 
-private const val MIN_SIZE = 90f
+@Composable
+private fun DockRail(group: DockGroup) {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    var anchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
+    var peek by remember { mutableStateOf<String?>(null) }
+    val vertical = group.parent?.vertical != true
+    val sizing = if (vertical) {
+        Modifier.size(UiLength.Px(RAIL), UiLength.Percent(100f))
+    } else {
+        Modifier.size(UiLength.Percent(100f), UiLength.Px(RAIL))
+    }
+    val strip: @Composable () -> Unit = {
+        for (tabId in group.tabs.toList()) {
+            val info = DockTabs.resolve(tabId) ?: continue
+            key(tabId) {
+                Tooltip(info.title, delayMillis = 300L) {
+                    Box(
+                        modifier = Modifier
+                            .size(UiLength.Px(RAIL - 4f), UiLength.Px(RAIL - 4f))
+                            .centerItems()
+                            .borderRadius(UiRadius.SM)
+                            .cursor(UiCursorShape.POINTER)
+                            .hovered { background(colors.surfaceHover) }
+                            .onEnter { peek = tabId }
+                            .onClick {
+                                group.active = tabId
+                                EditorLayout.toggleCollapsed(group)
+                                peek = null
+                            },
+                    ) {
+                        IconOrText(info.icon, theme.metrics.iconSmall, colors.textMuted)
+                    }
+                }
+            }
+        }
+        Box(modifier = Modifier.grow(1f))
+        Tooltip("Развернуть группу", delayMillis = 300L) {
+            Box(
+                modifier = Modifier
+                    .size(UiLength.Px(RAIL - 4f), UiLength.Px(RAIL - 4f))
+                    .centerItems()
+                    .borderRadius(UiRadius.SM)
+                    .cursor(UiCursorShape.POINTER)
+                    .hovered { background(colors.surfaceHover) }
+                    .onClick { EditorLayout.toggleCollapsed(group) },
+            ) {
+                Icon("expand", theme.metrics.iconSmall, colors.textMuted)
+            }
+        }
+    }
+    val container = sizing
+        .padding(UiSpacing.XXS)
+        .gap(UiSpacing.XXS)
+        .centerItems()
+        .background(EditorChromeColor)
+        .onPlaced { anchor = it }
+    if (vertical) {
+        Column(modifier = container, content = strip)
+    } else {
+        Row(modifier = container, content = strip)
+    }
+    val previewTab = peek
+    if (previewTab != null) {
+        val info = DockTabs.resolve(previewTab)
+        if (info == null) {
+            peek = null
+        } else {
+            Popup(
+                anchorBounds = anchor,
+                alignment = if (vertical) UiPopupAlignment.END_TOP else UiPopupAlignment.BELOW_START,
+                onDismiss = { peek = null },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .size(UiLength.Px(300f), UiLength.Px(240f))
+                        .clip()
+                        .then(theme.panel(level = 2, floating = true)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .width(UiLength.Percent(100f))
+                            .padding(UiSpacing.SM, UiSpacing.XS)
+                            .gap(UiSpacing.XS)
+                            .alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)
+                            .background(withAlpha(colors.surfaceRaised, 0xFF)),
+                    ) {
+                        Text(info.title, modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY_STRONG))
+                        DockIconButton("dock", "Вернуть в раскладку") {
+                            group.active = previewTab
+                            EditorLayout.toggleCollapsed(group)
+                            peek = null
+                        }
+                    }
+                    Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).clip()) {
+                        key(previewTab) { info.content() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockTabBar(group: DockGroup) {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    val metrics = theme.metrics
+    var menu by remember { mutableStateOf<UiPoint?>(null) }
+    val collapsible = group.tabs.all { DockTabs.resolve(it)?.collapsible != false }
+    menu?.let { point ->
+        ContextMenu(
+            position = point,
+            onDismiss = { menu = null },
+            menu = menu {
+                item("Развернуть группу", image = "maximize", shortcut = "Ctrl+Space") { EditorLayout.toggleMaximized(group) }
+                if (collapsible) {
+                    item("Свернуть в корешок", image = "collapse") { EditorLayout.toggleCollapsed(group) }
+                }
+                separator()
+                check("Заблокировать раскладку", EditorLayout.locked) { EditorLayout.toggleLocked() }
+            },
+        )
+    }
+    Row(
+        modifier = Modifier
+            .size(UiLength.Percent(100f), UiLength.Px(metrics.controlHeight + UiSpacing.XS))
+            .padding(UiSpacing.XXS, 0f)
+            .gap(UiSpacing.XXS)
+            .alignItems(UiAlign.START, UiAlign.CENTER)
+            .background(withAlpha(colors.surfaceSunken, 0xF4))
+            .onClick { event -> if (event.clickCount >= 2) EditorLayout.toggleMaximized(group) }
+            .onContextMenu { event ->
+                menu = UiPoint(event.x, event.y)
+                true
+            },
+    ) {
+        Row(modifier = Modifier.grow(1f).gap(UiSpacing.XXS).clip().alignItems(UiAlign.START, UiAlign.CENTER)) {
+            for (tabId in group.tabs.toList()) {
+                key(tabId) { DockTabView(group, tabId) }
+            }
+        }
+        if (EditorLayout.locked) {
+            Icon("lock", metrics.iconSmall, colors.textDisabled)
+        }
+        DockIconButton(if (EditorLayout.maximized === group) "restore" else "maximize", "Развернуть группу") {
+            EditorLayout.toggleMaximized(group)
+        }
+        if (collapsible) {
+            DockIconButton("collapse", "Свернуть в корешок") { EditorLayout.toggleCollapsed(group) }
+        }
+    }
+}
+
+@Composable
+private fun DockIconButton(icon: String, tooltip: String, onClick: () -> Unit) {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    Tooltip(tooltip, delayMillis = 400L, alignment = UiPopupAlignment.BELOW_END) {
+        Box(
+            modifier = Modifier
+                .size(UiLength.Px(theme.metrics.controlHeightSmall), UiLength.Px(theme.metrics.controlHeightSmall))
+                .centerItems()
+                .borderRadius(UiRadius.SM)
+                .cursor(UiCursorShape.POINTER)
+                .hovered { background(colors.surfaceHover) }
+                .onClick { onClick() },
+        ) {
+            Icon(icon, theme.metrics.iconSmall, colors.textMuted)
+        }
+    }
+}
+
+@Composable
+private fun DockTabView(group: DockGroup, tabId: String) {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    val metrics = theme.metrics
+    val info = DockTabs.resolve(tabId) ?: return
+    val active = group.active == tabId
+    val pinned = tabId in group.pinned
+    var badge by remember(tabId) { mutableStateOf(0) }
+    var menu by remember(tabId) { mutableStateOf<UiPoint?>(null) }
+    if (!info.menu && menu != null) menu = null
+    menu?.let { point ->
+        ContextMenu(
+            position = point,
+            onDismiss = { menu = null },
+            menu = menu {
+                check("Закрепить", pinned) { EditorLayout.togglePinned(tabId) }
+                if (info.floatable) {
+                    item("Открепить в окно", image = "undock") { EditorLayout.float(tabId) }
+                }
+                separator()
+                item("Разделить вправо", image = "split_h") { EditorLayout.splitGroup(group, tabId, DockZone.RIGHT) }
+                item("Разделить вниз", image = "split_v") { EditorLayout.splitGroup(group, tabId, DockZone.BOTTOM) }
+                submenu("В группу", image = "dock") {
+                    for (other in EditorLayout.groups()) {
+                        if (other === group) continue
+                        val names = other.tabs.mapNotNull { DockTabs.resolve(it)?.title }
+                        item(names.joinToString(", ").ifBlank { "Пустая группа" }) {
+                            EditorLayout.moveTab(tabId, other, DockZone.CENTER)
+                        }
+                    }
+                }
+                separator()
+                item("Закрыть", image = "close", enabled = info.closable && !pinned) { EditorLayout.closeTab(tabId) }
+                item("Закрыть остальные", enabled = group.tabs.size > 1) { EditorLayout.closeOthers(tabId) }
+            },
+        )
+    }
+    if (info.badge != null) {
+        LaunchedEffect(tabId) {
+            while (isActive) {
+                withFrameNanos { }
+                val next = info.badge.invoke()
+                if (next != badge) badge = next
+            }
+        }
+    }
+    val draggable = !EditorLayout.locked && !pinned
+    Row(
+        modifier = Modifier
+            .minSize(minHeight = metrics.controlHeightSmall)
+            .padding(UiSpacing.SM, 0f)
+            .gap(UiSpacing.XS)
+            .alignItems(UiAlign.START, UiAlign.CENTER)
+            .borderRadius(UiRadius.SM)
+            .background(if (active) colors.surfaceRaised else 0)
+            .foreground(if (active) colors.text else colors.textMuted)
+            .cursor(UiCursorShape.POINTER)
+            .then(theme.transitions("background", "color"))
+            .hovered { background(if (active) colors.surfaceRaised else colors.surfaceHover) }
+            .onClick { EditorLayout.activate(tabId) }
+            .onContextMenu { event ->
+                if (info.menu) menu = UiPoint(event.x, event.y)
+                true
+            }
+            .then(
+                if (!draggable) Modifier else Modifier.dragSource { start ->
+                    if (start.button != 0) return@dragSource null
+                    UiDragOffer(DockTabDrag(tabId)) { DockTabPreview(info) }
+                },
+            ),
+    ) {
+        IconOrText(info.icon, metrics.icon)
+        Text(
+            info.title,
+            modifier = Modifier
+                .textWrap(false)
+                .maxSize(maxWidth = 140f)
+                .textOverflow(UiTextOverflow.ELLIPSIS)
+                .textStyle(UiTextRole.BODY),
+        )
+        if (info.dirty) {
+            Box(modifier = Modifier.size(UiLength.Px(4f), UiLength.Px(4f)).borderRadius(UiRadius.PILL).background(colors.warning))
+        }
+        if (badge > 0) {
+            Box(modifier = Modifier.padding(UiSpacing.XS, 0f).borderRadius(UiRadius.PILL).background(colors.danger)) {
+                Text(badge.coerceAtMost(99).toString(), modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION, colors.onAccent))
+            }
+        }
+        if (pinned) {
+            Icon("pin", metrics.iconSmall, colors.accent)
+        } else if (info.closable) {
+            Box(
+                modifier = Modifier
+                    .size(UiLength.Px(metrics.iconSmall + 4f), UiLength.Px(metrics.iconSmall + 4f))
+                    .centerItems()
+                    .borderRadius(UiRadius.SM)
+                    .hovered { background(withAlpha(colors.danger, 0xC0)) }
+                    .onClick { EditorLayout.closeTab(tabId) },
+            ) {
+                Icon("close", metrics.iconSmall, colors.textMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockTabPreview(info: DockTabInfo) {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    Row(
+        modifier = Modifier
+            .padding(UiSpacing.SM, UiSpacing.XS)
+            .gap(UiSpacing.XS)
+            .alignItems(UiAlign.START, UiAlign.CENTER)
+            .borderRadius(UiRadius.SM)
+            .background(colors.surfaceRaised)
+            .border(1f, colors.accent, UiRadius.SM),
+    ) {
+        IconOrText(info.icon, theme.metrics.icon)
+        Text(info.title, modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY))
+    }
+}
+
+@Composable
+private fun DockDropZones(group: DockGroup) {
+    val session = LocalUiDrag.current?.session ?: return
+    val payload = session.payload
+    if (payload !is DockTabDrag || EditorLayout.locked) return
+    val colors = LocalUiTheme.current.colors
+    val fill = withAlpha(colors.accent, 0x30)
+    val hot = withAlpha(colors.accent, 0x80)
+    for (zone in DockZone.values()) {
+        val placement = when (zone) {
+            DockZone.CENTER -> Modifier.align(UiAlign.CENTER, UiAlign.CENTER).size(UiLength.Percent(40f), UiLength.Percent(40f))
+            DockZone.LEFT -> Modifier.align(UiAlign.START, UiAlign.CENTER).size(UiLength.Percent(28f), UiLength.Percent(100f))
+            DockZone.RIGHT -> Modifier.align(UiAlign.END, UiAlign.CENTER).size(UiLength.Percent(28f), UiLength.Percent(100f))
+            DockZone.TOP -> Modifier.align(UiAlign.CENTER, UiAlign.START).size(UiLength.Percent(100f), UiLength.Percent(24f))
+            DockZone.BOTTOM -> Modifier.align(UiAlign.CENTER, UiAlign.END).size(UiLength.Percent(100f), UiLength.Percent(24f))
+        }
+        Box(
+            modifier = placement
+                .dragOver { background(hot).border(1f, colors.accent, UiRadius.SM) }
+                .dropTarget(
+                    accepts = { it is DockTabDrag },
+                    onDrop = { dropped, _ ->
+                        EditorLayout.moveTab((dropped as DockTabDrag).tabId, group, zone)
+                        true
+                    },
+                ),
+        )
+    }
+}
+

@@ -14,7 +14,12 @@ class UiFrameSample(
     val layers: Int,
     val entities: Int,
     val nodes: Int,
-)
+    val batches: Int,
+    val drawCalls: Int,
+) {
+    val totalMs: Float get() = composeMs + layoutMs + renderMs
+    val overBudget: Boolean get() = totalMs > UiFrameStats.budgetMs
+}
 
 object UiFrameStats {
 
@@ -24,6 +29,9 @@ object UiFrameStats {
     var measureHits = 0
     var layers = 0
     var entities = 0
+    var batches = 0
+    var drawCalls = 0
+    var budgetMs = 6f
 
     private var composeNanos = 0L
     private var layoutNanos = 0L
@@ -41,6 +49,8 @@ object UiFrameStats {
         measureHits = 0
         layers = 0
         entities = 0
+        batches = 0
+        drawCalls = 0
     }
 
     fun addWorld(nanos: Long) {
@@ -59,7 +69,7 @@ object UiFrameStats {
         val n = frames.toFloat()
         latest = UiFrameSample(
             composeNanos / n / 1e6f, layoutNanos / n / 1e6f, renderNanos / n / 1e6f, worldNanos / n / 1e6f,
-            measureCalls, measureHits, layers, entities, nodes,
+            measureCalls, measureHits, layers, entities, nodes, batches, drawCalls,
         )
         composeNanos = 0L
         layoutNanos = 0L

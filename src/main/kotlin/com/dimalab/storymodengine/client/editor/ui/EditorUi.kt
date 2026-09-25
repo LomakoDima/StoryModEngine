@@ -1,5 +1,9 @@
 package com.dimalab.storymodengine.client.editor.ui
 
+import com.dimalab.storymodengine.client.ui.UiButtonVariant
+import com.dimalab.storymodengine.client.ui.Button
+import com.dimalab.storymodengine.client.ui.UiTheme
+import com.dimalab.storymodengine.client.ui.UiThemeProvider
 import com.dimalab.storymodengine.client.ui.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,16 +18,22 @@ import com.dimalab.storymodengine.client.editor.EditorBuiltins
 import com.dimalab.storymodengine.client.editor.EditorDialogKind
 import com.dimalab.storymodengine.client.editor.EditorMenuEntry
 import com.dimalab.storymodengine.client.editor.EditorSession
-import com.dimalab.storymodengine.client.editor.dock.DockDropZones
-import com.dimalab.storymodengine.client.editor.dock.DockSide
+import com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments
+import com.dimalab.storymodengine.client.editor.assetedit.DocumentCloseDialog
 import com.dimalab.storymodengine.client.editor.dock.EditorChromeColor
-import com.dimalab.storymodengine.client.editor.dock.EditorDockView
-import com.dimalab.storymodengine.client.editor.viewport.EditorViewportArea
 import com.dimalab.storymodengine.client.ui.Box
 import com.dimalab.storymodengine.client.ui.Column
 import com.dimalab.storymodengine.client.ui.ContextMenu
 import com.dimalab.storymodengine.client.ui.Dialog
 import com.dimalab.storymodengine.client.ui.LocalUiTheme
+import com.dimalab.storymodengine.client.ui.Divider
+import com.dimalab.storymodengine.client.ui.FlowRow
+import com.dimalab.storymodengine.client.ui.ShortcutRow
+import com.dimalab.storymodengine.client.ui.TileButton
+import com.dimalab.storymodengine.client.ui.UiDialogSize
+import com.dimalab.storymodengine.client.ui.UiSpacing
+import com.dimalab.storymodengine.client.ui.UiTextRole
+import com.dimalab.storymodengine.client.ui.textStyle
 import com.dimalab.storymodengine.client.ui.Modifier
 import com.dimalab.storymodengine.client.ui.Popup
 import com.dimalab.storymodengine.client.ui.RichText
@@ -76,25 +86,79 @@ import org.lwjgl.glfw.GLFW
 
 @Composable
 fun EditorRoot() {
+    UiThemeProvider(UiTheme.Dark.copy(density = EditorSession.density)) {
+        EditorShell()
+    }
+}
+
+@Composable
+private fun EditorShell() {
     Box(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
         Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
             EditorMenuBar()
-            Row(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f)) {
-                EditorDockView(DockSide.LEFT)
-                Column(modifier = Modifier.grow(1f)) {
-                    Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f)) {
-                        EditorViewportArea()
-                        DockDropZones()
-                    }
-                    EditorDockView(DockSide.BOTTOM)
-                }
-                EditorDockView(DockSide.RIGHT)
+            Divider()
+            Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).onPlaced { com.dimalab.storymodengine.client.editor.dock.EditorWindows.screen = it }) {
+                com.dimalab.storymodengine.client.editor.dock.DockRootView(com.dimalab.storymodengine.client.editor.dock.EditorLayout.root)
+                com.dimalab.storymodengine.client.editor.dock.FloatDropLayer()
+                com.dimalab.storymodengine.client.editor.assets.EditorDrawerLayer()
+                com.dimalab.storymodengine.client.editor.settings.EditorSettingsPageLayer()
             }
+            Divider()
+            EditorStatusBar()
         }
+        com.dimalab.storymodengine.client.editor.dock.EditorWindowsLayer()
         if (EditorSession.paletteOpen) {
             CommandPalette()
         }
+        DocumentCloseDialog()
         EditorDialogs()
+    }
+}
+
+@Composable
+private fun EditorStatusBar() {
+    val theme = LocalUiTheme.current
+    val colors = theme.colors
+    Row(
+        modifier = Modifier
+            .width(UiLength.Percent(100f))
+            .padding(UiSpacing.SM, UiSpacing.XXS)
+            .gap(UiSpacing.SM)
+            .background(colors.surface)
+            .alignItems(UiAlign.START, UiAlign.CENTER),
+    ) {
+        StatusDrawerButton("console", "Ctrl+Space")
+        StatusDrawerButton("content", null)
+        Box(modifier = Modifier.grow(1f))
+        Text(
+            if (com.dimalab.storymodengine.client.editor.dock.EditorLayout.locked) "Раскладка заблокирована" else "",
+            modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+        )
+    }
+}
+
+@Composable
+private fun StatusDrawerButton(panelId: String, shortcut: String?) {
+    val colors = LocalUiTheme.current.colors
+    val drawer = com.dimalab.storymodengine.client.editor.assets.EditorDrawer
+    val panel = com.dimalab.storymodengine.client.editor.dock.EditorPanels.get(panelId) ?: return
+    val active = drawer.hosts(panelId)
+    Box(
+        modifier = Modifier
+            .padding(UiSpacing.XS, UiSpacing.XXS)
+            .borderRadius(3f)
+            .background(if (active) withAlpha(colors.accent, 0x60) else 0)
+            .cursor(UiCursorShape.POINTER)
+            .hovered { background(if (active) withAlpha(colors.accent, 0x80) else colors.surfaceHover) }
+            .onClick { drawer.toggle(panelId) },
+    ) {
+        Row(modifier = Modifier.gap(UiSpacing.XS).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Icon(panel.icon, 10f, colors.textMuted)
+            Text(panel.title, modifier = Modifier.textWrap(false))
+            if (shortcut != null) {
+                Text(shortcut, modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textDisabled))
+            }
+        }
     }
 }
 
@@ -110,18 +174,17 @@ private fun EditorMenuBar() {
     Row(
         modifier = Modifier
             .size(UiLength.Percent(100f), UiLength.Px(MENU_BAR_HEIGHT))
-            .padding(6f, 0f)
-            .gap(2f)
+            .padding(UiSpacing.MD, 0f)
+            .gap(UiSpacing.XXS)
             .alignItems(UiAlign.START, UiAlign.CENTER)
-            .background(EditorChromeColor)
-            .border(1f, withAlpha(colors.border, 0x60), 0f),
+            .background(EditorChromeColor),
     ) {
         Row(modifier = Modifier.gap(4f).padding(0f, 0f, 8f, 0f).alignItems(UiAlign.START, UiAlign.CENTER)) {
             Box(modifier = Modifier.padding(4f, 1f).borderRadius(3f).background(0xFFE8792B.toInt())) {
                 Text("SME", modifier = Modifier.textWrap(false).fontStyle(bold = true).foreground(0xFFFFFFFF.toInt()))
             }
             Text("StoryModEngine", modifier = Modifier.textWrap(false).fontStyle(bold = true))
-            Text(version, modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted))
+            Text(version, modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
         }
         menus.forEachIndexed { index, menu ->
             val open = openMenu == index
@@ -141,6 +204,19 @@ private fun EditorMenuBar() {
         }
         Box(modifier = Modifier.grow(1f))
         StatusInfo()
+        Tooltip("Масштаб UI движка: Ctrl+= / Ctrl+− / Ctrl+0. Клик — сбросить", delayMillis = 300L, alignment = UiPopupAlignment.BELOW_END) {
+            Box(
+                modifier = Modifier
+                    .padding(5f, 2f)
+                    .borderRadius(3f)
+                    .background(if (com.dimalab.storymodengine.client.ui.UiScale.factor != 1f) withAlpha(colors.accent, 0x50) else colors.surfaceRaised)
+                    .cursor(UiCursorShape.POINTER)
+                    .hovered { background(colors.surfaceHover) }
+                    .onClick { com.dimalab.storymodengine.client.ui.UiScale.reset() },
+            ) {
+                Text("${com.dimalab.storymodengine.client.ui.UiScale.percent()}%", modifier = Modifier.textWrap(false).foreground(colors.textMuted))
+            }
+        }
         Box(
             modifier = Modifier
                 .padding(6f, 2f)
@@ -197,6 +273,8 @@ private fun UiMenuBuilder.addEntry(entry: EditorMenuEntry) {
 private fun StatusInfo() {
     val colors = LocalUiTheme.current.colors
     var status by remember { mutableStateOf("") }
+    var vfx by remember { mutableStateOf("") }
+    var vfxDebug by remember { mutableStateOf(com.dimalab.storymodengine.client.vfx.debug.VfxDebug.enabled) }
     LaunchedEffect(Unit) {
         var last = 0L
         while (isActive) {
@@ -209,6 +287,10 @@ private fun StatusInfo() {
             val player = minecraft.player?.name?.string ?: ""
             val next = "$world  ·  $player  ·  $fps FPS"
             if (next != status) status = next
+            val effects = com.dimalab.storymodengine.client.vfx.VfxEngine.activeEffects()
+            val nextVfx = if (effects.isEmpty()) "" else "VFX ${effects.size} · ${effects.sumOf { it.particleCount }}"
+            if (nextVfx != vfx) vfx = nextVfx
+            vfxDebug = com.dimalab.storymodengine.client.vfx.debug.VfxDebug.enabled
         }
     }
     val stats = UiFrameStats.latest
@@ -220,6 +302,10 @@ private fun StatusInfo() {
                 "Композиция %.2f мс · вёрстка %.2f мс · отрисовка %.2f мс · мир %.2f мс\nУзлов %d · измерений %d (кэш %d) · слоёв %d · 3D %d",
                 stats.composeMs, stats.layoutMs, stats.renderMs, stats.worldMs,
                 stats.nodes, stats.measureCalls, stats.measureHits, stats.layers, stats.entities,
+            ) + String.format(
+                java.util.Locale.ROOT,
+                "\nБатчей %d · вызовов отрисовки %d · бюджет %.1f мс",
+                stats.batches, stats.drawCalls, UiFrameStats.budgetMs,
             ),
             delayMillis = 200L,
             alignment = UiPopupAlignment.BELOW_END,
@@ -227,9 +313,27 @@ private fun StatusInfo() {
             Text(
                 String.format(java.util.Locale.ROOT, "UI %.1f мс", total),
                 modifier = Modifier.textWrap(false).padding(0f, 0f, 6f, 0f)
-                    .foreground(if (total > 8f) colors.danger else if (total > 4f) 0xFFF0B84A.toInt() else colors.textMuted),
+                    .foreground(if (stats.overBudget) colors.danger else if (total > UiFrameStats.budgetMs * 0.7f) colors.warning else colors.textMuted),
             )
         }
+    }
+    if (vfx.isNotEmpty() || vfxDebug) {
+        Tooltip(
+            "Эффекты · частицы. Клик — отладка VFX (HUD и рамки эффектов)",
+            delayMillis = 300L,
+            alignment = UiPopupAlignment.BELOW_END,
+        ) {
+            Text(
+                vfx.ifEmpty { "VFX 0" },
+                modifier = Modifier.textWrap(false).padding(3f, 1f).borderRadius(3f)
+                    .background(if (vfxDebug) withAlpha(0xFFFF8FD8.toInt(), 0x40) else 0)
+                    .foreground(if (vfxDebug) 0xFFFFB8E6.toInt() else colors.textMuted)
+                    .cursor(UiCursorShape.POINTER)
+                    .hovered { background(colors.surfaceHover) }
+                    .onClick { vfxDebug = com.dimalab.storymodengine.client.vfx.debug.VfxDebug.toggle() },
+            )
+        }
+        Box(modifier = Modifier.width(UiLength.Px(6f)))
     }
     Text(status, modifier = Modifier.textWrap(false).padding(0f, 0f, 6f, 0f).foreground(colors.textMuted))
 }
@@ -285,7 +389,7 @@ private fun CommandPalette() {
     }
 
     Popup(
-        anchorBounds = UiRect(window.guiScaledWidth / 2f - PALETTE_WIDTH / 2f, 36f, 0f, 0f),
+        anchorBounds = UiRect(com.dimalab.storymodengine.client.ui.UiScale.toEngine(window.guiScaledWidth.toFloat()) / 2f - PALETTE_WIDTH / 2f, 36f, 0f, 0f),
         modal = true,
         onDismiss = { EditorSession.paletteOpen = false },
     ) {
@@ -326,7 +430,7 @@ private fun CommandPalette() {
                 modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
             )
             if (query.isBlank() && EditorActions.recent.isNotEmpty()) {
-                Text("Недавние", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+                Text("Недавние", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
             }
             Column(modifier = Modifier.width(UiLength.Percent(100f)).maxSize(maxHeight = 220f).scrollable()) {
                 if (matches.isEmpty()) {
@@ -349,13 +453,13 @@ private fun CommandPalette() {
                             .onEnter { highlight = index }
                             .onClick { run(index) },
                     ) {
-                        Text(action.category, modifier = Modifier.width(UiLength.Px(62f)).textOverflow(UiTextOverflow.ELLIPSIS).fontSize(8f).foreground(colors.textMuted))
+                        Text(action.category, modifier = Modifier.width(UiLength.Px(62f)).textOverflow(UiTextOverflow.ELLIPSIS).textStyle(UiTextRole.BODY).foreground(colors.textMuted))
                         RichText(highlightMarkup(action.title, match.matched, if (enabled) colors.text else colors.textMuted), modifier = Modifier.grow(1f))
                         action.checked?.let { checked ->
                             if (checked()) Text("✔", modifier = Modifier.textWrap(false).foreground(colors.accentHover))
                         }
                         action.shortcut?.let {
-                            Text(it.label, modifier = Modifier.textWrap(false).fontSize(8f).foreground(colors.textMuted))
+                            Text(it.label, modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY).foreground(colors.textMuted))
                         }
                     }
                 }
@@ -390,12 +494,183 @@ private fun EditorDialogs() {
         onConfirm = { EditorSession.dialog = null },
         title = "О StoryModEngine",
         cancelText = "Закрыть",
+        size = UiDialogSize.MEDIUM,
     ) {
-        Column(modifier = Modifier.gap(3f).width(UiLength.Px(240f))) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
             val version = ModList.get().getModContainerById("storymodengine").map { it.modInfo.version.toString() }.orElse("?")
             Text("StoryModEngine $version", modifier = Modifier.fontStyle(bold = true))
             Text("Движок для историй в Minecraft 1.20.1 (Forge): NPC, диалоги, квесты, катсцены, модели glTF и UI-фреймворк.", modifier = Modifier.foreground(colors.textMuted))
             Text("Редактор: меню, палитра команд, док-панели, консоль, браузер контента, размещение пропов, гизмо и свободная камера.", modifier = Modifier.foreground(colors.textMuted))
+        }
+    }
+    val content = com.dimalab.storymodengine.client.editor.assets.ContentCreation
+    Dialog(
+        open = content.folderDialogOpen,
+        onDismiss = { content.folderDialogOpen = false },
+        onConfirm = { content.createFolder() },
+        title = "Новая папка",
+        confirmText = "Создать",
+    ) {
+        TextField(
+            content.folderName,
+            { content.folderName = it },
+            placeholder = "Имя папки",
+            onSubmit = { content.createFolder() },
+            modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+        )
+    }
+    Dialog(
+        open = content.textureDialogOpen,
+        onDismiss = { content.textureDialogOpen = false },
+        onConfirm = { content.createTexture() },
+        title = "Новая текстура",
+        confirmText = "Создать",
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                content.textureName,
+                { content.textureName = it },
+                placeholder = "Имя текстуры",
+                onSubmit = { content.createTexture() },
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            Row(modifier = Modifier.gap(UiSpacing.XS).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                Text("Размер", modifier = Modifier.foreground(colors.textMuted))
+                for (size in content.textureSizes) {
+                    Button(
+                        size.toString(),
+                        { content.textureSize = size },
+                        variant = if (content.textureSize == size) UiButtonVariant.PRIMARY else UiButtonVariant.GHOST,
+                    )
+                }
+            }
+        }
+    }
+    Dialog(
+        open = content.soundDialogOpen,
+        onDismiss = { content.soundDialogOpen = false },
+        onConfirm = { content.createSound() },
+        title = "Новое звуковое событие",
+        confirmText = "Создать",
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                content.soundName,
+                { content.soundName = it },
+                placeholder = "Имя события, например ambient.cave_wind",
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            TextField(
+                content.soundFile,
+                { content.soundFile = it },
+                placeholder = "Звуковой файл, например minecraft:sounds/ambient/cave/cave1.ogg",
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            for (suggestion in content.soundSuggestions(content.soundFile)) {
+                Box(
+                    modifier = Modifier
+                        .width(UiLength.Percent(100f))
+                        .padding(4f, 1f)
+                        .borderRadius(2f)
+                        .background(withAlpha(0xFF000000.toInt(), 0x50))
+                        .cursor(UiCursorShape.POINTER)
+                        .hovered { background(colors.surfaceHover) }
+                        .onClick { content.soundFile = suggestion },
+                ) {
+                    Text(suggestion, modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).textOverflow(UiTextOverflow.ELLIPSIS))
+                }
+            }
+        }
+    }
+    val creation = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxCreation
+    Dialog(
+        open = creation.dialogOpen,
+        onDismiss = { creation.dialogOpen = false },
+        onConfirm = { creation.create() },
+        title = "Новый VFX-эффект",
+        confirmText = "Создать",
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                creation.name,
+                { creation.name = it },
+                placeholder = "Имя эффекта, например torch_flame",
+                onSubmit = { creation.create() },
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            Text("Шаблон", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS)) {
+                for (template in com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxTemplates.all) {
+                    TileButton(
+                        title = template.title,
+                        icon = template.icon,
+                        selected = creation.template == template.id,
+                        onClick = { creation.template = template.id },
+                    )
+                }
+            }
+            Text(
+                "Файл: sme_vfx/${creation.sanitize(creation.name.ifBlank { "effect" })}.json в SME Project",
+                modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    var layoutName by remember { mutableStateOf("") }
+    Dialog(
+        open = kind == EditorDialogKind.LAYOUTS,
+        onDismiss = { EditorSession.dialog = null },
+        onConfirm = {
+            com.dimalab.storymodengine.client.editor.dock.DockPresets.saveCurrent(layoutName)
+            layoutName = ""
+        },
+        title = "Мои раскладки",
+        confirmText = "Сохранить текущую",
+        cancelText = "Закрыть",
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.SM)) {
+            TextField(
+                layoutName,
+                { layoutName = it },
+                placeholder = "Имя раскладки",
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            val saved = com.dimalab.storymodengine.client.editor.dock.EditorLayout.presets.keys.sorted()
+            if (saved.isEmpty()) {
+                Text("Сохранённых раскладок пока нет", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textDisabled))
+            }
+            for (name in saved) {
+                Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS).alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)) {
+                    Text(name, modifier = Modifier.grow(1f).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS).textStyle(UiTextRole.BODY, colors.text))
+                    Button("Применить", onClick = { com.dimalab.storymodengine.client.editor.dock.DockPresets.apply(name) })
+                    Button("Удалить", onClick = { com.dimalab.storymodengine.client.editor.dock.DockPresets.delete(name) }, variant = UiButtonVariant.GHOST)
+                }
+            }
+        }
+    }
+    val prefabs = com.dimalab.storymodengine.client.editor.prefab.Prefabs
+    var prefabName by remember { mutableStateOf("") }
+    fun savePrefab() {
+        if (prefabName.isBlank()) return
+        prefabs.saveSelection(prefabName)
+        prefabs.saveDialogOpen = false
+        prefabName = ""
+    }
+    Dialog(
+        open = prefabs.saveDialogOpen,
+        onDismiss = { prefabs.saveDialogOpen = false },
+        onConfirm = { savePrefab() },
+        title = "Сохранить как префаб",
+        confirmText = "Сохранить",
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            Text("Выделено объектов: ${com.dimalab.storymodengine.client.editor.EditorSelection.count}", modifier = Modifier.foreground(colors.textMuted))
+            TextField(prefabName, { prefabName = it }, placeholder = "Имя префаба, например village_well", onSubmit = { savePrefab() }, modifier = Modifier.width(UiLength.Percent(100f)).autoFocus())
+            Text(
+                "Файл: sme_prefabs/${prefabs.sanitize(prefabName.ifBlank { "prefab" })}.json в SME Project",
+                modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
         }
     }
     Dialog(
@@ -404,19 +679,14 @@ private fun EditorDialogs() {
         onConfirm = { EditorSession.dialog = null },
         title = "Горячие клавиши",
         cancelText = "Закрыть",
+        size = UiDialogSize.LARGE,
     ) {
-        Column(modifier = Modifier.gap(2f).width(UiLength.Px(240f))) {
+        Column(modifier = Modifier.gap(UiSpacing.XXS).width(UiLength.Percent(100f))) {
             for (action in EditorActions.all().filter { it.shortcut != null }) {
-                Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)) {
-                    Text(action.title, modifier = Modifier.textWrap(false))
-                    Text(action.shortcut!!.label, modifier = Modifier.textWrap(false).foreground(colors.accentHover))
-                }
+                ShortcutRow(action.title, action.shortcut!!.label)
             }
             for ((title, keys) in VIEWPORT_SHORTCUTS) {
-                Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)) {
-                    Text(title, modifier = Modifier.textWrap(false))
-                    Text(keys, modifier = Modifier.textWrap(false).foreground(colors.accentHover))
-                }
+                ShortcutRow(title, keys)
             }
         }
     }
@@ -424,11 +694,21 @@ private fun EditorDialogs() {
 
 private val VIEWPORT_SHORTCUTS = listOf(
     "Выбор / перемещение / поворот / масштаб" to "Q W E R",
+    "Добавить к выделению / убрать" to "Ctrl/Shift + ЛКМ",
+    "Выделение рамкой" to "ЛКМ по пустому месту + тянуть",
+    "Копия перетаскиванием" to "Alt + гизмо",
+    "Опустить на землю" to "End",
+    "Мировые / локальные оси" to "T",
+    "Скрыть / показать всё / изолировать" to "H / Alt+H / Shift+H",
+    "Игровой вид" to "G",
+    "Закладка камеры: перейти / сохранить" to "1–9 / Ctrl+1–9",
     "Полёт камеры" to "ПКМ + WASD",
     "Фокус на выделенном" to "F",
     "Камера к игроку" to "Home",
     "Удалить выделенное" to "Del",
     "Закрыть меню / палитру / редактор" to "Esc",
+    "Сохранить ассет / закрыть вкладку" to "Ctrl+S / Ctrl+W",
+    "Следующая вкладка" to "Ctrl+Tab",
 )
 
 const val MENU_BAR_HEIGHT = 22f

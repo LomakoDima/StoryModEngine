@@ -34,7 +34,7 @@ public final class GizmoEventHooks {
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_WEATHER) {
-            PropGizmo.INSTANCE.captureCamera(event.getPoseStack().last().pose(), event.getProjectionMatrix(), event.getCamera().getPosition());
+            if (!com.dimalab.storymodengine.client.editor.viewport.CameraPreview.getRendering()) PropGizmo.INSTANCE.captureCamera(event.getPoseStack().last().pose(), event.getProjectionMatrix(), event.getCamera().getPosition());
         }
     }
 

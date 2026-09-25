@@ -181,7 +181,7 @@ object SmeUiRenderer {
         val rect = node.layoutRect
         flushRects(graphics)
 
-        val guiScale = Minecraft.getInstance().window.guiScale.toFloat()
+        val guiScale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
         val pose = graphics.pose().last().pose()
         val extent = targetExtent(pose, rect.x, rect.y, rect.width, rect.height)
 
@@ -222,7 +222,7 @@ object SmeUiRenderer {
         val rect = node.layoutRect
         flushRects(graphics)
 
-        val guiScale = Minecraft.getInstance().window.guiScale.toFloat()
+        val guiScale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
         val bleed = if (style.blurRadius > 0f && UiBlur.isAvailable()) ceil(style.blurRadius * 3f) else 0f
         val layerX = rect.x - bleed
         val layerY = rect.y - bleed
@@ -659,7 +659,7 @@ object SmeUiRenderer {
         val rect = node.layoutRect
         flushRects(graphics)
 
-        val guiScale = Minecraft.getInstance().window.guiScale.toFloat()
+        val guiScale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
         val sigma = radius / 2f
         val bleed = ceil(sigma * 3f + 1f)
         val layerX = rect.x - bleed
@@ -831,7 +831,70 @@ object SmeUiRenderer {
         canvas.pointerX = (local?.x ?: -1e6f) - box.x
         canvas.pointerY = (local?.y ?: -1e6f) - box.y
         canvas.hovered = node.hovered
+        canvas.scene3DHook = { x, y, w, h, render -> drawScene3D(graphics, UiRect(x, y, w, h), render) }
         canvas.draw()
+    }
+
+    private fun drawScene3D(graphics: GuiGraphics, box: UiRect, render: (Int, Int) -> Unit) {
+        flushRects(graphics)
+        val extent = targetExtent(graphics.pose().last().pose(), box.x, box.y, box.width, box.height)
+        val guiScale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
+        val parentLayer = layerStack.lastOrNull()
+        val mainTarget = Minecraft.getInstance().mainRenderTarget
+        val targetWidth = parentLayer?.width ?: mainTarget.width
+        val targetHeight = parentLayer?.height ?: mainTarget.height
+        val left = floor(extent[0] * guiScale).toInt()
+        val top = floor(extent[1] * guiScale).toInt()
+        val right = ceil(extent[2] * guiScale).toInt()
+        val bottom = ceil(extent[3] * guiScale).toInt()
+        val width = right - left
+        val height = bottom - top
+        if (width <= 0 || height <= 0) return
+        var clip = intArrayOf(left.coerceIn(0, targetWidth), top.coerceIn(0, targetHeight), right.coerceIn(0, targetWidth), bottom.coerceIn(0, targetHeight))
+        scissorStack.lastOrNull()?.let { outer ->
+            clip = intArrayOf(maxOf(clip[0], outer[0]), maxOf(clip[1], outer[1]), minOf(clip[2], outer[2]), minOf(clip[3], outer[3]))
+        }
+        if (clip[2] <= clip[0] || clip[3] <= clip[1]) return
+        val scissorWasEnabled = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)
+        val previousBox = IntArray(4)
+        if (scissorWasEnabled) GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, previousBox)
+        val depthWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST)
+        GlStateManager._enableScissorTest()
+        GlStateManager._scissorBox(clip[0], targetHeight - clip[3], clip[2] - clip[0], clip[3] - clip[1])
+        GlStateManager._depthMask(true)
+        GlStateManager._clearDepth(1.0)
+        GlStateManager._clear(GL11.GL_DEPTH_BUFFER_BIT, false)
+        RenderSystem.viewport(left, targetHeight - bottom, width, height)
+        RenderSystem.backupProjectionMatrix()
+        val modelView = RenderSystem.getModelViewStack()
+        modelView.pushPose()
+        modelView.setIdentity()
+        RenderSystem.applyModelViewMatrix()
+        val fogStart = RenderSystem.getShaderFogStart()
+        val fogEnd = RenderSystem.getShaderFogEnd()
+        RenderSystem.setShaderFogStart(Float.MAX_VALUE)
+        RenderSystem.setShaderFogEnd(Float.MAX_VALUE)
+        try {
+            RenderSystem.enableDepthTest()
+            render(width, height)
+        } finally {
+            RenderSystem.setShaderFogStart(fogStart)
+            RenderSystem.setShaderFogEnd(fogEnd)
+            modelView.popPose()
+            RenderSystem.applyModelViewMatrix()
+            RenderSystem.restoreProjectionMatrix()
+            RenderSystem.viewport(0, 0, targetWidth, targetHeight)
+            if (depthWasEnabled) RenderSystem.enableDepthTest() else RenderSystem.disableDepthTest()
+            RenderSystem.enableBlend()
+            RenderSystem.defaultBlendFunc()
+            RenderSystem.enableCull()
+            if (scissorWasEnabled) {
+                GlStateManager._scissorBox(previousBox[0], previousBox[1], previousBox[2], previousBox[3])
+            } else {
+                GlStateManager._disableScissorTest()
+            }
+            Lighting.setupFor3DItems()
+        }
     }
 
     private fun contentBox(node: UiNode, style: UiComputedStyle): UiRect? {
@@ -989,7 +1052,7 @@ object SmeUiRenderer {
 
     private fun clearDepthUnder(graphics: GuiGraphics, box: UiRect) {
         val extent = targetExtent(graphics.pose().last().pose(), box.x, box.y, box.width, box.height)
-        val guiScale = Minecraft.getInstance().window.guiScale.toFloat()
+        val guiScale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
         val parentLayer = layerStack.lastOrNull()
         val mainTarget = Minecraft.getInstance().mainRenderTarget
         val targetWidth = parentLayer?.width ?: mainTarget.width
@@ -1021,7 +1084,7 @@ object SmeUiRenderer {
     private fun pushScissor(graphics: GuiGraphics, rect: UiRect) {
         flushRects(graphics)
         val extent = targetExtent(graphics.pose().last().pose(), rect.x, rect.y, rect.width, rect.height)
-        val guiScale = Minecraft.getInstance().window.guiScale.toFloat()
+        val guiScale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
         var left = floor(extent[0] * guiScale).toInt()
         var top = floor(extent[1] * guiScale).toInt()
         var right = ceil(extent[2] * guiScale).toInt()

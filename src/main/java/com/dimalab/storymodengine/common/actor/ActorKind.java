@@ -32,7 +32,14 @@ public enum ActorKind {
     WAYPOINT("waypoint", "Точка пути", "pin", 0xFFF0B84A, List.of(
             ActorProp.string("next", "Следующая точка", ""))),
     CAMERA("camera", "Камера", "camera", 0xFF5B9BF0, List.of(
-            ActorProp.decimal("fov", "Угол обзора", 70.0, 10.0, 140.0)));
+            ActorProp.decimal("fov", "Угол обзора", 70.0, 10.0, 140.0))),
+    VFX("vfx", "VFX", "star_filled", 0xFFFF8FD8, List.of(
+            ActorProp.vfx("effect", "Эффект", "storymodengine:fire"),
+            ActorProp.bool("enabled", "Включён", true),
+            ActorProp.choice("mode", "Режим", "always", List.of("always", "interval", "script")),
+            ActorProp.decimal("interval", "Интервал, с", 3.0, 0.2, 600.0),
+            ActorProp.decimal("range", "Дальность", 96.0, 8.0, 256.0),
+            ActorProp.params("params", "Параметры эффекта")));
 
     private final String id;
     private final String title;
@@ -84,7 +91,7 @@ public enum ActorKind {
     }
 
     public boolean isNamedPoint() {
-        return this == ZONE || this == TRIGGER || this == WAYPOINT || this == CAMERA;
+        return this == ZONE || this == TRIGGER || this == WAYPOINT || this == CAMERA || this == VFX;
     }
 
     public CompoundTag defaults() {

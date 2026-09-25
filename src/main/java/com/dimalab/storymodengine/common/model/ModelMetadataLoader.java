@@ -31,7 +31,7 @@ public final class ModelMetadataLoader {
             }
             return new ModelMetadata(parseRig(source, root), parseFacing(source, root), parseAliases(source, root),
                     parseSkinMaterialIndex(source, root), parseAnimationController(root), parseDisableCulling(root),
-                    parseHitboxExcludeNodes(source, root), parseForceRenderPath(source, root));
+                    parseHitboxExcludeNodes(source, root), parseForceRenderPath(source, root), parseEvents(source, root));
         } catch (Exception e) {
             EngineLog.channel("Model").error("Failed to parse metadata for " + source + " — the model will load without it", e);
             return ModelMetadata.EMPTY;
@@ -130,6 +130,76 @@ public final class ModelMetadataLoader {
             EngineLog.channel("Model").warn("{}: unknown forceRenderPath '{}' — expected pipeline/batching; using the automatic heuristic", source, raw);
             return null;
         }
+    }
+
+    private static Map<String, List<AnimationEventDef>> parseEvents(ResourceLocation source, JsonObject root) {
+        if (!root.has("events") || !root.get("events").isJsonObject()) {
+            return Map.of();
+        }
+        JsonObject events = root.getAsJsonObject("events");
+        Map<String, List<AnimationEventDef>> parsed = new LinkedHashMap<>();
+        for (String clip : events.keySet()) {
+            JsonElement value = events.get(clip);
+            if (!value.isJsonArray()) {
+                EngineLog.channel("Model").warn("{}: events.{} must be an array of events — ignoring", source, clip);
+                continue;
+            }
+            List<AnimationEventDef> list = new ArrayList<>();
+            int index = 0;
+            for (JsonElement element : value.getAsJsonArray()) {
+                try {
+                    list.add(parseEvent(element.getAsJsonObject()));
+                } catch (Exception e) {
+                    EngineLog.channel("Model").warn("{}: events.{}[{}] is invalid ({}) — skipped", source, clip, index, e.getMessage());
+                }
+                index++;
+            }
+            if (!list.isEmpty()) {
+                list.sort((a, b) -> Float.compare(a.time(), b.time()));
+                parsed.put(clip, List.copyOf(list));
+            }
+        }
+        EngineLog.channel("Model").debug("{}: animation events for {} clip(s)", source, parsed.size());
+        return Map.copyOf(parsed);
+    }
+
+    private static AnimationEventDef parseEvent(JsonObject event) {
+        float time = GsonHelper.getAsFloat(event, "time");
+        String vfx = GsonHelper.getAsString(event, "vfx", null);
+        String sound = GsonHelper.getAsString(event, "sound", null);
+        if (vfx == null && sound == null) {
+            throw new IllegalArgumentException("an event needs \"vfx\" or \"sound\"");
+        }
+        float ox = 0f;
+        float oy = 0f;
+        float oz = 0f;
+        if (event.has("offset")) {
+            JsonArray offset = GsonHelper.getAsJsonArray(event, "offset");
+            ox = offset.get(0).getAsFloat();
+            oy = offset.get(1).getAsFloat();
+            oz = offset.get(2).getAsFloat();
+        }
+        Map<String, Double> params = new LinkedHashMap<>();
+        if (event.has("params")) {
+            JsonObject object = GsonHelper.getAsJsonObject(event, "params");
+            for (String key : object.keySet()) {
+                JsonElement param = object.get(key);
+                if (param.isJsonPrimitive() && param.getAsJsonPrimitive().isString()) {
+                    String raw = param.getAsString().replace("#", "");
+                    long argb = Long.parseLong(raw, 16);
+                    if (raw.length() == 6) {
+                        argb |= 0xFF000000L;
+                    }
+                    params.put(key, (double) (int) argb);
+                } else {
+                    params.put(key, param.getAsDouble());
+                }
+            }
+        }
+        return new AnimationEventDef(Math.max(0f, time), vfx, GsonHelper.getAsString(event, "bone", null),
+                GsonHelper.getAsBoolean(event, "follow", false), GsonHelper.getAsFloat(event, "duration", 0f),
+                ox, oy, oz, Map.copyOf(params), sound,
+                GsonHelper.getAsFloat(event, "volume", 1f), GsonHelper.getAsFloat(event, "pitch", 1f));
     }
 
     private static Map<String, String> parseAliases(ResourceLocation source, JsonObject root) {

@@ -1,0 +1,172 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "color": "#7A0A0A"
+  },
+  "cull": {
+    "distance": 48
+  },
+  "emitters": [
+    {
+      "name": "drops",
+      "duration": 0.15,
+      "max": 120,
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": "=26 * $intensity"
+          }
+        ]
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.15,
+        "offset": [
+          0,
+          1.1,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          4,
+          6
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            1.2,
+            3.2
+          ],
+          "add": [
+            0,
+            1.5,
+            0
+          ]
+        },
+        "size": [
+          0.05,
+          0.1
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "gravity",
+          "strength": 16
+        },
+        {
+          "type": "drag",
+          "amount": 0.5
+        },
+        {
+          "type": "collision",
+          "mode": "stop"
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.01,
+              1
+            ],
+            [
+              0.8,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/droplet",
+        "blend": "alpha",
+        "align": "velocity",
+        "stretch": 0.04
+      }
+    },
+    {
+      "name": "mist",
+      "duration": 0.1,
+      "max": 30,
+      "spawn": {
+        "bursts": [
+          {
+            "time": 0,
+            "count": "=10 * $intensity"
+          }
+        ]
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.2,
+        "offset": [
+          0,
+          1.1,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          0.3,
+          0.6
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            0.5,
+            1.2
+          ]
+        },
+        "size": [
+          0.25,
+          0.4
+        ],
+        "color": "$color",
+        "alpha": 0.5
+      },
+      "modules": [
+        {
+          "type": "size_over_life",
+          "curve": [
+            [
+              0,
+              0.5
+            ],
+            [
+              1,
+              1.4
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/soft_glow",
+        "blend": "alpha"
+      }
+    }
+  ]
+}

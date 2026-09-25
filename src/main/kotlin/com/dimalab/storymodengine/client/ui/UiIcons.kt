@@ -6,7 +6,15 @@ import com.google.gson.JsonParser
 import net.minecraft.client.Minecraft
 import net.minecraft.resources.ResourceLocation
 
-class UiIconRegion(val atlas: String, val u0: Float, val v0: Float, val u1: Float, val v1: Float)
+class UiIconRegion(
+    val atlas: String,
+    val u0: Float,
+    val v0: Float,
+    val u1: Float,
+    val v1: Float,
+    val sdf: Boolean = false,
+    val unitRange: Float = 0f,
+)
 
 object UiIcons {
 
@@ -40,6 +48,9 @@ object UiIcons {
                 val columns = json.get("columns").asInt
                 val width = json.get("width").asFloat
                 val height = json.get("height").asFloat
+                val sdf = json.has("sdf") && json.get("sdf").asBoolean
+                val rangePx = if (json.has("range")) json.get("range").asFloat else 0f
+                val unitRange = if (sdf && width > 0f) rangePx / width else 0f
                 val texture = "${location.namespace}:${location.path}.png"
                 val regions = HashMap<String, UiIconRegion>()
                 for ((name, element) in json.getAsJsonObject("icons").entrySet()) {
@@ -47,7 +58,11 @@ object UiIcons {
                     val x = (index % columns) * cell
                     val y = (index / columns) * cell
                     val key = if (prefix.isEmpty() || prefix == "storymodengine") name else "$prefix:$name"
-                    regions[key] = UiIconRegion(texture, x / width, y / height, (x + cell) / width, (y + cell) / height)
+                    regions[key] = UiIconRegion(
+                        texture,
+                        x / width, y / height, (x + cell) / width, (y + cell) / height,
+                        sdf, unitRange,
+                    )
                 }
                 loaded += Atlas(texture, regions)
             } catch (e: Exception) {
@@ -76,9 +91,23 @@ object UiIcons {
     }
 }
 
-fun UiCanvas.icon(name: String, x: Float, y: Float, size: Float, color: Int = 0xFFFFFFFF.toInt()): Boolean {
+fun UiCanvas.icon(
+    name: String,
+    x: Float,
+    y: Float,
+    size: Float,
+    color: Int = 0xFFFFFFFF.toInt(),
+    bold: Float = 0f,
+): Boolean {
     val region = UiIcons.region(name) ?: return false
     UiIcons.ensureLinear(region.atlas)
+    if (region.sdf) {
+        return sdfRegion(
+            region.atlas, x, y, size, size,
+            region.u0, region.v0, region.u1, region.v1,
+            region.unitRange, color, bold,
+        )
+    }
     imageRegion(region.atlas, x, y, size, size, region.u0, region.v0, region.u1, region.v1, color)
     return true
 }

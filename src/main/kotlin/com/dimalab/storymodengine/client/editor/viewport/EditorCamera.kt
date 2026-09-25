@@ -157,6 +157,24 @@ object EditorCamera {
         focusStart = System.nanoTime()
     }
 
+    fun pose(): Triple<Vec3, Float, Float> {
+        if (camera != null) return Triple(eye, yaw, pitch)
+        val view = Minecraft.getInstance().gameRenderer.mainCamera
+        return Triple(view.position, view.yRot, view.xRot)
+    }
+
+    fun flyTo(target: Vec3, targetYaw: Float, targetPitch: Float) {
+        ensureActive() ?: return
+        endFly()
+        focusFrom = eye
+        focusTo = target
+        focusYawFrom = yaw
+        focusPitchFrom = pitch
+        focusYawTo = yaw + Mth.wrapDegrees(targetYaw - yaw)
+        focusPitchTo = targetPitch.coerceIn(-90f, 90f)
+        focusStart = System.nanoTime()
+    }
+
     fun lookFrom(position: Vec3, viewYaw: Float, viewPitch: Float) {
         ensureActive() ?: return
         endFly()

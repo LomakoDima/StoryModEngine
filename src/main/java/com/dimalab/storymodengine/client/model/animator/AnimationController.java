@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.model.animator;
 
+import com.dimalab.storymodengine.client.model.AnimationEvents;
 import com.dimalab.storymodengine.client.model.AnimationPose;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimEvalContext;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimExpr;
@@ -127,6 +128,8 @@ public final class AnimationController {
         ClipPlayback.WrappedTime result = ClipPlayback.wrapTime(rawTime, animation.duration(), state.playMode(), previousReversed);
         stateTimes.put(state.id(), result.time());
         stateReversed.put(state.id(), result.reversed());
+        AnimationEvents.scan(context, state.animation(), previousTime, rawTime, result.time(), animation.duration(),
+                state.playMode() == AnimationPlayMode.LOOP);
 
         return AnimationPose.sample(animation, result.sampleTime(), allowed);
     }

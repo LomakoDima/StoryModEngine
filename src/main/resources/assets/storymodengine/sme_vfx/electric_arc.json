@@ -1,0 +1,116 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "color": "#7AD7FF"
+  },
+  "cull": {
+    "distance": 64
+  },
+  "emitters": [
+    {
+      "name": "sparks",
+      "loop": true,
+      "duration": 1.0,
+      "max": 300,
+      "spawn": {
+        "rate": "=90 * $intensity * (0.4 + 0.6 * pulse(t, 0.23))"
+      },
+      "shape": {
+        "type": "sphere",
+        "radius": 0.5,
+        "offset": [
+          0,
+          1,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": [
+          0.08,
+          0.2
+        ],
+        "velocity": {
+          "direction": "random",
+          "speed": [
+            5,
+            10
+          ]
+        },
+        "size": [
+          0.03,
+          0.05
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "noise",
+          "strength": 60,
+          "frequency": 3,
+          "speed": 6
+        },
+        {
+          "type": "speed_limit",
+          "max": 12,
+          "min": 4
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/spark",
+        "blend": "additive",
+        "emissive": true,
+        "align": "velocity",
+        "stretch": 0.04
+      }
+    },
+    {
+      "name": "glow",
+      "loop": true,
+      "duration": 1.0,
+      "max": 10,
+      "space": "local",
+      "spawn": {
+        "rate": 8
+      },
+      "shape": {
+        "type": "point",
+        "offset": [
+          0,
+          1,
+          0
+        ]
+      },
+      "init": {
+        "lifetime": 0.25,
+        "size": [
+          0.9,
+          1.3
+        ],
+        "color": "$color",
+        "alpha": "=0.3 + 0.4 * rand"
+      },
+      "modules": [
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/soft_glow",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

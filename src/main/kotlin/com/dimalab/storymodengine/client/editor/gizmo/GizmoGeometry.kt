@@ -80,10 +80,10 @@ object GizmoGeometry {
     private const val AXIS_WIDTH = 1.3f
     private const val RING_WIDTH = 1.3f
 
-    fun buildHandles(translation: Vec3, rotation: Quaternionf, mode: GizmoEditMode, cullRings: Boolean = true): List<GizmoHandle> {
+    fun buildHandles(translation: Vec3, rotation: Quaternionf, mode: GizmoEditMode, cullRings: Boolean = true, basisOverride: Quaternionf? = null): List<GizmoHandle> {
         val projector = WorldToScreenProjector
         val origin = translation
-        val basis = if (mode == GizmoEditMode.TRANSLATE) Quaternionf() else rotation
+        val basis = basisOverride ?: if (mode == GizmoEditMode.TRANSLATE) Quaternionf() else rotation
         val ax = Vector3f(1f, 0f, 0f).rotate(basis)
         val ay = Vector3f(0f, 1f, 0f).rotate(basis)
         val az = Vector3f(0f, 0f, 1f).rotate(basis)

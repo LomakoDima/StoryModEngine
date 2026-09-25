@@ -80,7 +80,7 @@ object AssetPreviews {
         val width = resolved.width
         val height = resolved.height
         var info = TextureInfo(width, height, width, height, listOf(0 to 1), false)
-        if (entry.animated) {
+        if (entry.kind == AssetKind.TEXTURE) {
             try {
                 val resource = Minecraft.getInstance().resourceManager.getResource(entry.id).orElse(null)
                 val section = resource?.metadata()?.getSection(AnimationMetadataSection.SERIALIZER)?.orElse(null)
@@ -102,7 +102,23 @@ object AssetPreviews {
         return info
     }
 
+    fun sequencePosition(entry: AssetEntry, nanos: Long, positionOverride: Int? = null): Int {
+        if (entry.frames.isEmpty()) return 0
+        if (positionOverride != null) return positionOverride.coerceIn(0, entry.frames.lastIndex)
+        return ((nanos / 125_000_000L) % entry.frames.size).toInt()
+    }
+
     fun drawTexture(canvas: UiCanvas, entry: AssetEntry, x: Float, y: Float, w: Float, h: Float, positionOverride: Int? = null) {
+        if (entry.sequence) {
+            val frame = entry.frames[sequencePosition(entry, canvas.frameNanos, positionOverride)]
+            val resolved = UiImageTextures.resolve(frame.toString())
+            val aspect = if (resolved == null || resolved.height == 0) 1f else resolved.width / resolved.height.toFloat()
+            var drawW = w
+            var drawH = h
+            if (aspect > 1f) drawH = w / aspect else drawW = h * aspect
+            canvas.imageRegion(frame.toString(), x + (w - drawW) / 2f, y + (h - drawH) / 2f, drawW, drawH, 0f, 0f, 1f, 1f)
+            return
+        }
         val info = texture(entry) ?: return
         val frame = if (positionOverride != null) info.frameAtPosition(positionOverride) else info.frameAt(canvas.frameNanos)
         val column = frame % info.columns
@@ -137,6 +153,22 @@ object AssetPreviews {
         manager.play(instance)
         playing = instance
         playingKey = entry.key
+    }
+
+    fun playFile(file: ResourceLocation, key: String, volume: Float = 1f, pitch: Float = 1f) {
+        stopSound()
+        val instance = FileSoundInstance(file, volume, pitch)
+        Minecraft.getInstance().soundManager.play(instance)
+        playing = instance
+        playingKey = key
+    }
+
+    fun playEvent(event: ResourceLocation, key: String, volume: Float = 1f, pitch: Float = 1f) {
+        stopSound()
+        val instance = SimpleSoundInstance.forUI(SoundEvent.createVariableRangeEvent(event), pitch, volume)
+        Minecraft.getInstance().soundManager.play(instance)
+        playing = instance
+        playingKey = key
     }
 
     fun isPlaying(): Boolean {

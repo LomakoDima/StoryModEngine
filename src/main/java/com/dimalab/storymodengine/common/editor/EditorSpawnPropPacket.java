@@ -42,6 +42,6 @@ public record EditorSpawnPropPacket(String model, double x, double y, double z, 
         prop.setModelRotation(rotation);
         prop.setModelScale(scale);
         level.addFreshEntity(prop);
-        Network.sendToPlayer(sender, new EditorSpawnedPacket(prop.getId(), model, select));
+        Network.sendToPlayer(sender, new EditorSpawnedPacket(prop.getId(), prop.getUUID(), model, select));
     }
 }

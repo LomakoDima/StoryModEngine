@@ -103,6 +103,8 @@ fun Modifier.maxSize(maxWidth: Float? = null, maxHeight: Float? = null): Modifie
     this then StylePropModifier { maxWidth?.let { w -> it.maxWidth = w }; maxHeight?.let { h -> it.maxHeight = h } }
 fun Modifier.aspectRatio(value: Float): Modifier = this then StylePropModifier { it.aspectRatio = value }
 fun Modifier.grow(value: Float = 1f): Modifier = this then StylePropModifier { it.grow = value }
+
+fun Modifier.shrink(enabled: Boolean = true): Modifier = this then StylePropModifier { it.shrink = enabled }
 fun Modifier.position(x: Float, y: Float): Modifier = this then StylePropModifier { it.positionX = x; it.positionY = y }
 fun Modifier.layer(value: Int): Modifier = this then StylePropModifier { it.layer = value }
 
@@ -124,6 +126,12 @@ fun Modifier.align(horizontal: UiAlign, vertical: UiAlign): Modifier =
     this then StylePropModifier { it.alignSelfHorizontal = horizontal; it.alignSelfVertical = vertical }
 fun Modifier.alignItems(horizontal: UiAlign, vertical: UiAlign): Modifier =
     this then StylePropModifier { it.alignItemsHorizontal = horizontal; it.alignItemsVertical = vertical }
+fun Modifier.alignItemsX(horizontal: UiAlign): Modifier =
+    this then StylePropModifier { it.alignItemsHorizontal = horizontal }
+fun Modifier.alignItemsY(vertical: UiAlign): Modifier =
+    this then StylePropModifier { it.alignItemsVertical = vertical }
+fun Modifier.centerItems(): Modifier =
+    this then StylePropModifier { it.alignItemsHorizontal = UiAlign.CENTER; it.alignItemsVertical = UiAlign.CENTER }
 
 fun Modifier.background(color: Int): Modifier = this then StylePropModifier { it.backgroundColor = color }
 
@@ -209,6 +217,7 @@ fun Modifier.focus(): Modifier = focusable()
 
 fun Modifier.autoFocus(enabled: Boolean = true): Modifier = this then StylePropModifier { it.autoFocus = enabled }
 fun Modifier.focusScope(): Modifier = this then StylePropModifier { it.focusScope = true }
+fun Modifier.captureTab(enabled: Boolean = true): Modifier = this then StylePropModifier { it.captureTab = enabled }
 fun Modifier.modal(enabled: Boolean = true): Modifier = this then StylePropModifier { it.modal = enabled }
 fun Modifier.onFocus(handler: () -> Unit): Modifier = this then EventPropModifier { it.onFocus.add(handler) }
 fun Modifier.onUnfocus(handler: () -> Unit): Modifier = this then EventPropModifier { it.onUnfocus.add(handler) }

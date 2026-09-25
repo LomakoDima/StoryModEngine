@@ -23,6 +23,11 @@ enum class AssetKind(val title: String, val icon: String) {
     SOUND_EVENT("Звуковое событие", "sound_event"),
     SOUND_FILE("Звук", "sound"),
     MODEL("Модель", "model"),
+    PREFAB("Префаб", "objects"),
+    VFX("VFX-эффект", "star_filled"),
+    STRUCTURE("Постройка", "home"),
+    FEATURE("Ландшафт", "objects"),
+    WORLD_STRUCTURE("Структура мира", "zone"),
     ITEM("Предмет", "item"),
     BLOCK("Блок", "block"),
     FONT("Шрифт", "font"),
@@ -45,9 +50,10 @@ class AssetEntry(
     val packId: String,
     val name: String,
     val folderKey: String,
-    val animated: Boolean = false,
+    val frames: List<ResourceLocation> = emptyList(),
 ) {
-    val key: String = "${kind.name}|$id"
+    val key: String = if (frames.size > 1) "SEQ|$id" else "${kind.name}|$id"
+    val sequence: Boolean get() = frames.size > 1
 }
 
 class AssetFolder(val key: String, val name: String, val icon: String) {
@@ -66,6 +72,7 @@ class AssetSnapshot(val roots: List<AssetFolder>, val folders: Map<String, Asset
 object AssetIndex {
 
     const val FAVORITES_KEY = "★"
+    const val ALL_KEY = "all"
 
     var snapshot by mutableStateOf<AssetSnapshot?>(null)
         private set
@@ -75,14 +82,29 @@ object AssetIndex {
     val favorites = mutableStateListOf<String>()
     private var favoritesLoaded = false
 
+    val projectFolders = mutableStateListOf<String>()
+    private var projectFoldersLoaded = false
+
     private var generation = 0
 
     private val favoritesFile get() = FMLPaths.CONFIGDIR.get().resolve("storymodengine").resolve("editor_favorites.json")
 
+    private val projectFoldersFile get() = FMLPaths.CONFIGDIR.get().resolve("storymodengine").resolve("editor_folders.json")
+
     fun ensureBuilt() {
         loadFavorites()
+        loadProjectFolders()
         if (snapshot != null || building) return
         rebuild()
+    }
+
+    fun namespacePath(folderKey: String): String? =
+        if (folderKey.startsWith("ns:")) folderKey.removePrefix("ns:") else null
+
+    fun rememberProjectFolder(path: String) {
+        if (path in projectFolders) return
+        projectFolders.add(path)
+        saveProjectFolders()
     }
 
     @JvmStatic
@@ -92,14 +114,21 @@ object AssetIndex {
         building = false
         ModelPreviews.invalidate()
         AssetPreviews.invalidate()
+        WorldContent.invalidate()
+        com.dimalab.storymodengine.client.editor.assetedit.audio.OggWaveform.invalidate()
+        com.dimalab.storymodengine.client.editor.prefab.Prefabs.invalidate()
     }
 
     fun rebuild() {
+        loadProjectFolders()
         val minecraft = Minecraft.getInstance()
         val token = ++generation
         building = true
         val soundIds = minecraft.soundManager.availableSounds.toList()
-        CompletableFuture.supplyAsync { build(soundIds) }.whenComplete { result, error ->
+        val world = WorldContent.collect()
+        val folderPaths = projectFolders.toList()
+        val grouped = com.dimalab.storymodengine.client.editor.settings.EditorSettings.groupSequences
+        CompletableFuture.supplyAsync { build(soundIds, folderPaths, grouped, world) }.whenComplete { result, error ->
             minecraft.execute {
                 if (token != generation) return@execute
                 building = false
@@ -126,6 +155,8 @@ object AssetIndex {
         path.endsWith(".png") && path.startsWith("textures/") -> AssetKind.TEXTURE
         path.endsWith(".ogg") -> AssetKind.SOUND_FILE
         path.endsWith(".gltf") || path.endsWith(".glb") -> AssetKind.MODEL
+        path.startsWith("sme_prefabs/") && path.endsWith(".json") -> AssetKind.PREFAB
+        path.startsWith("sme_vfx/") && path.endsWith(".json") -> AssetKind.VFX
         path.startsWith("font/") && (path.endsWith(".json") || path.endsWith(".ttf") || path.endsWith(".otf")) -> AssetKind.FONT
         path.startsWith("fonts/") -> AssetKind.FONT
         path.startsWith("shaders/") -> AssetKind.SHADER
@@ -134,14 +165,19 @@ object AssetIndex {
         else -> AssetKind.OTHER
     }
 
-    private fun build(soundIds: List<ResourceLocation>): AssetSnapshot {
+    private fun build(soundIds: List<ResourceLocation>, folderPaths: List<String>, grouped: Boolean, world: WorldContentSnapshot): AssetSnapshot {
         val manager = Minecraft.getInstance().resourceManager
         val folders = HashMap<String, AssetFolder>()
         val all = ArrayList<AssetEntry>()
 
         val favoritesRoot = AssetFolder(FAVORITES_KEY, "Избранное", "star_filled")
         val modelsRoot = AssetFolder("models", "Модели SME", "model")
+        val prefabsRoot = AssetFolder("prefabs", "Префабы", "objects")
+        val vfxRoot = AssetFolder("vfx", "VFX", "star_filled")
         val soundsRoot = AssetFolder("sound_events", "Звуковые события", "sound_event")
+        val structuresRoot = AssetFolder("structures", "Постройки", "home")
+        val featuresRoot = AssetFolder("features", "Ландшафт", "objects")
+        val worldRoot = AssetFolder("world_structures", "Структуры мира", "zone")
         val itemsRoot = AssetFolder("items", "Предметы", "item")
         val blocksRoot = AssetFolder("blocks", "Блоки", "block")
         val filesRoot = TreeMap<String, AssetFolder>()
@@ -168,8 +204,7 @@ object AssetIndex {
             for (segment in segments.dropLast(1)) {
                 folder = folder.child(segment)
             }
-            val animated = kind == AssetKind.TEXTURE && files.containsKey(ResourceLocation(location.namespace, location.path + ".mcmeta"))
-            val entry = AssetEntry(location, kind, sourceOf(location.namespace, packId), packId, segments.last(), folder.key, animated)
+            val entry = AssetEntry(location, kind, sourceOf(location.namespace, packId), packId, segments.last(), folder.key)
             folder.assets += entry
             all += entry
             if (kind == AssetKind.MODEL) {
@@ -178,7 +213,18 @@ object AssetIndex {
                     modelsRoot.assets += model
                 }
             }
+            if (kind == AssetKind.VFX) {
+                vfxRoot.child(location.namespace, "folder").assets += AssetEntry(location, AssetKind.VFX, sourceOf(location.namespace, packId), packId,
+                    location.path.removePrefix("sme_vfx/").removeSuffix(".json"), vfxRoot.child(location.namespace, "folder").key)
+            }
+            if (kind == AssetKind.PREFAB) {
+                prefabsRoot.assets += AssetEntry(location, AssetKind.PREFAB, sourceOf(location.namespace, packId), packId, segments.last().removeSuffix(".json"), prefabsRoot.key)
+            }
         }
+
+        fillWorldRoot(structuresRoot, world.templates, AssetKind.STRUCTURE, all)
+        fillWorldRoot(featuresRoot, world.features, AssetKind.FEATURE, all)
+        fillWorldRoot(worldRoot, world.structures, AssetKind.WORLD_STRUCTURE, all)
 
         for (id in soundIds.sorted()) {
             val folder = soundsRoot.child(id.namespace, "folder")
@@ -197,16 +243,74 @@ object AssetIndex {
             all += entry
         }
 
-        val roots = listOf(favoritesRoot, modelsRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values
+        applyProjectFolders(filesRoot, folderPaths)
+        if (grouped) filesRoot.values.forEach { collapseSequences(it) }
+        val allRoot = AssetFolder(ALL_KEY, "Все", "content")
+        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
+            allRoot.folders[root.name] = root
+        }
+        val roots = listOf(favoritesRoot, allRoot)
         roots.forEach { register(it) }
         roots.forEach { countTotals(it) }
         return AssetSnapshot(roots, folders, all)
+    }
+
+    private fun applyProjectFolders(filesRoot: TreeMap<String, AssetFolder>, folderPaths: List<String>) {
+        for (key in folderPaths.sorted()) {
+            val parts = key.split('/')
+            if (parts.size < 2) continue
+            val namespace = parts[0]
+            val root = filesRoot.getOrPut(namespace) { AssetFolder("ns:$namespace", namespace, "content") }
+            var folder = root
+            for (segment in parts.drop(1)) folder = folder.child(segment)
+        }
+    }
+
+    private val SEQUENCE = Regex("^(.+?)_(\\d{1,4})\\.png$")
+
+    private fun collapseSequences(folder: AssetFolder) {
+        folder.folders.values.forEach { collapseSequences(it) }
+        val groups = LinkedHashMap<String, MutableList<AssetEntry>>()
+        for (entry in folder.assets) {
+            if (entry.kind != AssetKind.TEXTURE) continue
+            val match = SEQUENCE.find(entry.name) ?: continue
+            groups.getOrPut(match.groupValues[1]) { ArrayList() } += entry
+        }
+        val collapsed = ArrayList<AssetEntry>()
+        val removed = HashSet<String>()
+        for ((base, list) in groups) {
+            if (list.size < 3) continue
+            val sorted = list.sortedBy { SEQUENCE.find(it.name)!!.groupValues[2].toInt() }
+            val first = sorted.first()
+            collapsed += AssetEntry(first.id, first.kind, first.source, first.packId, base + ".png", folder.key, sorted.map { it.id })
+            sorted.forEach { removed += it.key }
+        }
+        if (collapsed.isEmpty()) return
+        val kept = folder.assets.filterTo(ArrayList()) { it.key !in removed }
+        kept += collapsed
+        kept.sortBy { it.name }
+        folder.assets.clear()
+        folder.assets.addAll(kept)
+    }
+
+    private fun fillWorldRoot(root: AssetFolder, ids: List<ResourceLocation>, kind: AssetKind, all: ArrayList<AssetEntry>) {
+        for (id in ids) {
+            var folder = root.child(id.namespace, "folder")
+            val segments = id.path.split('/')
+            for (segment in segments.dropLast(1)) folder = folder.child(segment)
+            val entry = AssetEntry(id, kind, sourceOf(id.namespace, ""), "", segments.last(), folder.key)
+            folder.assets += entry
+            all += entry
+        }
     }
 
     private fun countTotals(folder: AssetFolder): Int {
         folder.total = folder.assets.size + folder.folders.values.sumOf { countTotals(it) }
         return folder.total
     }
+
+    fun vfxEffectId(entry: AssetEntry): ResourceLocation? =
+        if (entry.kind == AssetKind.VFX) ResourceLocation.tryParse("${entry.id.namespace}:${entry.id.path.removePrefix("sme_vfx/").removeSuffix(".json")}") else null
 
     fun isFavorite(entry: AssetEntry): Boolean = entry.key in favorites
 
@@ -246,5 +350,31 @@ object AssetIndex {
         }
     }
 
-    private val DIRECTORIES = listOf("textures", "sounds", "storymodengine", "font", "fonts", "shaders", "lang", "models", "blockstates", "particles", "texts")
+    private fun loadProjectFolders() {
+        if (projectFoldersLoaded) return
+        projectFoldersLoaded = true
+        try {
+            val file = projectFoldersFile
+            if (!Files.exists(file)) return
+            val array = JsonParser.parseString(Files.readString(file)).asJsonArray
+            projectFolders.clear()
+            array.forEach { projectFolders.add(it.asString) }
+        } catch (e: Exception) {
+            EngineLog.channel("Editor").warn("Не удалось прочитать папки проекта: {}", e.toString())
+        }
+    }
+
+    private fun saveProjectFolders() {
+        try {
+            val file = projectFoldersFile
+            Files.createDirectories(file.parent)
+            val array = JsonArray()
+            projectFolders.forEach { array.add(it) }
+            Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(array))
+        } catch (e: Exception) {
+            EngineLog.channel("Editor").warn("Не удалось сохранить папки проекта: {}", e.toString())
+        }
+    }
+
+    private val DIRECTORIES = listOf("textures", "sounds", "storymodengine", "font", "fonts", "shaders", "lang", "models", "blockstates", "particles", "texts", "sme_prefabs", "sme_vfx")
 }

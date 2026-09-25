@@ -1,0 +1,95 @@
+{
+  "parameters": {
+    "intensity": 1.0,
+    "color": "#FF8A2A"
+  },
+  "cull": {
+    "distance": 64
+  },
+  "emitters": [
+    {
+      "name": "embers",
+      "loop": true,
+      "duration": 1.0,
+      "max": 200,
+      "spawn": {
+        "rate": "=14 * $intensity"
+      },
+      "shape": {
+        "type": "circle",
+        "radius": 0.6
+      },
+      "init": {
+        "lifetime": [
+          1.8,
+          3.2
+        ],
+        "velocity": {
+          "direction": "up",
+          "cone": 20,
+          "speed": [
+            0.8,
+            1.8
+          ]
+        },
+        "size": [
+          0.03,
+          0.06
+        ],
+        "color": "$color"
+      },
+      "modules": [
+        {
+          "type": "noise",
+          "strength": 1.4,
+          "frequency": 0.9,
+          "speed": 0.8
+        },
+        {
+          "type": "drag",
+          "amount": 0.5
+        },
+        {
+          "type": "color_over_life",
+          "gradient": [
+            [
+              0,
+              "#FFE9A0"
+            ],
+            [
+              0.4,
+              "#FFFFFF"
+            ],
+            [
+              1,
+              "#802010"
+            ]
+          ]
+        },
+        {
+          "type": "alpha_over_life",
+          "curve": [
+            [
+              0,
+              1
+            ],
+            [
+              0.7,
+              0.9
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "renderer": {
+        "type": "sprite",
+        "texture": "storymodengine:vfx/mote",
+        "blend": "additive",
+        "emissive": true
+      }
+    }
+  ]
+}

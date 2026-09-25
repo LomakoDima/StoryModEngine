@@ -65,6 +65,7 @@ public final class ModelInstance {
             animationsByName.put(clip.name(), clip);
         }
         this.poseTarget = new PoseTarget(nodesByIndex, animationsByName);
+        this.animContext.events = definition.metadata().events();
         if (definition.metadata().hasAnimationController()) {
             for (AnimatorLayerSpec spec : AnimatorPresets.get(definition.metadata().animationController())) {
                 animator.addLayer(AnimationLayer.forSpec(spec));
@@ -167,6 +168,13 @@ public final class ModelInstance {
         }
         animContext.deltaTime = deltaSeconds;
         animContext.time += deltaSeconds;
+        pose();
+    }
+
+    public void seek(float seconds) {
+        posedFrame = RenderFrameClock.currentFrame();
+        animContext.deltaTime = Math.max(0f, seconds);
+        animContext.time += animContext.deltaTime;
         pose();
     }
 

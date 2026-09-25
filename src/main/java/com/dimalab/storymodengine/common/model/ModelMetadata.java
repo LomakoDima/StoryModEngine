@@ -8,9 +8,9 @@ import java.util.Map;
 public record ModelMetadata(List<RigBone> rig, Facing facing, Map<String, String> aliases,
                              Integer skinMaterialIndex, String animationController,
                              boolean disableInstanceCulling, List<String> hitboxExcludeNodes,
-                             RenderPath forceRenderPath) {
+                             RenderPath forceRenderPath, Map<String, List<AnimationEventDef>> events) {
 
-    public static final ModelMetadata EMPTY = new ModelMetadata(List.of(), Facing.AUTO, Map.of(), null, null, false, List.of(), null);
+    public static final ModelMetadata EMPTY = new ModelMetadata(List.of(), Facing.AUTO, Map.of(), null, null, false, List.of(), null, Map.of());
 
     public static final String EXTENSION = ".smemeta";
 
@@ -38,6 +38,10 @@ public record ModelMetadata(List<RigBone> rig, Facing facing, Map<String, String
 
     public boolean hasHitboxExcludeNodes() {
         return !hitboxExcludeNodes.isEmpty();
+    }
+
+    public boolean hasEvents() {
+        return !events.isEmpty();
     }
 
     public boolean hasForceRenderPath() {

@@ -2,7 +2,7 @@ package com.dimalab.storymodengine.client.editor.dock
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dimalab.storymodengine.common.logging.EngineLog
@@ -21,6 +21,7 @@ class EditorPanel(
     val icon: String,
     val defaultDock: DockSide,
     val badge: (() -> Int)? = null,
+    val autoOpen: Boolean = true,
     val content: @Composable () -> Unit,
 )
 
@@ -36,79 +37,230 @@ object EditorPanels {
     fun all(): List<EditorPanel> = panels.values.toList()
 }
 
-class DockState(val side: DockSide) {
-    var size by mutableStateOf(defaultSize(side))
-    var collapsed by mutableStateOf(false)
-    val panels = mutableStateListOf<String>()
-    var active by mutableStateOf<String?>(null)
-
-    val visible: Boolean get() = panels.isNotEmpty()
-
-    companion object {
-        fun defaultSize(side: DockSide): Float = if (side == DockSide.BOTTOM) 140f else 200f
-    }
-}
-
 object EditorLayout {
 
-    val docks: Map<DockSide, DockState> = DockSide.values().associateWith { DockState(it) }
+    var root: DockNode by mutableStateOf(DockTree.group(listOf(DockTabs.VIEWPORT)))
+        private set
+
+    var maximized by mutableStateOf<DockGroup?>(null)
+    var locked by mutableStateOf(false)
+    var focused by mutableStateOf<DockGroup?>(null)
+    var revision by mutableStateOf(0)
+
+    val presets = mutableStateMapOf<String, JsonObject>()
 
     private var loaded = false
 
+    private const val LAYOUT_VERSION = 5
+
     private val file get() = FMLPaths.CONFIGDIR.get().resolve("storymodengine").resolve("editor_layout.json")
 
-    fun dock(side: DockSide): DockState = docks.getValue(side)
+    fun groups(): List<DockGroup> = DockTree.groups(root) + EditorWindows.windows.flatMap { DockTree.groups(it.root) }
 
-    fun dockOf(panelId: String): DockState? = docks.values.firstOrNull { panelId in it.panels }
+    fun groupOf(tabId: String): DockGroup? = groups().firstOrNull { tabId in it.tabs }
 
-    fun isOpen(panelId: String): Boolean = dockOf(panelId) != null
+    fun rootOf(group: DockGroup): DockNode {
+        if (DockTree.groups(root).any { it === group }) return root
+        return EditorWindows.windows.firstOrNull { window -> DockTree.groups(window.root).any { it === group } }?.root ?: root
+    }
 
-    fun open(panelId: String, side: DockSide? = null) {
-        val panel = EditorPanels.get(panelId) ?: return
-        val existing = dockOf(panelId)
-        val target = dock(side ?: existing?.side ?: panel.defaultDock)
-        if (existing != null && existing !== target) {
-            detach(existing, panelId)
-        }
-        if (panelId !in target.panels) target.panels.add(panelId)
-        target.active = panelId
-        target.collapsed = false
+    fun isOpen(tabId: String): Boolean = groupOf(tabId) != null
+
+    fun isFloating(tabId: String): Boolean =
+        EditorWindows.windows.any { window -> DockTree.groups(window.root).any { tabId in it.tabs } }
+
+    fun applyRoot(node: DockNode) {
+        root = node
+    }
+
+    fun touched() {
+        revision++
         save()
     }
 
-    fun close(panelId: String) {
-        val dock = dockOf(panelId) ?: return
-        detach(dock, panelId)
-        save()
+    fun focus(group: DockGroup) {
+        focused = group
     }
 
-    fun toggle(panelId: String) {
-        if (isOpen(panelId)) close(panelId) else open(panelId)
+    fun activate(tabId: String) {
+        val group = groupOf(tabId) ?: return
+        group.active = tabId
+        group.collapsed = false
+        focused = group
+        touched()
     }
 
-    fun move(panelId: String, side: DockSide) = open(panelId, side)
+    fun defaultGroup(): DockGroup {
+        val viewport = DockTree.find(root, DockTabs.VIEWPORT)
+        if (viewport != null) return viewport
+        val existing = DockTree.groups(root).firstOrNull()
+        if (existing != null) return existing
+        val fresh = DockTree.group(emptyList())
+        root = fresh
+        return fresh
+    }
 
-    private fun detach(dock: DockState, panelId: String) {
-        val index = dock.panels.indexOf(panelId)
-        dock.panels.remove(panelId)
-        if (dock.active == panelId) {
-            dock.active = dock.panels.getOrNull((index - 1).coerceAtLeast(0))
+    fun openTab(tabId: String, target: DockGroup? = null) {
+        if (!DockTabs.exists(tabId)) return
+        val existing = groupOf(tabId)
+        if (existing != null) {
+            activate(tabId)
+            return
         }
+        val group = target ?: sideGroupFor(tabId)
+        group.add(tabId)
+        focused = group
+        touched()
+    }
+
+    private fun sideGroupFor(tabId: String): DockGroup {
+        val panelId = DockTabs.panelId(tabId)
+        val panel = panelId?.let { EditorPanels.get(it) }
+        if (panel != null) {
+            val sibling = DockTree.groups(root).firstOrNull { group ->
+                group.tabs.any { other -> DockTabs.panelId(other)?.let { EditorPanels.get(it)?.defaultDock } == panel.defaultDock }
+            }
+            if (sibling != null) return sibling
+            val fresh = DockTree.group(emptyList())
+            root = DockTree.insert(defaultGroup(), zoneFor(panel.defaultDock), tabId, root)
+            return groupOf(tabId) ?: fresh
+        }
+        return defaultGroup()
+    }
+
+    private fun zoneFor(side: DockSide): DockZone = when (side) {
+        DockSide.LEFT -> DockZone.LEFT
+        DockSide.RIGHT -> DockZone.RIGHT
+        DockSide.BOTTOM -> DockZone.BOTTOM
+    }
+
+    fun closeTab(tabId: String) {
+        val group = groupOf(tabId) ?: return
+        if (tabId in group.pinned) return
+        group.remove(tabId)
+        DockTabs.documentKey(tabId)?.let { com.dimalab.storymodengine.client.editor.assetedit.AssetDocuments.release(it) }
+        cleanup(group)
+        touched()
+    }
+
+    fun moveTab(tabId: String, target: DockGroup, zone: DockZone) {
+        val source = groupOf(tabId) ?: return
+        if (source === target && zone == DockZone.CENTER) return
+        source.remove(tabId)
+        val container = rootOf(target)
+        val updated = DockTree.insert(target, zone, tabId, container)
+        assignRoot(container, updated)
+        cleanup(source)
+        focused = groupOf(tabId)
+        touched()
+    }
+
+    fun splitGroup(group: DockGroup, tabId: String, zone: DockZone) = moveTab(tabId, group, zone)
+
+    private fun assignRoot(previous: DockNode, updated: DockNode) {
+        if (previous === updated) return
+        if (previous === root) {
+            root = updated
+            return
+        }
+        EditorWindows.windows.firstOrNull { it.root === previous }?.let { it.root = updated }
+    }
+
+    fun cleanup(group: DockGroup) {
+        if (!group.isEmpty) return
+        if (maximized === group) maximized = null
+        if (focused === group) focused = null
+        val container = rootOf(group)
+        val updated = DockTree.detach(group, container)
+        assignRoot(container, updated)
+        EditorWindows.dropEmpty()
+    }
+
+    fun toggle(tabId: String) {
+        if (isOpen(tabId)) closeTab(tabId) else openTab(tabId)
+    }
+
+    fun togglePinned(tabId: String) {
+        val group = groupOf(tabId) ?: return
+        if (tabId in group.pinned) group.pinned.remove(tabId) else group.pinned.add(tabId)
+        touched()
+    }
+
+    fun toggleCollapsed(group: DockGroup) {
+        group.collapsed = !group.collapsed
+        touched()
+    }
+
+    fun toggleMaximized(group: DockGroup) {
+        maximized = if (maximized === group) null else group
+        touched()
+    }
+
+    fun toggleLocked() {
+        locked = !locked
+        touched()
+    }
+
+    fun closeOthers(tabId: String) {
+        val group = groupOf(tabId) ?: return
+        for (other in group.tabs.toList()) {
+            if (other != tabId && other !in group.pinned) closeTab(other)
+        }
+    }
+
+    fun float(tabId: String, x: Float? = null, y: Float? = null) {
+        val source = groupOf(tabId) ?: return
+        source.remove(tabId)
+        EditorWindows.openWith(tabId, x, y)
+        cleanup(source)
+        touched()
+    }
+
+    fun dockBack(tabId: String) {
+        val source = groupOf(tabId) ?: return
+        source.remove(tabId)
+        defaultGroup().add(tabId)
+        cleanup(source)
+        EditorWindows.dropEmpty()
+        touched()
+    }
+
+    fun openPanel(panelId: String) = openTab(DockTabs.panel(panelId))
+
+    fun closePanel(panelId: String) = closeTab(DockTabs.panel(panelId))
+
+    fun togglePanel(panelId: String) = toggle(DockTabs.panel(panelId))
+
+    fun isPanelOpen(panelId: String): Boolean = isOpen(DockTabs.panel(panelId))
+
+    fun applyTree(node: DockNode) {
+        maximized = null
+        focused = null
+        EditorWindows.windows.clear()
+        root = DockTree.prune(node) { DockTabs.exists(it) }
+        ensureViewport()
+        ensureKnownPanels()
+        touched()
     }
 
     fun reset() {
-        for (dock in docks.values) {
-            dock.panels.clear()
-            dock.active = null
-            dock.collapsed = false
-            dock.size = DockState.defaultSize(dock.side)
+        applyTree(DockPresets.defaultTree())
+    }
+
+    private fun ensureViewport() {
+        if (DockTree.find(root, DockTabs.VIEWPORT) == null) {
+            defaultGroup().add(DockTabs.VIEWPORT)
         }
+    }
+
+    private fun ensureKnownPanels(known: Set<String> = emptySet()) {
+        val present = DockTree.tabs(root).toMutableSet()
+        for (window in EditorWindows.windows) present.addAll(DockTree.tabs(window.root))
         for (panel in EditorPanels.all()) {
-            val dock = dock(panel.defaultDock)
-            dock.panels.add(panel.id)
-            if (dock.active == null) dock.active = panel.id
+            val tabId = DockTabs.panel(panel.id)
+            if (tabId in present || panel.id in known || !panel.autoOpen) continue
+            root = DockTree.insert(defaultGroup(), zoneFor(panel.defaultDock), tabId, root)
         }
-        save()
     }
 
     fun ensureLoaded() {
@@ -116,59 +268,99 @@ object EditorLayout {
         loaded = true
         try {
             if (Files.exists(file)) {
-                val root = JsonParser.parseString(Files.readString(file)).asJsonObject
-                val seen = HashSet<String>()
-                for (dock in docks.values) {
-                    val entry = root.getAsJsonObject(dock.side.name) ?: continue
-                    dock.size = entry.get("size")?.asFloat ?: dock.size
-                    dock.collapsed = entry.get("collapsed")?.asBoolean ?: false
-                    for (element in entry.getAsJsonArray("panels") ?: JsonArray()) {
-                        val id = element.asString
-                        if (EditorPanels.get(id) != null && seen.add(id)) dock.panels.add(id)
-                    }
-                    val active = entry.get("active")?.takeIf { !it.isJsonNull }?.asString
-                    dock.active = active?.takeIf { it in dock.panels } ?: dock.panels.firstOrNull()
+                val json = JsonParser.parseString(Files.readString(file)).asJsonObject
+                readDensity(json)
+                locked = json.get("locked")?.asBoolean ?: false
+                json.getAsJsonObject("presets")?.entrySet()?.forEach { (name, tree) ->
+                    presets[name] = tree.asJsonObject
                 }
-                if (root.get("known") == null) {
-                    return
-                }
-                val known = root.getAsJsonArray("known").map { it.asString }.toSet()
-                for (panel in EditorPanels.all()) {
-                    if (panel.id !in known && panel.id !in seen) {
-                        dock(panel.defaultDock).panels.add(panel.id)
-                    }
-                }
+                val stored = json.getAsJsonObject("root")
+                root = if (stored != null) DockTree.fromJson(stored) else migrate(json)
+                root = DockTree.prune(root) { DockTabs.exists(it) }
+                val version = json.get("version")?.asInt ?: 1
+                if (version < 3) moveOutlinerRight()
+                if (version < 4) dropTab(DockTabs.panel("content"))
+                if (version < 5) swapDrawerPanels()
+                EditorWindows.fromJson(json.getAsJsonArray("windows"))
+                val known = HashSet<String>()
+                json.getAsJsonArray("known")?.forEach { known.add(it.asString) }
+                ensureViewport()
+                ensureKnownPanels(known)
                 return
             }
         } catch (e: Exception) {
             EngineLog.channel("Editor").warn("Editor layout could not be read, using the default: {}", e.toString())
-            for (dock in docks.values) {
-                dock.panels.clear()
-                dock.active = null
-            }
         }
-        reset()
+        root = DockPresets.defaultTree()
+        ensureViewport()
+        ensureKnownPanels()
+        save()
+    }
+
+    private fun readDensity(json: JsonObject) {
+        if (!json.has("density")) return
+        runCatching {
+            com.dimalab.storymodengine.client.editor.EditorSession.density =
+                com.dimalab.storymodengine.client.ui.UiDensity.valueOf(json.get("density").asString)
+        }
+    }
+
+    private fun dropTab(tabId: String) {
+        val group = DockTree.find(root, tabId) ?: return
+        group.remove(tabId)
+        cleanup(group)
+    }
+
+    private fun swapDrawerPanels() {
+        dropTab(DockTabs.panel("console"))
+        if (DockTree.find(root, DockTabs.panel("content")) == null) {
+            root = DockTree.insert(defaultGroup(), DockZone.BOTTOM, DockTabs.panel("content"), root)
+        }
+    }
+
+    private fun moveOutlinerRight() {
+        val outliner = DockTabs.panel("objects")
+        val source = DockTree.find(root, outliner) ?: return
+        val details = DockTree.find(root, DockTabs.panel("properties")) ?: return
+        if (source === details) return
+        source.remove(outliner)
+        val updated = DockTree.insert(details, DockZone.TOP, outliner, root)
+        if (updated !== root) root = updated
+        cleanup(source)
+    }
+
+    private fun migrate(json: JsonObject): DockNode {
+        val bySide = LinkedHashMap<DockSide, MutableList<String>>()
+        for (side in DockSide.values()) {
+            val entry = json.getAsJsonObject(side.name) ?: continue
+            val list = bySide.getOrPut(side) { ArrayList() }
+            entry.getAsJsonArray("panels")?.forEach { list.add(DockTabs.panel(it.asString)) }
+        }
+        if (bySide.values.all { it.isEmpty() }) return DockPresets.defaultTree()
+        return DockPresets.build(
+            outliner = bySide[DockSide.LEFT].orEmpty(),
+            details = bySide[DockSide.RIGHT].orEmpty(),
+            bottom = bySide[DockSide.BOTTOM].orEmpty(),
+        )
     }
 
     fun save() {
         if (!loaded) return
         try {
-            val root = JsonObject()
-            for (dock in docks.values) {
-                val entry = JsonObject()
-                entry.addProperty("size", dock.size)
-                entry.addProperty("collapsed", dock.collapsed)
-                val panels = JsonArray()
-                dock.panels.forEach { panels.add(it) }
-                entry.add("panels", panels)
-                entry.addProperty("active", dock.active)
-                root.add(dock.side.name, entry)
-            }
+            val json = JsonObject()
+            json.addProperty("version", LAYOUT_VERSION)
+            json.add("root", DockTree.toJson(root))
+            json.add("windows", EditorWindows.toJson())
+            json.addProperty("locked", locked)
+            json.addProperty("density", com.dimalab.storymodengine.client.editor.EditorSession.density.name)
+            val stored = JsonObject()
+            for ((name, tree) in presets) stored.add(name, tree)
+            json.add("presets", stored)
             val known = JsonArray()
             EditorPanels.all().forEach { known.add(it.id) }
-            root.add("known", known)
+            json.add("known", known)
             Files.createDirectories(file.parent)
-            Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(root))
+            Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(json))
         } catch (e: Exception) {
             EngineLog.channel("Editor").warn("Editor layout could not be saved: {}", e.toString())
         }

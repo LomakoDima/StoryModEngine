@@ -1,0 +1,66 @@
+{
+  "parameters": { "intensity": 1.0 },
+  "max": 20000,
+  "cull": { "distance": 128 },
+  "emitters": [
+    {
+      "name": "geyser",
+      "loop": true,
+      "duration": 1.0,
+      "max": 8000,
+      "spawn": { "rate": { "value": 3600, "mul": "intensity" } },
+      "shape": { "type": "circle", "radius": 1.5 },
+      "init": {
+        "lifetime": [1.6, 2.2],
+        "velocity": { "direction": "up", "cone": 22, "speed": [6, 10] },
+        "size": [0.08, 0.14],
+        "color": { "random": ["#40C8FF", "#FFFFFF"] }
+      },
+      "modules": [
+        { "type": "gravity", "strength": 9.8 },
+        { "type": "drag", "amount": 0.2 },
+        { "type": "alpha_over_life", "curve": [[0, 1], [0.8, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/soft_glow", "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "swirl",
+      "loop": true,
+      "duration": 1.0,
+      "max": 8000,
+      "spawn": { "rate": { "value": 3200, "mul": "intensity" } },
+      "shape": { "type": "sphere", "radius": 4, "surface": true },
+      "init": {
+        "lifetime": [2.0, 2.6],
+        "size": [0.06, 0.1],
+        "color": { "random": ["#FF60C0", "#FFD060"] }
+      },
+      "modules": [
+        { "type": "orbit", "speed": 3.0, "radius": 4, "pull": 0.8 },
+        { "type": "noise", "strength": 2.0, "frequency": 0.6, "speed": 0.8 },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.1, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/soft_glow", "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "sparks",
+      "loop": true,
+      "duration": 1.0,
+      "max": 6000,
+      "spawn": { "rate": { "value": 2400, "mul": "intensity" } },
+      "shape": { "type": "point", "offset": [0, 1, 0] },
+      "init": {
+        "lifetime": [1.0, 1.8],
+        "velocity": { "direction": "random", "speed": [4, 9] },
+        "size": [0.04, 0.07],
+        "color": "#FFB060"
+      },
+      "modules": [
+        { "type": "gravity", "strength": 9.8 },
+        { "type": "collision", "mode": "bounce", "bounce": 0.3, "every": 3 },
+        { "type": "alpha_over_life", "curve": [[0, 1], [0.7, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/spark", "align": "velocity", "stretch": 0.04, "blend": "additive", "emissive": true }
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package com.dimalab.storymodengine.client.ui
 
+import com.dimalab.storymodengine.client.ui.cursor
+import com.dimalab.storymodengine.client.ui.UiCursorShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +118,7 @@ fun RadialMenu(
                 val index = indexAt(event.localX, event.localY)
                 if (index != highlight) highlight = index
             }
+            .cursor(UiCursorShape.POINTER)
             .onClick { event ->
                 val index = indexAt(event.localX, event.localY)
                 if (index >= 0) {

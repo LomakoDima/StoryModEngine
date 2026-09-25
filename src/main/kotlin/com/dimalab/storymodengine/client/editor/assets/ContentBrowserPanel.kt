@@ -1,17 +1,31 @@
 package com.dimalab.storymodengine.client.editor.assets
 
+import com.dimalab.storymodengine.client.ui.textStyle
+import com.dimalab.storymodengine.client.ui.UiTextRole
 import com.dimalab.storymodengine.client.ui.position
 import com.dimalab.storymodengine.client.ui.IconOrText
 import com.dimalab.storymodengine.client.ui.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.dimalab.storymodengine.client.editor.assetedit.AssetDocuments
+import com.dimalab.storymodengine.client.editor.assetedit.DirtyDot
+import com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments
+import com.dimalab.storymodengine.client.editor.assetedit.PropertyGrid
+import com.dimalab.storymodengine.client.editor.assetedit.SaveBar
+import com.dimalab.storymodengine.client.editor.dock.EditorLayout
 import com.dimalab.storymodengine.client.editor.viewport.ModelPreviews
 import com.dimalab.storymodengine.client.editor.viewport.PropPlacement
+import com.dimalab.storymodengine.client.ui.Divider
+import com.dimalab.storymodengine.client.ui.IconButton
+import com.dimalab.storymodengine.client.ui.UiRect
+import com.dimalab.storymodengine.client.ui.UiSpacing
 import com.dimalab.storymodengine.client.ui.Box
 import com.dimalab.storymodengine.client.ui.Breadcrumbs
 import com.dimalab.storymodengine.client.ui.Button
@@ -24,6 +38,7 @@ import com.dimalab.storymodengine.client.ui.Item
 import com.dimalab.storymodengine.client.ui.LazyColumn
 import com.dimalab.storymodengine.client.ui.LocalUiTheme
 import com.dimalab.storymodengine.client.ui.Modifier
+import com.dimalab.storymodengine.client.ui.clip
 import com.dimalab.storymodengine.client.ui.Row
 import com.dimalab.storymodengine.client.ui.SegmentedControl
 import com.dimalab.storymodengine.client.ui.Slider
@@ -94,7 +109,7 @@ private sealed interface BrowserItem {
 }
 
 private object ContentBrowserState {
-    var folderKey by mutableStateOf("models")
+    var folderKey by mutableStateOf(AssetIndex.ALL_KEY)
     var search by mutableStateOf("")
     var kindFilter by mutableStateOf<AssetKind?>(null)
     var sourceFilter by mutableStateOf<AssetSource?>(null)
@@ -103,6 +118,56 @@ private object ContentBrowserState {
     var tileSize by mutableStateOf(48f)
     var treeWidth by mutableStateOf(140f)
     var selected by mutableStateOf<AssetEntry?>(null)
+    val backStack = mutableStateListOf<String>()
+    val forwardStack = mutableStateListOf<String>()
+}
+
+object ContentBrowserView {
+    var tileSize: Float
+        get() = ContentBrowserState.tileSize
+        set(value) {
+            ContentBrowserState.tileSize = value
+        }
+
+    var listMode: Boolean
+        get() = ContentBrowserState.listMode
+        set(value) {
+            ContentBrowserState.listMode = value
+        }
+}
+
+object ContentBrowserNavigation {
+
+    val canGoBack: Boolean get() = ContentBrowserState.backStack.isNotEmpty()
+    val canGoForward: Boolean get() = ContentBrowserState.forwardStack.isNotEmpty()
+
+    fun go(key: String) {
+        val state = ContentBrowserState
+        if (state.folderKey == key && state.search.isBlank()) return
+        if (state.folderKey != key) {
+            state.backStack.add(state.folderKey)
+            while (state.backStack.size > 40) state.backStack.removeAt(0)
+            state.forwardStack.clear()
+        }
+        state.folderKey = key
+        state.search = ""
+    }
+
+    fun back() {
+        val state = ContentBrowserState
+        val previous = state.backStack.removeLastOrNull() ?: return
+        state.forwardStack.add(state.folderKey)
+        state.folderKey = previous
+        state.search = ""
+    }
+
+    fun forward() {
+        val state = ContentBrowserState
+        val next = state.forwardStack.removeLastOrNull() ?: return
+        state.backStack.add(state.folderKey)
+        state.folderKey = next
+        state.search = ""
+    }
 }
 
 private const val MAX_SEARCH_RESULTS = 3000
@@ -113,12 +178,53 @@ private const val RESTING_YAW = 215f
 fun modelNameOf(entry: AssetEntry): String? =
     if (entry.kind == AssetKind.MODEL) ModelPreviews.modelName(entry.id) else null
 
+private fun vfxPlaceItem(entry: AssetEntry) =
+    AssetIndex.vfxEffectId(entry)?.let { com.dimalab.storymodengine.client.editor.viewport.VfxEffects.placeItem(it) }
+
+private fun placeEntry(entry: AssetEntry) {
+    val world = WorldContent.placeItem(entry)
+    if (world != null) {
+        EditorDocuments.showLevel()
+        PropPlacement.beginItem(world)
+        return
+    }
+    if (entry.kind == AssetKind.VFX) {
+        vfxPlaceItem(entry)?.let {
+            EditorDocuments.showLevel()
+            PropPlacement.beginItem(it)
+        }
+        return
+    }
+    if (entry.kind == AssetKind.PREFAB) {
+        EditorDocuments.showLevel()
+        PropPlacement.beginItem(com.dimalab.storymodengine.client.editor.prefab.Prefabs.placeItem(entry.id))
+        return
+    }
+    modelNameOf(entry)?.let {
+        EditorDocuments.showLevel()
+        PropPlacement.begin(it)
+    }
+}
+
 private fun openEntry(entry: AssetEntry) {
+    if (AssetDocuments.supports(entry)) {
+        EditorDocuments.openEditor(entry)
+        return
+    }
     when (entry.kind) {
-        AssetKind.MODEL -> modelNameOf(entry)?.let { PropPlacement.begin(it) }
+        AssetKind.MODEL, AssetKind.PREFAB, AssetKind.STRUCTURE, AssetKind.FEATURE, AssetKind.WORLD_STRUCTURE -> placeEntry(entry)
         AssetKind.SOUND_EVENT, AssetKind.SOUND_FILE -> AssetPreviews.toggleSound(entry)
         else -> Unit
     }
+}
+
+fun revealInContentBrowser(entry: AssetEntry) {
+    ContentBrowserState.kindFilter = null
+    ContentBrowserState.sourceFilter = null
+    ContentBrowserState.favoritesOnly = false
+    ContentBrowserNavigation.go(entry.folderKey)
+    ContentBrowserState.selected = entry
+    if (!EditorLayout.isPanelOpen("content")) EditorDrawer.show("content") else EditorLayout.openPanel("content")
 }
 
 private fun copyId(entry: AssetEntry) {
@@ -128,13 +234,21 @@ private fun copyId(entry: AssetEntry) {
 
 @Composable
 fun ContentBrowserPanel() {
+    val drawer = EditorDrawer.hosts("content")
     val colors = LocalUiTheme.current.colors
     val state = ContentBrowserState
     val snapshot = AssetIndex.snapshot
     var centerWidth by remember { mutableStateOf(320f) }
     var menuAt by remember { mutableStateOf<UiPoint?>(null) }
     var menuEntry by remember { mutableStateOf<AssetEntry?>(null) }
+    var emptyMenuAt by remember { mutableStateOf<UiPoint?>(null) }
+    var treeMenuAt by remember { mutableStateOf<UiPoint?>(null) }
+    var treeMenuFolder by remember { mutableStateOf<AssetFolder?>(null) }
     val treeState = rememberTreeState()
+
+    LaunchedEffect(snapshot) {
+        if (snapshot != null) treeState.expand(AssetIndex.ALL_KEY)
+    }
 
     LaunchedEffect(Unit) {
         var last = 0L
@@ -183,18 +297,25 @@ fun ContentBrowserPanel() {
                         children = { folder -> folder.childList().takeIf { it.isNotEmpty() } },
                         key = { it.key },
                         selectedKey = state.folderKey,
-                        onSelect = { folder ->
-                            state.folderKey = folder.key
-                            state.search = ""
-                        },
+                        onSelect = { folder -> ContentBrowserNavigation.go(folder.key) },
                         state = treeState,
                         modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)),
                     ) { folder, _ ->
-                        Row(modifier = Modifier.grow(1f).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                        Row(
+                            modifier = Modifier
+                                .grow(1f)
+                                .gap(3f)
+                                .alignItems(UiAlign.START, UiAlign.CENTER)
+                                .onContextMenu { event ->
+                                    treeMenuFolder = folder
+                                    treeMenuAt = UiPoint(event.x, event.y)
+                                    true
+                                },
+                        ) {
                             IconOrText(folder.icon, 10f, if (folder.key == AssetIndex.FAVORITES_KEY) 0xFFF0C24A.toInt() else colors.textMuted)
                             Text(folder.name, modifier = Modifier.grow(1f).textOverflow(UiTextOverflow.ELLIPSIS))
                             val count = if (folder.key == AssetIndex.FAVORITES_KEY) favoriteCount else folder.total
-                            Text(count.toString(), modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted))
+                            Text(count.toString(), modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
                         }
                     }
                 }
@@ -202,7 +323,7 @@ fun ContentBrowserPanel() {
             Box(
                 modifier = Modifier
                     .size(UiLength.Px(4f), UiLength.Percent(100f))
-                    .cursor(UiCursorShape.GRAB)
+                    .cursor(UiCursorShape.RESIZE_EW)
                     .hovered { background(withAlpha(colors.accent, 0x80)) }
                     .onDrag { event -> state.treeWidth = (state.treeWidth + event.localX - 2f).coerceIn(80f, 360f) },
             )
@@ -211,7 +332,11 @@ fun ContentBrowserPanel() {
                     .grow(1f)
                     .height(UiLength.Percent(100f))
                     .gap(2f)
-                    .onPlaced { centerWidth = it.width },
+                    .onPlaced { centerWidth = it.width }
+                    .onContextMenu { event ->
+                        emptyMenuAt = UiPoint(event.x, event.y)
+                        true
+                    },
             ) {
                 when {
                     snapshot == null -> Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f)) {
@@ -229,11 +354,34 @@ fun ContentBrowserPanel() {
                         state.search.isNotBlank() -> "Найдено: ${items.size}${if (items.size >= MAX_SEARCH_RESULTS) "+" else ""}"
                         else -> "Элементов: ${items.size}"
                     },
-                    modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted).padding(2f, 0f),
+                    modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted).padding(2f, 0f),
                 )
             }
             AssetDetails(state.selected)
         }
+    }
+
+    if (emptyMenuAt != null) {
+        ContextMenu(
+            position = emptyMenuAt,
+            onDismiss = { emptyMenuAt = null },
+            menu = browserMenu(drawer, state.folderKey, state.selected),
+        )
+    }
+
+    val treeFolder = treeMenuFolder
+    if (treeMenuAt != null && treeFolder != null) {
+        ContextMenu(
+            position = treeMenuAt,
+            onDismiss = { treeMenuAt = null },
+            menu = menu {
+                item("Открыть", image = "folder") { ContentBrowserNavigation.go(treeFolder.key) }
+                item("Новая папка", image = "folder", enabled = ContentCreation.canCreateFolder(treeFolder.key)) { ContentCreation.openFolder(treeFolder.key) }
+                separator()
+                item("Обновить индекс", image = "refresh") { refreshIndex() }
+                item("Открыть папку ресурспака", image = "import") { AssetImport.openPackFolder() }
+            },
+        )
     }
 
     val entry = menuEntry
@@ -242,11 +390,21 @@ fun ContentBrowserPanel() {
             position = menuAt,
             onDismiss = { menuAt = null },
             menu = menu {
+                if (entry.kind == AssetKind.VFX) {
+                    item("Открыть в редакторе VFX", shortcut = "2×ЛКМ") { EditorDocuments.openEditor(entry) }
+                    item("Разместить в мире") { placeEntry(entry) }
+                    item("Копировать ID эффекта") { AssetIndex.vfxEffectId(entry)?.let { Minecraft.getInstance().keyboardHandler.clipboard = it.toString() } }
+                    separator()
+                } else if (AssetDocuments.supports(entry)) {
+                    item("Открыть в редакторе", shortcut = "2×ЛКМ") { EditorDocuments.openEditor(entry) }
+                    item("Открыть в отдельном окне") { EditorDocuments.openEditorInWindow(entry) }
+                    separator()
+                }
                 item("Копировать ID") { copyId(entry) }
                 item(if (AssetIndex.isFavorite(entry)) "Убрать из избранного" else "В избранное") { AssetIndex.toggleFavorite(entry) }
-                if (entry.kind == AssetKind.MODEL) {
+                if (entry.kind == AssetKind.MODEL || entry.kind == AssetKind.PREFAB || WorldContent.kindOf(entry) != null) {
                     separator()
-                    item("Разместить в мире") { openEntry(entry) }
+                    item("Разместить в мире") { placeEntry(entry) }
                 }
                 if (entry.kind == AssetKind.SOUND_EVENT || entry.kind == AssetKind.SOUND_FILE) {
                     separator()
@@ -261,82 +419,161 @@ fun ContentBrowserPanel() {
     }
 }
 
+private fun refreshIndex() {
+    AssetIndex.invalidate()
+    AssetIndex.ensureBuilt()
+}
+
+private fun browserMenu(drawer: Boolean, folderKey: String, selected: AssetEntry?) = menu {
+    submenu("Добавить", image = "add") { contentAddEntries(folderKey, selected) }
+    separator()
+    submenu("Вид", image = "grid_view") {
+        radio("Сетка", !ContentBrowserState.listMode) { ContentBrowserState.listMode = false }
+        radio("Список", ContentBrowserState.listMode) { ContentBrowserState.listMode = true }
+        separator()
+        check("Только избранное", ContentBrowserState.favoritesOnly) { ContentBrowserState.favoritesOnly = it }
+    }
+    item("Обновить индекс", image = "refresh") { refreshIndex() }
+    separator()
+    if (drawer) {
+        item("Закрепить в раскладке", image = "dock") { EditorDrawer.dockInLayout() }
+    } else {
+        item("Открепить в ящик", image = "undock") { EditorDrawer.undock("content") }
+    }
+    item("Открыть папку ресурспака", image = "import") { AssetImport.openPackFolder() }
+}
+
+private fun filterMenu() = menu {
+    submenu("Тип", image = "filter") {
+        radio("Все типы", ContentBrowserState.kindFilter == null) { ContentBrowserState.kindFilter = null }
+        separator()
+        for (kind in AssetKind.values()) {
+            radio(kind.title, ContentBrowserState.kindFilter == kind) { ContentBrowserState.kindFilter = kind }
+        }
+    }
+    submenu("Источник", image = "content") {
+        radio("Все источники", ContentBrowserState.sourceFilter == null) { ContentBrowserState.sourceFilter = null }
+        separator()
+        for (source in AssetSource.values()) {
+            radio(source.title, ContentBrowserState.sourceFilter == source) { ContentBrowserState.sourceFilter = source }
+        }
+    }
+    separator()
+    check("Только избранное", ContentBrowserState.favoritesOnly) { ContentBrowserState.favoritesOnly = it }
+    item("Сбросить фильтры", image = "close") {
+        ContentBrowserState.kindFilter = null
+        ContentBrowserState.sourceFilter = null
+        ContentBrowserState.favoritesOnly = false
+    }
+}
+
 @Composable
 private fun BrowserToolbar(snapshot: AssetSnapshot?) {
-    val colors = LocalUiTheme.current.colors
     val state = ContentBrowserState
     val crumbs = remember(snapshot, state.folderKey) { breadcrumbsFor(snapshot, state.folderKey) }
-    Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-        val crumbLabels = if (state.search.isNotBlank()) listOf("Поиск: ${state.search}") else crumbs.map { it.first }
-        if (crumbLabels.isEmpty()) {
-            Box(modifier = Modifier.grow(1f))
-        } else {
-            Breadcrumbs(
-                items = crumbLabels,
-                onSelect = { index -> crumbs.getOrNull(index)?.let { state.folderKey = it.second } },
-                maxVisible = 4,
-                modifier = Modifier.grow(1f),
-            )
-        }
-        TextField(state.search, { state.search = it }, placeholder = "Поиск ассетов…", modifier = Modifier.width(UiLength.Px(110f)))
-        Dropdown(
-            options = listOf<AssetKind?>(null) + AssetKind.values(),
-            selected = state.kindFilter,
-            onSelect = { state.kindFilter = it },
-            label = { it?.title ?: "Все типы" },
-            placeholder = "Все типы",
-            modifier = Modifier.width(UiLength.Px(100f)),
-        )
-        Dropdown(
-            options = listOf<AssetSource?>(null) + AssetSource.values(),
-            selected = state.sourceFilter,
-            onSelect = { state.sourceFilter = it },
-            label = { it?.title ?: "Все источники" },
-            placeholder = "Все источники",
-            modifier = Modifier.width(UiLength.Px(112f)),
-        )
-        Box(
-            modifier = Modifier
-                .padding(4f, 2f)
-                .borderRadius(3f)
-                .background(if (state.favoritesOnly) withAlpha(0xFFF0C24A.toInt(), 0x50) else colors.surfaceRaised)
-                .cursor(UiCursorShape.POINTER)
-                .hovered { background(colors.surfaceHover) }
-                .onClick { state.favoritesOnly = !state.favoritesOnly },
-        ) {
-            Icon(if (state.favoritesOnly) "star_filled" else "star", 10f, 0xFFF0C24A.toInt())
-        }
-        ViewToggle("grid_view", !state.listMode) { state.listMode = false }
-        ViewToggle("list_view", state.listMode) { state.listMode = true }
-        Slider(
-            value = state.tileSize,
-            min = 32f,
-            max = 96f,
-            step = 4f,
-            onValueChange = { state.tileSize = it },
-            enabled = !state.listMode,
-            modifier = Modifier.width(UiLength.Px(54f)),
-        )
-        Button({ AssetImport.openPackFolder() }, variant = UiButtonVariant.GHOST) {
-            Row(modifier = Modifier.gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-                Icon("import", 10f)
-                Text("Импорт…", modifier = Modifier.textWrap(false))
+    var addAnchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
+    var addOpen by remember { mutableStateOf(false) }
+    var filterAnchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
+    var filterOpen by remember { mutableStateOf(false) }
+    var viewAnchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
+    var viewOpen by remember { mutableStateOf(false) }
+    val filtered = state.kindFilter != null || state.sourceFilter != null || state.favoritesOnly
+
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS)) {
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Box(modifier = Modifier.onPlaced { addAnchor = it }) {
+                Button({ addOpen = true }, variant = UiButtonVariant.PRIMARY) {
+                    Row(modifier = Modifier.gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                        Icon("add", 10f)
+                        Text("Добавить", modifier = Modifier.textWrap(false))
+                    }
+                }
+            }
+            Button({ AssetImport.openPackFolder() }, variant = UiButtonVariant.SECONDARY) {
+                Row(modifier = Modifier.gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                    Icon("import", 10f)
+                    Text("Импорт", modifier = Modifier.textWrap(false))
+                }
+            }
+            Divider(vertical = true, modifier = Modifier.size(UiLength.Px(1f), UiLength.Px(14f)))
+            IconButton("chevron_left", { ContentBrowserNavigation.back() }, enabled = ContentBrowserNavigation.canGoBack, tooltip = "Назад")
+            IconButton("chevron_right", { ContentBrowserNavigation.forward() }, enabled = ContentBrowserNavigation.canGoForward, tooltip = "Вперёд")
+            val crumbLabels = if (state.search.isNotBlank()) listOf("Поиск: " + state.search) else crumbs.map { it.first }
+            if (crumbLabels.isEmpty()) {
+                Box(modifier = Modifier.grow(1f))
+            } else {
+                Breadcrumbs(
+                    items = crumbLabels,
+                    onSelect = { index -> crumbs.getOrNull(index)?.let { ContentBrowserNavigation.go(it.second) } },
+                    maxVisible = 5,
+                    modifier = Modifier.grow(1f).clip(),
+                )
+            }
+            Box(modifier = Modifier.onPlaced { viewAnchor = it }) {
+                IconButton("settings", { viewOpen = true }, tooltip = "Настройки браузера")
             }
         }
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Box(modifier = Modifier.onPlaced { filterAnchor = it }) {
+                IconButton("filter", { filterOpen = true }, selected = filtered, tooltip = "Фильтры")
+            }
+            TextField(state.search, { state.search = it }, placeholder = "Поиск ассетов…", modifier = Modifier.grow(1f))
+            IconButton(
+                if (state.favoritesOnly) "star_filled" else "star",
+                { state.favoritesOnly = !state.favoritesOnly },
+                selected = state.favoritesOnly,
+                tooltip = "Только избранное",
+            )
+            IconButton("grid_view", { state.listMode = false }, selected = !state.listMode, tooltip = "Сетка")
+            IconButton("list_view", { state.listMode = true }, selected = state.listMode, tooltip = "Список")
+            Slider(
+                value = state.tileSize,
+                min = 32f,
+                max = 96f,
+                step = 4f,
+                onValueChange = { state.tileSize = it },
+                enabled = !state.listMode,
+                modifier = Modifier.width(UiLength.Px(54f)),
+            )
+        }
+    }
+
+    if (addOpen) {
+        ContextMenu(
+            position = UiPoint(addAnchor.x, addAnchor.y + addAnchor.height),
+            onDismiss = { addOpen = false },
+            menu = menu { contentAddEntries(state.folderKey, state.selected) },
+        )
+    }
+    if (filterOpen) {
+        ContextMenu(
+            position = UiPoint(filterAnchor.x, filterAnchor.y + filterAnchor.height),
+            onDismiss = { filterOpen = false },
+            menu = filterMenu(),
+        )
+    }
+    if (viewOpen) {
+        ContextMenu(
+            position = UiPoint(viewAnchor.x, viewAnchor.y + viewAnchor.height),
+            onDismiss = { viewOpen = false },
+            menu = browserMenu(EditorDrawer.hosts("content"), state.folderKey, state.selected),
+        )
     }
 }
 
 private fun breadcrumbsFor(snapshot: AssetSnapshot?, key: String): List<Pair<String, String>> {
     if (snapshot == null) return emptyList()
+    if (key == AssetIndex.FAVORITES_KEY) return listOf("Избранное" to key)
     val parts = key.split('/')
     val result = ArrayList<Pair<String, String>>()
+    if (key != AssetIndex.ALL_KEY) result += "Все" to AssetIndex.ALL_KEY
     var current = ""
     for (part in parts) {
-        current = if (current.isEmpty()) part else "$current/$part"
+        current = if (current.isEmpty()) part else current + "/" + part
         val folder = snapshot.folders[current] ?: continue
         result += folder.name to current
     }
-    if (result.isEmpty() && key == AssetIndex.FAVORITES_KEY) result += "Избранное" to key
+    if (result.isEmpty()) result += "Все" to AssetIndex.ALL_KEY
     return result
 }
 
@@ -382,10 +619,7 @@ private fun AssetTile(item: BrowserItem, tile: Float, onMenu: (UiPoint, AssetEnt
             .onHoverChange { hovered = it }
             .onClick { event ->
                 when (item) {
-                    is BrowserItem.Folder -> if (event.clickCount >= 2) {
-                        state.folderKey = item.folder.key
-                        state.search = ""
-                    }
+                    is BrowserItem.Folder -> if (event.clickCount >= 2) ContentBrowserNavigation.go(item.folder.key)
                     is BrowserItem.Asset -> {
                         state.selected = item.entry
                         if (event.clickCount >= 2) openEntry(item.entry)
@@ -409,16 +643,42 @@ private fun AssetTile(item: BrowserItem, tile: Float, onMenu: (UiPoint, AssetEnt
             if (entry != null && AssetIndex.isFavorite(entry)) {
                 Icon("star_filled", 8f, 0xFFF0C24A.toInt(), modifier = Modifier.align(UiAlign.END, UiAlign.START).position(-2f, 2f))
             }
+            if (entry != null && AssetDocuments.get(entry.key)?.dirty == true) {
+                Box(modifier = Modifier.align(UiAlign.START, UiAlign.START).position(3f, 3f)) { DirtyDot() }
+            }
         }
         val label = when (item) {
             is BrowserItem.Folder -> item.folder.name
             is BrowserItem.Asset -> item.entry.name
         }
-        Text(label, modifier = Modifier.width(UiLength.Percent(100f)).fontSize(7f).textOverflow(if (hovered) UiTextOverflow.MARQUEE else UiTextOverflow.ELLIPSIS))
+        Text(label, modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).textOverflow(if (hovered) UiTextOverflow.MARQUEE else UiTextOverflow.ELLIPSIS))
     }
 }
 
 private fun modelDragSource(entry: AssetEntry?): Modifier {
+    if (entry != null && WorldContent.kindOf(entry) != null) {
+        return Modifier.dragSource { start ->
+            if (start.button != 0) return@dragSource null
+            val item = WorldContent.placeItem(entry) ?: return@dragSource null
+            UiDragOffer(com.dimalab.storymodengine.client.editor.viewport.PlaceDrag(item)) {
+                Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, item.color, 3f)) {
+                    Text("▣ ${item.title}", modifier = Modifier.textWrap(false).foreground(item.color))
+                }
+            }
+        }
+    }
+    if (entry != null && (entry.kind == AssetKind.PREFAB || entry.kind == AssetKind.VFX)) {
+        return Modifier.dragSource { start ->
+            if (start.button != 0) return@dragSource null
+            val item = if (entry.kind == AssetKind.VFX) vfxPlaceItem(entry) ?: return@dragSource null
+            else com.dimalab.storymodengine.client.editor.prefab.Prefabs.placeItem(entry.id)
+            UiDragOffer(com.dimalab.storymodengine.client.editor.viewport.PlaceDrag(item)) {
+                Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, item.color, 3f)) {
+                    Text("▣ ${item.title}", modifier = Modifier.textWrap(false).foreground(item.color))
+                }
+            }
+        }
+    }
     val name = entry?.let { modelNameOf(it) } ?: return Modifier
     return Modifier.dragSource { start ->
         if (start.button != 0) return@dragSource null
@@ -438,7 +698,7 @@ private fun AssetThumbnail(entry: AssetEntry, size: Float, hovered: Boolean) {
             Canvas(modifier = Modifier.size(UiLength.Px(size), UiLength.Px(size))) {
                 AssetPreviews.drawTexture(this, entry, 2f, 2f, width - 4f, height - 4f)
             }
-            if (entry.animated) {
+            if (entry.sequence || AssetPreviews.texture(entry)?.animated == true) {
                 Icon("play", 7f, 0xFF8FB8FF.toInt(), modifier = Modifier.align(UiAlign.START, UiAlign.END).position(2f, -2f))
             }
         }
@@ -464,7 +724,8 @@ private fun AssetThumbnail(entry: AssetEntry, size: Float, hovered: Boolean) {
                     .borderRadius(3f)
                     .background(if (playing) colors.accent else withAlpha(0xFF000000.toInt(), 0x90))
                     .hovered { background(colors.accentHover) }
-                    .onClick { AssetPreviews.toggleSound(entry) },
+                    .cursor(UiCursorShape.POINTER)
+                .onClick { AssetPreviews.toggleSound(entry) },
             ) {
                 Icon(if (playing) "stop" else "play", 7f)
             }
@@ -509,10 +770,7 @@ private fun AssetList(items: List<BrowserItem>, onMenu: (UiPoint, AssetEntry) ->
                     .hovered { background(if (selected) withAlpha(colors.accent, 0x80) else colors.surfaceHover) }
                     .onClick { event ->
                         when (item) {
-                            is BrowserItem.Folder -> {
-                                state.folderKey = item.folder.key
-                                state.search = ""
-                            }
+                            is BrowserItem.Folder -> ContentBrowserNavigation.go(item.folder.key)
                             is BrowserItem.Asset -> {
                                 state.selected = item.entry
                                 if (event.clickCount >= 2) openEntry(item.entry)
@@ -569,13 +827,14 @@ private fun AssetDetails(entry: AssetEntry?) {
         Text(entry.name, modifier = Modifier.width(UiLength.Percent(100f)).textOverflow(UiTextOverflow.ELLIPSIS).fontStyle(bold = true))
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
             Icon(entry.kind.icon, 8f, colors.textMuted)
-            Text("${entry.kind.title} · ${entry.source.title}", modifier = Modifier.grow(1f).fontSize(7f).textOverflow(UiTextOverflow.ELLIPSIS).foreground(colors.textMuted))
+            Text("${entry.kind.title} · ${entry.source.title}", modifier = Modifier.grow(1f).textStyle(UiTextRole.CAPTION).textOverflow(UiTextOverflow.ELLIPSIS).foreground(colors.textMuted))
         }
         DetailsPreview(entry)
+        QuickInspector(entry)
         for ((label, value) in detailLines(entry)) {
             Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-                Text(label, modifier = Modifier.width(UiLength.Px(50f)).fontSize(7f).textWrap(false).foreground(colors.textMuted))
-                Text(value, modifier = Modifier.grow(1f).fontSize(7f).textOverflow(UiTextOverflow.ELLIPSIS))
+                Text(label, modifier = Modifier.width(UiLength.Px(50f)).textStyle(UiTextRole.CAPTION).textWrap(false).foreground(colors.textMuted))
+                Text(value, modifier = Modifier.grow(1f).textStyle(UiTextRole.CAPTION).textOverflow(UiTextOverflow.ELLIPSIS))
             }
         }
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f)) {
@@ -584,11 +843,28 @@ private fun AssetDetails(entry: AssetEntry?) {
                 Icon(if (AssetIndex.isFavorite(entry)) "star_filled" else "star", 10f, 0xFFF0C24A.toInt())
             }
         }
-        if (entry.kind == AssetKind.MODEL) {
-            Button("+ Разместить в мире", { openEntry(entry) }, variant = UiButtonVariant.PRIMARY, modifier = Modifier.width(UiLength.Percent(100f)))
-            Text("или перетащите плитку во вьюпорт", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+        if (entry.kind == AssetKind.MODEL || entry.kind == AssetKind.PREFAB || entry.kind == AssetKind.VFX || WorldContent.kindOf(entry) != null) {
+            Button("+ Разместить в мире", { placeEntry(entry) }, variant = UiButtonVariant.SECONDARY, modifier = Modifier.width(UiLength.Percent(100f)))
+            Text("или перетащите плитку во вьюпорт", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
         }
     }
+}
+
+@Composable
+private fun QuickInspector(entry: AssetEntry) {
+    if (!AssetDocuments.supports(entry)) return
+    val document = remember(entry.key) { AssetDocuments.acquire(entry) }
+    DisposableEffect(entry.key) {
+        onDispose { AssetDocuments.release(entry.key) }
+    }
+    Button({ EditorDocuments.openEditor(entry) }, variant = UiButtonVariant.PRIMARY, modifier = Modifier.width(UiLength.Percent(100f))) {
+        Row(modifier = Modifier.gap(3f).alignItems(UiAlign.CENTER, UiAlign.CENTER)) {
+            Icon("properties", 10f)
+            Text("Открыть редактор", modifier = Modifier.textWrap(false))
+        }
+    }
+    SaveBar(document)
+    PropertyGrid(document, compact = true, labelWidth = 54f)
 }
 
 @Composable
@@ -661,16 +937,16 @@ private fun DetailsPreview(entry: AssetEntry) {
                 },
                 modifier = Modifier.grow(1f),
             )
-            Text("${frame.toInt() + 1}/${info.frames.size}", modifier = Modifier.textWrap(false).fontSize(7f).foreground(colors.textMuted))
+            Text("${frame.toInt() + 1}/${info.frames.size}", modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
         }
     }
     if (entry.kind == AssetKind.SOUND_EVENT || entry.kind == AssetKind.SOUND_FILE) {
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-            Text("Громк.", modifier = Modifier.width(UiLength.Px(34f)).fontSize(7f).foreground(colors.textMuted))
+            Text("Громк.", modifier = Modifier.width(UiLength.Px(34f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
             Slider(value = volume, min = 0f, max = 1f, onValueChange = { volume = it }, modifier = Modifier.grow(1f))
         }
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-            Text("Тон", modifier = Modifier.width(UiLength.Px(34f)).fontSize(7f).foreground(colors.textMuted))
+            Text("Тон", modifier = Modifier.width(UiLength.Px(34f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
             Slider(value = pitch, min = 0.5f, max = 2f, onValueChange = { pitch = it }, modifier = Modifier.grow(1f))
         }
     }
@@ -678,7 +954,12 @@ private fun DetailsPreview(entry: AssetEntry) {
 
 private fun detailLines(entry: AssetEntry): List<Pair<String, String>> {
     val lines = ArrayList<Pair<String, String>>()
-    lines += "ID" to (modelNameOf(entry) ?: entry.id.toString())
+    lines += "ID" to (modelNameOf(entry) ?: AssetIndex.vfxEffectId(entry)?.toString() ?: entry.id.toString())
+    if (entry.sequence) lines += "Кадров" to entry.frames.size.toString()
+    if (entry.kind == AssetKind.STRUCTURE) {
+        val size = WorldContent.templateSize(entry.id)
+        lines += "Размер" to (size?.let { "${it.x}×${it.y}×${it.z}" } ?: "—")
+    }
     if (entry.packId.isNotEmpty()) lines += "Пак" to entry.packId
     when (entry.kind) {
         AssetKind.TEXTURE -> {
@@ -694,6 +975,18 @@ private fun detailLines(entry: AssetEntry): List<Pair<String, String>> {
             }
         }
         AssetKind.SOUND_EVENT -> lines += AssetPreviews.soundInfo(entry)
+        AssetKind.VFX -> {
+            val id = AssetIndex.vfxEffectId(entry)
+            val compiled = id?.let { com.dimalab.storymodengine.client.vfx.compile.VfxRegistry.get(it) }
+            if (compiled != null) {
+                lines += "Эмиттеров" to compiled.emitters.size.toString()
+                lines += "Параметры" to compiled.params.names.joinToString(", ").ifEmpty { "нет" }
+                lines += "Макс. частиц" to compiled.maxParticles.toString()
+                lines += "Отсечение" to String.format(Locale.ROOT, "%.0f бл.", compiled.cullDistance)
+            } else {
+                lines += "Ошибка" to (id?.let { com.dimalab.storymodengine.client.vfx.compile.VfxRegistry.errors()[it] } ?: "не загружен")
+            }
+        }
         AssetKind.MODEL -> {
             val name = modelNameOf(entry)
             val definition = name?.let { ModelPhysics.resolve(it) }
@@ -729,18 +1022,3 @@ fun openResourcePacksFolder() {
     Util.getPlatform().openFile(Minecraft.getInstance().resourcePackDirectory.toFile())
 }
 
-@Composable
-private fun ViewToggle(icon: String, active: Boolean, onClick: () -> Unit) {
-    val colors = LocalUiTheme.current.colors
-    Box(
-        modifier = Modifier
-            .padding(3f, 2f)
-            .borderRadius(3f)
-            .background(if (active) withAlpha(colors.accent, 0xA0) else colors.surfaceRaised)
-            .cursor(UiCursorShape.POINTER)
-            .hovered { background(if (active) colors.accent else colors.surfaceHover) }
-            .onClick { onClick() },
-    ) {
-        Icon(icon, 10f)
-    }
-}

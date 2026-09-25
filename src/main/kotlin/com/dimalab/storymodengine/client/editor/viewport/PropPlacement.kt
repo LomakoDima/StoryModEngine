@@ -116,8 +116,14 @@ object PropPlacement {
     }
 
     private fun spawn(value: PlaceItem, position: Vec3, spawnYaw: Float, spawnScale: Float, select: Boolean) {
-        if (value.isModel) {
+        if (value.category == com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY) {
+            com.dimalab.storymodengine.client.editor.assets.WorldContent.place(value.preset, position)
+        } else if (value.category == com.dimalab.storymodengine.client.editor.prefab.Prefabs.CATEGORY) {
+            net.minecraft.resources.ResourceLocation.tryParse(value.preset)?.let { com.dimalab.storymodengine.client.editor.prefab.Prefabs.place(it, position, select) }
+        } else if (value.isModel) {
             EditorWorldOps.spawnProp(value.preset, position, ModelEntity.yawRotation(spawnYaw), Vector3f(spawnScale), select)
+        } else if (value.category == com.dimalab.storymodengine.common.actor.ActorKind.VFX.id()) {
+            EditorWorldOps.spawnActor(value.category, value.preset, position, spawnYaw, select, VfxEffects.propsFor(value.preset))
         } else {
             EditorWorldOps.spawnActor(value.category, value.preset, position, spawnYaw, select)
         }

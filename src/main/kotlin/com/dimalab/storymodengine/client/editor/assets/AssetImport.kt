@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.editor.assets
 
+import com.dimalab.storymodengine.client.editor.assetedit.ProjectPack
 import com.dimalab.storymodengine.common.logging.EngineLog
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
@@ -19,11 +20,10 @@ import kotlin.io.path.nameWithoutExtension
 
 object AssetImport {
 
-    const val PACK_NAME = "SME Project"
-    private const val PACK_ID = "file/$PACK_NAME"
+    const val PACK_NAME = ProjectPack.NAME
     private const val NAMESPACE = "storymodengine"
 
-    fun packDirectory(): Path = Minecraft.getInstance().resourcePackDirectory.resolve(PACK_NAME)
+    fun packDirectory(): Path = ProjectPack.directory()
 
     fun openPackFolder() {
         val directory = ensurePack()
@@ -31,17 +31,8 @@ object AssetImport {
     }
 
     private fun ensurePack(): Path {
-        val directory = packDirectory()
+        val directory = ProjectPack.ensure()
         Files.createDirectories(directory.resolve("assets").resolve(NAMESPACE))
-        val meta = directory.resolve("pack.mcmeta")
-        if (!Files.exists(meta)) {
-            val pack = JsonObject()
-            pack.addProperty("pack_format", 15)
-            pack.addProperty("description", "StoryModEngine: импортированные ассеты")
-            val root = JsonObject()
-            root.add("pack", pack)
-            Files.writeString(meta, GsonBuilder().setPrettyPrinting().create().toJson(root))
-        }
         return directory
     }
 
@@ -156,14 +147,6 @@ object AssetImport {
     }
 
     private fun enablePackAndReload() {
-        val minecraft = Minecraft.getInstance()
-        val repository = minecraft.resourcePackRepository
-        repository.reload()
-        if (PACK_ID !in repository.selectedIds) {
-            repository.addPack(PACK_ID)
-            minecraft.options.updateResourcePacks(repository)
-        }
-        AssetIndex.invalidate()
-        minecraft.reloadResourcePacks()
+        ProjectPack.reload()
     }
 }

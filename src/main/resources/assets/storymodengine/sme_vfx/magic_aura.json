@@ -1,0 +1,72 @@
+{
+  "parameters": { "intensity": 1.0, "color": "#8A5CFF", "radius": 0.9 },
+  "cull": { "distance": 80 },
+  "priority": "high",
+  "emitters": [
+    {
+      "name": "orbit",
+      "loop": true,
+      "duration": 1.0,
+      "max": 300,
+      "space": "local",
+      "spawn": { "rate": { "value": 36, "mul": "intensity" } },
+      "shape": { "type": "circle", "radius": { "param": "radius" }, "surface": true, "offset": [0, [0.2, 1.6], 0] },
+      "init": {
+        "lifetime": [1.4, 2.4],
+        "velocity": { "direction": "up", "speed": [0.15, 0.45] },
+        "size": [0.1, 0.18],
+        "angular_velocity": [-90, 90],
+        "color": "$color"
+      },
+      "modules": [
+        { "type": "orbit", "speed": 1.8, "radius": { "param": "radius" }, "pull": 2.5 },
+        { "type": "noise", "strength": 0.4, "frequency": 1.4, "speed": 0.8 },
+        { "type": "color_over_life", "gradient": [[0, "#FFFFFF"], [0.3, "#FFFFFF"], [1, "#6060FF"]] },
+        { "type": "size_over_life", "curve": [[0, 0.3], [0.2, 1.0], [1, 0.1]] },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.15, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/star", "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "motes",
+      "loop": true,
+      "duration": 1.0,
+      "max": 200,
+      "space": "local",
+      "spawn": { "rate": { "value": 14, "mul": "intensity" } },
+      "shape": { "type": "circle", "radius": { "param": "radius", "scale": 0.8 } },
+      "init": {
+        "lifetime": [1.8, 2.8],
+        "velocity": { "direction": "up", "cone": 8, "speed": [0.5, 1.0] },
+        "size": [0.05, 0.09],
+        "color": "$color"
+      },
+      "modules": [
+        { "type": "noise", "strength": 0.8, "frequency": 1.0, "speed": 0.6 },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.2, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/soft_glow", "blend": "additive", "emissive": true }
+    },
+    {
+      "name": "ring",
+      "loop": true,
+      "duration": 1.0,
+      "max": 8,
+      "space": "local",
+      "spawn": { "rate": 1.6 },
+      "shape": { "type": "point", "offset": [0, 0.06, 0] },
+      "init": {
+        "lifetime": 1.4,
+        "size": { "param": "radius", "scale": 2.8 },
+        "color": "$color",
+        "alpha": 0.8,
+        "angular_velocity": 40
+      },
+      "modules": [
+        { "type": "size_over_life", "curve": [[0, 0.55], [1, 1.1, "out_quad"]] },
+        { "type": "alpha_over_life", "curve": [[0, 0], [0.25, 1], [1, 0]] }
+      ],
+      "renderer": { "type": "sprite", "texture": "storymodengine:vfx/ring", "align": "horizontal", "blend": "additive", "emissive": true }
+    }
+  ]
+}

@@ -58,6 +58,9 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
 
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
         if (EditorCamera.flying) return true
+        frame.pathAt(mouseX, mouseY).firstOrNull { it.debugId?.startsWith(com.dimalab.storymodengine.client.editor.dock.EditorWindows.NODE_PREFIX) == true }?.let { node ->
+            com.dimalab.storymodengine.client.editor.dock.EditorWindows.bringToFrontById(node.debugId!!.removePrefix(com.dimalab.storymodengine.client.editor.dock.EditorWindows.NODE_PREFIX))
+        }
         val viewport = overViewport(mouseX, mouseY) && !popupsOpen()
         val handled = frame.mouseClicked(mouseX, mouseY, button)
         if (viewport && EditorViewport.mousePressed(mouseX.toFloat(), mouseY.toFloat(), button, currentModifiers())) {
@@ -96,7 +99,8 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
             onClose()
             return true
         }
-        if (chord && EditorActions.dispatchShortcut(keyCode, modifiers)) {
+        val textChord = frame.input.editsText() && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0 && keyCode in TEXT_CHORDS
+        if (chord && !textChord && EditorActions.dispatchShortcut(keyCode, modifiers)) {
             return true
         }
         if (frame.keyPressed(keyCode, modifiers)) {
@@ -106,6 +110,8 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
             when {
                 EditorSession.dialog != null -> EditorSession.dialog = null
                 EditorSession.paletteOpen -> EditorSession.paletteOpen = false
+                com.dimalab.storymodengine.client.editor.settings.EditorSettingsPage.open -> com.dimalab.storymodengine.client.editor.settings.EditorSettingsPage.close()
+                com.dimalab.storymodengine.client.editor.assets.EditorDrawer.open -> com.dimalab.storymodengine.client.editor.assets.EditorDrawer.close()
                 PropPlacement.active -> PropPlacement.cancel()
                 EditorViewport.pickerOpen -> EditorViewport.pickerOpen = false
                 else -> onClose()
@@ -115,7 +121,9 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
         if (!frame.input.editsText() && !popupsOpen()) {
             val (x, y) = EditorViewport.pointer()
             val pointerInViewport = overViewport(x.toDouble(), y.toDouble())
-            if ((pointerInViewport || keyCode == GLFW.GLFW_KEY_DELETE) && EditorViewport.keyPressed(keyCode, modifiers)) {
+            val anywhere = keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_END ||
+                (keyCode == GLFW.GLFW_KEY_H && com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.active == null)
+            if ((pointerInViewport || anywhere) && EditorViewport.keyPressed(keyCode, modifiers)) {
                 return true
             }
         }
@@ -154,5 +162,6 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
 
     private companion object {
         const val SUPPRESSION_OWNER = "sme_editor"
+        val TEXT_CHORDS = setOf(GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_C, GLFW.GLFW_KEY_V, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_Y)
     }
 }

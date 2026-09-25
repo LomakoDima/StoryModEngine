@@ -1,13 +1,20 @@
 package com.dimalab.storymodengine.client.model.animator.expr;
 
+import com.dimalab.storymodengine.common.model.AnimationEventDef;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class AnimEvalContext {
 
     public LivingEntity entity;
+
+    public Entity eventEntity;
+
+    public Map<String, List<AnimationEventDef>> events = Map.of();
 
     public float partialTick;
     public float gameTime;
