@@ -306,9 +306,9 @@ private fun VariantsTable(document: SoundEventDocument, playhead: Playhead, volu
                     }
                     if (variant.event) Icon("link", 8f, colors.textMuted)
                     Text(variant.name, modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY).textOverflow(UiTextOverflow.ELLIPSIS))
-                    NumberInput(variant.volume.toDouble(), 2, editable, Modifier.width(UiLength.Px(46f))) { value -> document.edit(index) { this.volume = value.toFloat().coerceIn(0f, 10f) } }
-                    NumberInput(variant.pitch.toDouble(), 2, editable, Modifier.width(UiLength.Px(46f))) { value -> document.edit(index) { this.pitch = value.toFloat().coerceIn(0.01f, 10f) } }
-                    NumberInput(variant.weight.toDouble(), 0, editable, Modifier.width(UiLength.Px(36f))) { value -> document.edit(index) { weight = value.toInt().coerceIn(1, 1000) } }
+                    NumberInput(variant.volume.toDouble(), 2, editable, Modifier.width(UiLength.Px(46f)), min = 0.0, max = 10.0) { value -> document.edit(index) { this.volume = value.toFloat().coerceIn(0f, 10f) } }
+                    NumberInput(variant.pitch.toDouble(), 2, editable, Modifier.width(UiLength.Px(46f)), min = 0.01, max = 10.0) { value -> document.edit(index) { this.pitch = value.toFloat().coerceIn(0.01f, 10f) } }
+                    NumberInput(variant.weight.toDouble(), 0, editable, Modifier.width(UiLength.Px(36f)), min = 1.0, max = 1000.0) { value -> document.edit(index) { weight = value.toInt().coerceIn(1, 1000) } }
                     Box(modifier = Modifier.width(UiLength.Px(34f))) {
                         Checkbox(variant.stream, { value -> if (editable) document.edit(index) { stream = value } }, enabled = editable)
                     }

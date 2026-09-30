@@ -13,11 +13,12 @@ class WorldContentSnapshot(
     val templates: List<ResourceLocation>,
     val features: List<ResourceLocation>,
     val structures: List<ResourceLocation>,
+    val recipeIds: List<ResourceLocation> = emptyList(),
 ) {
     val isEmpty: Boolean get() = templates.isEmpty() && features.isEmpty() && structures.isEmpty()
 
     companion object {
-        val EMPTY = WorldContentSnapshot(emptyList(), emptyList(), emptyList())
+        val EMPTY = WorldContentSnapshot(emptyList(), emptyList(), emptyList(), emptyList())
     }
 }
 
@@ -37,7 +38,8 @@ object WorldContent {
             val access = server.registryAccess()
             val features = access.registryOrThrow(Registries.CONFIGURED_FEATURE).keySet().sortedBy { it.toString() }
             val structures = access.registryOrThrow(Registries.STRUCTURE).keySet().sortedBy { it.toString() }
-            WorldContentSnapshot(templates, features, structures)
+            val recipes = server.recipeManager.recipes.map { it.id }.sortedBy { it.toString() }
+            WorldContentSnapshot(templates, features, structures, recipes)
         } catch (e: Exception) {
             EngineLog.channel("Editor").warn("Не удалось прочитать структуры мира: {}", e.toString())
             WorldContentSnapshot.EMPTY

@@ -13,12 +13,14 @@ import com.dimalab.storymodengine.client.vfx.compile.EffectCompiler
 import com.dimalab.storymodengine.client.vfx.compile.VfxRegistry
 import com.dimalab.storymodengine.client.vfx.definition.VfxJson
 import com.dimalab.storymodengine.client.vfx.ir.CompiledEffect
+import com.dimalab.storymodengine.client.vfx.format.SmeVfx
+import com.dimalab.storymodengine.client.vfx.format.VfxEmbeddedTextures
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import net.minecraft.client.Minecraft
 import net.minecraft.resources.ResourceLocation
 
-class VfxDocument(entry: AssetEntry) : AssetDocument(entry) {
+class VfxDocument(entry: AssetEntry) : AssetDocument(entry), com.dimalab.storymodengine.common.runtime.SmeLiveOwner {
 
     var root: JsonObject = JsonObject()
         private set
@@ -39,7 +41,10 @@ class VfxDocument(entry: AssetEntry) : AssetDocument(entry) {
 
     override val editable: Boolean get() = error == null
     override val reloadOnSave: Boolean get() = false
-    override val saveHint: String get() = "Эффект запишется в sme_vfx/${effectId.path}.json пакета «${ProjectPack.NAME}»"
+    private val container: Boolean = entry.id.path.endsWith(".${SmeVfx.EXTENSION}")
+
+    override val saveHint: String
+        get() = "Эффект запишется в sme_vfx/${effectId.path}.${if (container) SmeVfx.EXTENSION else "json"} пакета «${ProjectPack.NAME}»"
 
     override fun properties(): List<AssetProperty> = emptyList()
 
@@ -54,7 +59,16 @@ class VfxDocument(entry: AssetEntry) : AssetDocument(entry) {
         val manager = Minecraft.getInstance().resourceManager
         val resource = manager.getResource(entry.id).orElseThrow { IllegalStateException("Файл ${entry.id} не найден") }
         packId = resource.sourcePackId()
-        root = resource.open().use { JsonParser.parseReader(it.reader(Charsets.UTF_8)).asJsonObject }
+        root = resource.open().use { stream ->
+            val bytes = stream.readBytes()
+            if (SmeVfx.isContainer(bytes)) {
+                val file = SmeVfx.decode(bytes)
+                VfxEmbeddedTextures.put(file.textures)
+                file.root
+            } else {
+                JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
+            }
+        }
         mutedEmitters.clear()
         mutedModules.clear()
         solo = null
@@ -62,9 +76,34 @@ class VfxDocument(entry: AssetEntry) : AssetDocument(entry) {
     }
 
     override fun write() {
-        ProjectPack.writeJson(entry.id, root)
+        if (container) ProjectPack.write(entry.id, SmeVfx.encode(root)) else ProjectPack.writeJson(entry.id, root)
         val definition = VfxJson.parse(effectId, root.deepCopy())
-        VfxRegistry.register(definition)
+        VfxRegistry.remember(definition)
+        com.dimalab.storymodengine.common.runtime.SmeLiveSession.release(entry.id)
+    }
+
+        override val liveTitle: String get() = title
+
+    override fun pullFromDisk() {
+        load()
+    }
+
+override fun restoreFromDisk() {
+        val onDisk = try {
+            val manager = Minecraft.getInstance().resourceManager
+            val resource = manager.getResource(entry.id).orElse(null)
+            resource?.open()?.use { stream ->
+                val bytes = stream.readBytes()
+                if (SmeVfx.isContainer(bytes)) SmeVfx.decode(bytes).root else JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
+            }
+        } catch (e: Exception) {
+            null
+        }
+        if (onDisk == null) {
+            VfxRegistry.restore(effectId)
+            return
+        }
+        VfxRegistry.register(VfxJson.parse(effectId, onDisk))
     }
 
     fun edited() {
@@ -72,11 +111,19 @@ class VfxDocument(entry: AssetEntry) : AssetDocument(entry) {
         recompile()
     }
 
+    fun editedLive() {
+        changed()
+    }
+
     fun recompile() {
         val source = VfxTree.previewCopy(root, mutedEmitters, solo, mutedModules)
         try {
             val definition = VfxJson.parse(effectId, source)
-            compiled = EffectCompiler.compile(definition)
+            val next = EffectCompiler.compile(definition)
+            compiled = next
+            VfxRegistry.ensureTextures(next)
+            VfxRegistry.publishLive(effectId, next)
+            com.dimalab.storymodengine.common.runtime.SmeLiveSession.claim(entry.id, this)
             compileError = null
         } catch (e: Exception) {
             compileError = e.message ?: e.toString()

@@ -107,9 +107,6 @@ fun EditorViewportArea() {
             if (PropPlacement.active) {
                 PlacementHint()
             }
-            if (EditorViewport.pickerOpen) {
-                PlaceActorsPanel()
-            }
         }
     }
 }
@@ -204,13 +201,29 @@ private fun ViewportToolbar() {
         ToolButton("", "Предпросмотр выделенной камеры (картинка в картинке)", CameraPreview.enabled, icon = "camera") { CameraPreview.toggle() }
         ToolButton("", "Игровой вид без помощников (G)", EditorViewport.gameView, icon = if (EditorViewport.gameView) "eye_off" else "eye") { EditorViewport.toggleGameView() }
         ToolbarDivider()
-        ToolButton("Разместить", "Панель Place Actors: NPC, модели, свет, звук, зоны… (Ctrl+Shift+A)", EditorViewport.pickerOpen || PropPlacement.active, canEdit, icon = "add_prop") {
-            EditorViewport.pickerOpen = !EditorViewport.pickerOpen
+        Box(modifier = Modifier.onPlaced { PlaceActorsPopup.anchor = it }) {
+            ToolButton(
+                "Разместить",
+                "Каталог объектов: NPC, модели, свет, звук, зоны… (Ctrl+Shift+A)",
+                PlaceActorsPopup.open || PropPlacement.active,
+                canEdit,
+                icon = "add_prop",
+            ) { PlaceActorsPopup.toggle() }
         }
         ToolButton("", "Дублировать (Ctrl+D)", false, canEdit && selectedId != null, icon = "duplicate") { EditorWorldOps.duplicate() }
         ToolButton("", "Удалить (Del)", false, canEdit && selectedId != null, icon = "delete") { EditorWorldOps.delete() }
         Box(modifier = Modifier.grow(1f))
         CameraGroup()
+    }
+    if (PlaceActorsPopup.open) {
+        com.dimalab.storymodengine.client.ui.Popup(
+            anchorBounds = PlaceActorsPopup.anchor,
+            alignment = com.dimalab.storymodengine.client.ui.UiPopupAlignment.BELOW_START,
+            dismissOnOutside = true,
+            onDismiss = { PlaceActorsPopup.close() },
+        ) {
+            PlaceActorsPanel()
+        }
     }
     alignMenu?.let { point ->
         com.dimalab.storymodengine.client.ui.ContextMenu(

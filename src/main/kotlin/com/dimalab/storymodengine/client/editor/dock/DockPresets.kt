@@ -9,7 +9,9 @@ object DockPresets {
     private const val CONTENT = "panel:content"
     private const val CONSOLE = "panel:console"
 
-    val builtin: List<String> get() = listOf("Сцена", "Ассеты", "VFX", "Скрипты", "Широкий вьюпорт")
+    private const val SEQUENCER = "panel:sequencer"
+
+    val builtin: List<String> get() = listOf("Сцена", "Ассеты", "VFX", "Кинематограф", "Скрипты", "Широкий вьюпорт")
 
     fun defaultTree(): DockNode = build(
         outliner = listOf(OBJECTS),
@@ -60,6 +62,19 @@ object DockPresets {
                 DockTree.group(listOf(OBJECTS)) to 0.35f,
                 DockTree.group(listOf(PROPERTIES, WORLD)) to 0.65f,
             ) to 0.28f,
+        )
+        "Кинематограф" -> DockTree.split(
+            false,
+            DockTree.split(
+                true,
+                DockTree.group(listOf(DockTabs.VIEWPORT)) to 0.58f,
+                DockTree.group(listOf(SEQUENCER, CONTENT)) to 0.42f,
+            ) to 0.76f,
+            DockTree.split(
+                true,
+                DockTree.group(listOf(OBJECTS)) to 0.42f,
+                DockTree.group(listOf(PROPERTIES, HISTORY, WORLD)) to 0.58f,
+            ) to 0.24f,
         )
         "Скрипты" -> DockTree.split(
             false,

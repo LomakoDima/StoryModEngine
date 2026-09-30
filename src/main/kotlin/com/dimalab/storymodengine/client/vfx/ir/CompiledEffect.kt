@@ -84,6 +84,8 @@ class CompiledEmitter(
     val maxSize: Float,
     val trailLength: Int = 0,
     val trailEvery: Int = 1,
+    val shaded: Boolean = false,
+    var nodeIndex: Int = -1,
 ) {
     var onSpawn: List<EventIR> = emptyList()
         internal set
@@ -105,7 +107,19 @@ class CompiledEffect(
     val simulate: SimulateMode,
     val maxParticles: Int,
     val boundsHint: Float,
+    val timeline: CompiledTimeline = CompiledTimeline.EMPTY,
+    val nodes: List<CompiledNode> = emptyList(),
 ) {
+    fun nodeTextures(): List<com.dimalab.storymodengine.client.vfx.render.TextureRequest> {
+        if (nodes.isEmpty()) return emptyList()
+        val out = ArrayList<com.dimalab.storymodengine.client.vfx.render.TextureRequest>()
+        for (node in nodes) {
+            val material = node.primitive?.material ?: node.beam?.material ?: node.trail?.material ?: continue
+            out += com.dimalab.storymodengine.client.vfx.render.TextureRequest(material.texture, material.linear)
+        }
+        return out
+    }
+
     fun spawnScaleAt(distance: Float): Float {
         if (distance > cullDistance) return 0f
         if (lodDistances.isEmpty()) return 1f

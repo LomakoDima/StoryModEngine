@@ -172,7 +172,11 @@ private fun TopBar(screen: UiDesignerScreen) {
         BigToolButton("link", "Прилипание", "Прилипание к краям и центрам", active = state.guides) { state.guides = !state.guides }
         Box(modifier = Modifier.grow(1f))
         Text("${UiScale.percent()}%", modifier = Modifier.shrink(false).textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-        BigToolButton("close", "Выйти", "Закрыть дизайнер (F8)") { screen.requestClose() }
+        if (screen.fromEditor) {
+            BigToolButton("step_back", "В редактор", "Вернуться в редактор SME (F8)") { screen.requestClose() }
+        } else {
+            BigToolButton("close", "Выйти", "Закрыть дизайнер (F8)") { screen.requestClose() }
+        }
     }
 }
 

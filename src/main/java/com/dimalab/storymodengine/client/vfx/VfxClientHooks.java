@@ -41,6 +41,7 @@ public final class VfxClientHooks {
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            com.dimalab.storymodengine.client.vfx.screen.VfxScreenEffects.INSTANCE.install();
             VfxSimulator.INSTANCE.frame();
             VfxPreview.INSTANCE.frame();
             VfxBenchmark.INSTANCE.frame();
@@ -75,15 +76,88 @@ public final class VfxClientHooks {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         VfxBenchmark.INSTANCE.stop(false);
         ActorVfx.clear();
-        VfxPreview.INSTANCE.close();
+        VfxPreview.INSTANCE.closeAll();
         VfxEngine.INSTANCE.clear();
         VfxWind.INSTANCE.reset();
+        com.dimalab.storymodengine.client.vfx.preview.VfxPostFxPreview.INSTANCE.release();
+        com.dimalab.storymodengine.client.postfx.PostFxPass.INSTANCE.release();
+        com.dimalab.storymodengine.client.postfx.PostFxPlayer.INSTANCE.clear();
         ModelPoses.clear();
+    }
+
+    private static int playPreset(CommandContext<CommandSourceStack> context, float seconds) {
+        String name = StringArgumentType.getString(context, "preset");
+        com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setEnabled(true);
+        int handle = com.dimalab.storymodengine.client.postfx.PostFxPlayer.INSTANCE.play(name, seconds, 1f);
+        if (handle == 0) {
+            reply(context, "Пресет «" + name + "» не найден, список — /sme postfx presets");
+            return 0;
+        }
+        reply(context, "Играет " + name + (seconds >= 0f ? ", " + seconds + " с" : ""));
+        return 1;
     }
 
     @SubscribeEvent
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("sme")
+                .then(Commands.literal("postfx")
+                        .executes(context -> {
+                            for (String line : com.dimalab.storymodengine.client.postfx.PostFxStack.INSTANCE.status()) {
+                                reply(context, line);
+                            }
+                            return 1;
+                        })
+                        .then(Commands.literal("off").executes(context -> {
+                            com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setEnabled(false);
+                            reply(context, "Постобработка выключена");
+                            return 1;
+                        }))
+                        .then(Commands.literal("on").executes(context -> {
+                            com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setEnabled(true);
+                            reply(context, "Постобработка включена");
+                            return 1;
+                        }))
+                        .then(Commands.literal("presets").executes(context -> {
+                            java.util.List<com.dimalab.storymodengine.client.postfx.PostFxPreset> all =
+                                    com.dimalab.storymodengine.client.postfx.PostFxPresets.INSTANCE.all();
+                            if (all.isEmpty()) {
+                                reply(context, "Пресетов не найдено");
+                                return 0;
+                            }
+                            for (com.dimalab.storymodengine.client.postfx.PostFxPreset preset : all) {
+                                reply(context, preset.getId() + " — " + preset.getTitle()
+                                        + ", слоёв " + preset.getLayers().size()
+                                        + (preset.getEndless() ? ", без предела" : ", " + preset.getDuration() + " с"));
+                            }
+                            return 1;
+                        }))
+                        .then(Commands.literal("play")
+                                .then(Commands.argument("preset", StringArgumentType.word())
+                                        .executes(context -> playPreset(context, -1f))
+                                        .then(Commands.argument("seconds", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0f, 600f))
+                                                .executes(context -> playPreset(context,
+                                                        com.mojang.brigadier.arguments.FloatArgumentType.getFloat(context, "seconds"))))))
+                        .then(Commands.literal("stop")
+                                .executes(context -> {
+                                    com.dimalab.storymodengine.client.postfx.PostFxPlayer.INSTANCE.stopAll();
+                                    reply(context, "Все пресеты остановлены");
+                                    return 1;
+                                })
+                                .then(Commands.argument("preset", StringArgumentType.word()).executes(context -> {
+                                    String name = StringArgumentType.getString(context, "preset");
+                                    com.dimalab.storymodengine.client.postfx.PostFxPlayer.INSTANCE.stop(name);
+                                    reply(context, "Остановлен " + name);
+                                    return 1;
+                                })))
+                        .then(Commands.literal("probe").executes(context -> {
+                            boolean on = !com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.getPassthrough();
+                            com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setPassthrough(on);
+                            com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setEnabled(true);
+                            reply(context, on
+                                    ? "Холостой прогон включён: цепочка работает, сила 0 — кадр должен остаться как есть"
+                                    : "Холостой прогон выключен");
+                            return 1;
+                        })))
                 .then(Commands.literal("vfx")
                         .then(Commands.literal("stats").executes(VfxClientHooks::stats))
                         .then(Commands.literal("debug").executes(context -> {
@@ -92,6 +166,80 @@ public final class VfxClientHooks {
                             return 1;
                         }))
                         .then(Commands.literal("list").executes(VfxClientHooks::list))
+                        .then(Commands.literal("mrt").executes(context -> {
+                            com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE
+                                    .setRestrictBuffers(!com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.getRestrictBuffers());
+                            reply(context, "VFX draw-buffer restriction "
+                                    + (com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.getRestrictBuffers() ? "on" : "off"));
+                            return 1;
+                        }))
+                        .then(Commands.literal("depthsrc").executes(context -> {
+                            com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE
+                                    .setPreferAttachment(!com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.getPreferAttachment());
+                            reply(context, "VFX depth source "
+                                    + (com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.getPreferAttachment() ? "attachment" : "copy"));
+                            return 1;
+                        }))
+                        .then(Commands.literal("softdebug").executes(context -> {
+                            int next = (com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.getDebugMode() + 1) % 3;
+                            com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.setDebugMode(next);
+                            String name = next == 0 ? "off" : next == 1 ? "fade" : "depth";
+                            reply(context, "VFX soft debug " + name);
+                            return 1;
+                        }))
+                        .then(Commands.literal("path")
+                                .executes(context -> {
+                                    reply(context, "VFX path " + com.dimalab.storymodengine.client.vfx.render.VfxShaderPath.INSTANCE.resolved());
+                                    return 1;
+                                })
+                                .then(Commands.argument("mode", StringArgumentType.word()).executes(context -> {
+                                    String raw = StringArgumentType.getString(context, "mode");
+                                    com.dimalab.storymodengine.client.vfx.render.VfxPathMode parsed =
+                                            com.dimalab.storymodengine.client.vfx.render.VfxShaderPath.INSTANCE.parse(raw);
+                                    if (parsed == null) {
+                                        reply(context, "VFX path: expected auto, particles or entities");
+                                        return 0;
+                                    }
+                                    com.dimalab.storymodengine.client.vfx.render.VfxShaderPath.INSTANCE.setMode(parsed);
+                                    reply(context, "VFX path " + com.dimalab.storymodengine.client.vfx.render.VfxShaderPath.INSTANCE.resolved());
+                                    return 1;
+                                })))
+                        .then(Commands.literal("shadowdensity")
+                                .executes(context -> {
+                                    reply(context, "VFX shadow density " + com.dimalab.storymodengine.client.vfx.render.VfxShadowPass.INSTANCE.getDensity());
+                                    return 1;
+                                })
+                                .then(Commands.argument("value", com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0f, 1f)).executes(context -> {
+                                    float value = com.mojang.brigadier.arguments.FloatArgumentType.getFloat(context, "value");
+                                    com.dimalab.storymodengine.client.vfx.render.VfxShadowPass.INSTANCE.setDensity(value);
+                                    reply(context, "VFX shadow density " + value);
+                                    return 1;
+                                })))
+                        .then(Commands.literal("shadows").executes(context -> {
+                            boolean next = !com.dimalab.storymodengine.client.vfx.render.VfxShadowPass.INSTANCE.getEnabled();
+                            com.dimalab.storymodengine.client.vfx.render.VfxShadowPass.INSTANCE.setEnabled(next);
+                            reply(context, "VFX shadows " + (next ? "on" : "off"));
+                            return 1;
+                        }))
+                        .then(Commands.literal("probe").executes(context -> {
+                            for (String line : com.dimalab.storymodengine.client.vfx.debug.RenderProbe.INSTANCE.report()) {
+                                reply(context, line);
+                            }
+                            return 1;
+                        }))
+                        .then(Commands.literal("bloom").executes(context -> {
+                            com.dimalab.storymodengine.client.vfx.render.VfxBloom.INSTANCE
+                                    .setEnabled(!com.dimalab.storymodengine.client.vfx.render.VfxBloom.INSTANCE.getEnabled());
+                            reply(context, "VFX bloom " + (com.dimalab.storymodengine.client.vfx.render.VfxBloom.INSTANCE.getEnabled() ? "on" : "off"));
+                            return 1;
+                        }))
+                        .then(Commands.literal("soft").executes(context -> {
+                            boolean next = !com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.getAllowed();
+                            com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.INSTANCE.setAllowed(next);
+                            com.dimalab.storymodengine.client.vfx.render.VfxSoftFallback.INSTANCE.setEnabled(next);
+                            reply(context, "VFX soft particles " + (next ? "on" : "off"));
+                            return 1;
+                        }))
                         .then(Commands.literal("bench")
                                 .then(Commands.literal("stop").executes(context -> {
                                     VfxBenchmark.INSTANCE.stop(true);

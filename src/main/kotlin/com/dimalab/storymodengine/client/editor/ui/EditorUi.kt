@@ -107,6 +107,9 @@ private fun EditorShell() {
             EditorStatusBar()
         }
         com.dimalab.storymodengine.client.editor.dock.EditorWindowsLayer()
+        com.dimalab.storymodengine.client.editor.dock.DockDropZonesLayer()
+        com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreenLayer()
+        EditorNotificationLayer()
         if (EditorSession.paletteOpen) {
             CommandPalette()
         }
@@ -128,12 +131,15 @@ private fun EditorStatusBar() {
             .alignItems(UiAlign.START, UiAlign.CENTER),
     ) {
         StatusDrawerButton("console", "Ctrl+Space")
-        StatusDrawerButton("content", null)
-        Box(modifier = Modifier.grow(1f))
+        StatusDrawerButton("diagnostics", null)
         Text(
             if (com.dimalab.storymodengine.client.editor.dock.EditorLayout.locked) "Раскладка заблокирована" else "",
             modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
         )
+        Box(modifier = Modifier.grow(1f))
+        Box(modifier = Modifier.width(UiLength.Px(COMMAND_BAR_WIDTH))) {
+            com.dimalab.storymodengine.client.editor.panels.ConsoleCommandBar()
+        }
     }
 }
 
@@ -611,11 +617,118 @@ private fun EditorDialogs() {
                 }
             }
             Text(
-                "Файл: sme_vfx/${creation.sanitize(creation.name.ifBlank { "effect" })}.json в SME Project",
+                "Файл: sme_vfx/${creation.sanitize(creation.name.ifBlank { "effect" })}.smevfx в SME Project",
                 modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted),
             )
         }
     }
+    val rename = com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeRename
+    Dialog(
+        open = rename.target != null,
+        onDismiss = { rename.dismiss() },
+        onConfirm = { rename.apply() },
+        title = "Переименовать рецепт",
+        confirmText = "Переименовать",
+        size = UiDialogSize.SMALL,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                rename.name,
+                { rename.name = it },
+                onSubmit = { rename.apply() },
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            Text(
+                "Ачивка-анлок переедет вместе с рецептом.",
+                modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    Dialog(
+        open = rename.deleting != null,
+        onDismiss = { rename.dismissDelete() },
+        onConfirm = { rename.applyDelete() },
+        title = "Удалить рецепт?",
+        confirmText = "Удалить",
+        size = UiDialogSize.SMALL,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            Text(
+                "«${rename.deleting?.path?.substringAfterLast('/') ?: ""}» будет удалён вместе с ачивкой-анлоком.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.BODY, colors.text),
+            )
+        }
+    }
+    val runtime = com.dimalab.storymodengine.client.runtime.SmeRuntimeClient
+    Dialog(
+        open = runtime.conflict != null,
+        onDismiss = { runtime.resolveConflictKeep() },
+        onConfirm = { runtime.resolveConflictPull() },
+        title = "Файл изменён снаружи",
+        confirmText = "Подтянуть с диска",
+        cancelText = "Оставить своё",
+        size = UiDialogSize.SMALL,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            Text(
+                "«${runtime.conflictTitle}» изменён другой программой, а у вас есть несохранённые правки.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.BODY, colors.text),
+            )
+            Text(
+                "Подтянуть — документ перечитается с диска, ваши правки пропадут. Оставить своё — файл перезапишется при следующем сохранении.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    val recipes = com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCreation
+    Dialog(
+        open = recipes.dialogOpen,
+        onDismiss = { recipes.dialogOpen = false },
+        onConfirm = { recipes.create() },
+        title = "Новый рецепт",
+        confirmText = "Создать",
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                recipes.name,
+                { recipes.name = it },
+                placeholder = "Имя рецепта, например stone_torch",
+                onSubmit = { recipes.create() },
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            Text("Тип", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS)) {
+                for (type in com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeType.entries) {
+                    TileButton(
+                        title = type.title,
+                        icon = type.icon,
+                        selected = recipes.type == type,
+                        onClick = { recipes.type = type },
+                    )
+                }
+            }
+            Text("Пространство имён", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            TextField(
+                recipes.namespace,
+                { recipes.namespace = it },
+                placeholder = "storymodengine",
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            if (recipes.type.station == com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeStation.COOKING) {
+                com.dimalab.storymodengine.client.ui.Checkbox(
+                    recipes.allCooking,
+                    { value -> recipes.allCooking = value },
+                    label = "Сразу печь, домна, коптильня и костёр",
+                )
+            }
+            Text(
+                "Файл: data/${recipes.sanitizeNamespace(recipes.namespace)}/recipes/${recipes.sanitize(recipes.name.ifBlank { "recipe" })}.json в SME Project",
+                modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    com.dimalab.storymodengine.client.editor.cutscene.CutsceneDialogs()
     var layoutName by remember { mutableStateOf("") }
     Dialog(
         open = kind == EditorDialogKind.LAYOUTS,
@@ -714,3 +827,5 @@ private val VIEWPORT_SHORTCUTS = listOf(
 const val MENU_BAR_HEIGHT = 22f
 private const val PALETTE_WIDTH = 320f
 private const val MAX_PALETTE_ROWS = 40
+
+private const val COMMAND_BAR_WIDTH = 260f

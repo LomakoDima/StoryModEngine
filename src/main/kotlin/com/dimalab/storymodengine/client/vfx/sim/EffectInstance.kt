@@ -66,6 +66,12 @@ class EffectInstance(
         private set
 
     val params = effect.params.defaults.copyOf()
+    val transforms = NodeTransforms(effect.nodes.size)
+    val drawsGeometry = effect.nodes.any { it.primitive != null || it.beam != null || it.trail != null || it.model != null || it.screen != null || it.shake != null }
+    val nodeTrails = arrayOfNulls<com.dimalab.storymodengine.client.vfx.render.prim.NodeTrail>(effect.nodes.size)
+    private val trailPoint = FloatArray(3)
+    private val nodeRng = SplittableRandom(seed xor 0x5DEECE66DL)
+
     val eval = EvalContext(params).also {
         it.seed = ((seed ushr 40) and 0xFFFFFF).toFloat() / 0xFFFFFF
         it.owner = this
@@ -247,12 +253,56 @@ class EffectInstance(
         if (effect.emitters.none { it.loop }) kill()
     }
 
+    private val timelineValues = HashMap<String, FloatArray>()
+
+    fun timelineValue(node: String, property: String, channel: Int): Float? =
+        timelineValues["$node|$property"]?.getOrNull(channel)
+
+    private fun driveTimeline() {
+        val timeline = effect.timeline
+        if (timeline.isEmpty) return
+        val at = timeline.timeAt(time)
+        for (track in timeline.tracks) {
+            val values = timelineValues.getOrPut(track.key) { FloatArray(4) }
+            for (curve in track.curves) {
+                if (curve.channel in values.indices) values[curve.channel] = curve.valueAt(at)
+            }
+            if (track.node == com.dimalab.storymodengine.client.vfx.definition.VfxNodes.EFFECT &&
+                track.property.startsWith("param.")
+            ) {
+                val slot = effect.params.slotOf(track.property.removePrefix("param."))
+                if (slot >= 0 && slot < params.size) params[slot] = values[0]
+            }
+        }
+    }
+
+    private fun recordTrails() {
+        for (node in effect.nodes) {
+            val def = node.trail ?: continue
+            var trail = nodeTrails[node.index]
+            if (trail == null) {
+                trail = com.dimalab.storymodengine.client.vfx.render.prim.NodeTrail(def.length)
+                nodeTrails[node.index] = trail
+            }
+            transforms.originOf(node.index, trailPoint)
+            trail.push(trailPoint[0], trailPoint[1], trailPoint[2], def.every)
+        }
+    }
+
     internal fun step(dt: Float, sim: VfxSimulator) {
         if (state == EffectState.DEAD) return
         time += dt
+        driveTimeline()
         if (lifetimeLimit > 0f && time >= lifetimeLimit && state == EffectState.PLAYING) stop(false)
         updateTransform(dt)
-        var busy = false
+        if (transforms.size > 0) {
+            eval.time = time
+            eval.effectTime = time
+            eval.emitterProgress = if (lifetimeLimit > 0f) (time / lifetimeLimit).coerceIn(0f, 1f) else 0f
+            transforms.evaluate(effect.nodes, eval, nodeRng)
+            recordTrails()
+        }
+        var busy = drawsGeometry && state == EffectState.PLAYING
         for (emitter in emitters) {
             emitter.step(dt, sim)
             if (!emitter.finished) busy = true
@@ -427,8 +477,16 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         effect.eval.time = time
         effect.eval.effectTime = effect.time
         var wanted = 0
+        val nodeId = com.dimalab.storymodengine.client.vfx.definition.VfxNodes.emitter(def.name)
+        if (effect.timelineValue(nodeId, "enabled", 0)?.let { it < 0.5f } == true) return
+        val rateOverride = effect.timelineValue("$nodeId/spawn", "rate", 0)
         val rate = def.rate
-        if (rate != null) {
+        if (rateOverride != null) {
+            spawnAccumulator += rateOverride.coerceAtLeast(0f) * dt * effect.spawnScale
+            val whole = spawnAccumulator.toInt()
+            spawnAccumulator -= whole
+            wanted += whole
+        } else if (rate != null) {
             spawnAccumulator += rate.eval(effect.eval, rng).coerceAtLeast(0f) * dt * effect.spawnScale
             val whole = spawnAccumulator.toInt()
             spawnAccumulator -= whole
@@ -475,6 +533,11 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         for (n in 0 until count) {
             val i = buf.count
             def.shape.sample(rng, eval, position, direction)
+            val node = def.nodeIndex
+            if (node >= 0 && !effect.transforms.isIdentity(node)) {
+                effect.transforms.point(node, position)
+                effect.transforms.direction(node, direction)
+            }
             val lx = position[0] * cy + position[2] * sy
             val lz = -position[0] * sy + position[2] * cy
             val dx0 = direction[0] * cy + direction[2] * sy
@@ -524,6 +587,12 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
             buf.seed[i] = rng.nextDouble().toFloat()
             buf.light[i] = 0
             buf.lightAge[i] = -1f
+            buf.softAge[i] = -1f
+            buf.soft[i] = 1f
+            buf.shade[i] = 1f
+            buf.nx[i] = 0f
+            buf.ny[i] = 1f
+            buf.nz[i] = 0f
             buf.flags[i] = 0
             buf.count = i + 1
         }

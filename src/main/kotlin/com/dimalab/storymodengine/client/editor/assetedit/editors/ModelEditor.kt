@@ -136,7 +136,6 @@ fun rememberModelParts(document: ModelDocument): AssetEditorParts {
         actions = {
             BigToolButton("add_prop", "В мир", "Разместить во вьюпорте уровня") {
                 EditorDocuments.showLevel()
-                EditorViewport.pickerOpen = false
                 PropPlacement.begin(name)
             }
             BigToolButton("focus", "Вписать", "Вписать модель в кадр (F)") { scene.camera.frame(scene.bounds) }

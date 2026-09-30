@@ -141,7 +141,9 @@ object Prefabs {
                 return@capture
             }
             EngineLog.channel("Editor").success("Префаб «{}» сохранён: {} объектов → {}", title, reply.data.size, id)
-            ProjectPack.reload { invalidate() }
+            com.dimalab.storymodengine.client.runtime.SmeRuntimeClient.notifyChanged(
+                com.dimalab.storymodengine.common.runtime.SmeChange(id, net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ProjectPack.fileFor(id)),
+            )
         }
     }
 

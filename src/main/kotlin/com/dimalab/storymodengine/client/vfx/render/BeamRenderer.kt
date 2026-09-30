@@ -36,6 +36,8 @@ data class BeamRendererDef(
     val arc: Float,
     val blend: VfxBlend,
     val emissive: Boolean,
+    val soft: Float = 0f,
+    val glow: Float = 0f,
     val linear: Boolean,
     val columns: Int,
     val rows: Int,
@@ -56,8 +58,9 @@ class BeamRenderer(
 ) : ParticleRenderer {
 
     private val request = TextureRequest(def.texture, def.linear)
-    private var sprite = VfxSprite(0, 0f, 0f, 1f, 1f)
+    private var sprite = VfxSprite(0, 0f, 0f, 0f, 0f)
     private var page = 0
+    private var generation = -1
     private val cursor = net.minecraft.core.BlockPos.MutableBlockPos()
 
     override val textures: List<TextureRequest> = listOf(request)
@@ -67,12 +70,19 @@ class BeamRenderer(
     override fun bind() {
         sprite = VfxAtlas.sprite(request)
         page = sprite.page
+        generation = VfxAtlas.generation
+    }
+
+    private fun resolve() {
+        if (generation != VfxAtlas.generation) bind()
     }
 
     override fun render(emitter: EmitterInstance, buf: ParticleBuffer, view: VfxView, batches: VfxBatches) {
         val count = buf.count
         if (count == 0) return
-        val builder = batches.builder(page, def.blend)
+        resolve()
+        lit = emitter.def.shaded && (VfxShadowPass.active || VfxShaderPath.entityPath(def.blend))
+        val builder = batches.builder(page, def.blend, def.soft, def.glow, lit)
         val effect = emitter.effect
         val appearance = emitter.def.appearance
         val partial = view.partial
@@ -251,12 +261,26 @@ class BeamRenderer(
         return light
     }
 
+    private var lit = false
+
     private fun vertex(builder: BufferBuilder, x: Float, y: Float, z: Float, u: Float, v: Float, r: Float, g: Float, b: Float, a: Float, light: Int) {
-        builder.vertex(x.toDouble(), y.toDouble(), z.toDouble())
-            .uv(u, v)
-            .color((r.coerceIn(0f, 1f) * 255f).toInt(), (g.coerceIn(0f, 1f) * 255f).toInt(), (b.coerceIn(0f, 1f) * 255f).toInt(), (a * 255f).toInt())
-            .uv2(light)
-            .endVertex()
+        val entity = lit
+        var nx = 0f
+        var ny = 1f
+        var nz = 0f
+        if (entity) {
+            val length = kotlin.math.sqrt(x * x + y * y + z * z)
+            if (length > 1e-4f) {
+                nx = -x / length
+                ny = -y / length
+                nz = -z / length
+            }
+        }
+        VfxVertexWriter.vertex(
+            builder, entity, x, y, z, u, v,
+            (r.coerceIn(0f, 1f) * 255f).toInt(), (g.coerceIn(0f, 1f) * 255f).toInt(),
+            (b.coerceIn(0f, 1f) * 255f).toInt(), (a * 255f).toInt(), light, nx, ny, nz,
+        )
     }
 
     companion object {
@@ -309,6 +333,8 @@ class BeamRenderer(
                 arc = reader.float("arc", 0f),
                 blend = reader.enum("blend", VfxBlend.ADDITIVE),
                 emissive = reader.bool("emissive", true),
+            soft = reader.float("soft", 0f),
+            glow = reader.float("glow", 0f),
                 linear = reader.string("filter", "linear") != "nearest",
                 columns = columns,
                 rows = rows,

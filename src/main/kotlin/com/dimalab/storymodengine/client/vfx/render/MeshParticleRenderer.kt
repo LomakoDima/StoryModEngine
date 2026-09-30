@@ -168,6 +168,39 @@ class MeshParticleRenderer(private val def: MeshRendererDef) : ParticleRenderer 
     }
 }
 
+private val modelPoint = FloatArray(3)
+private val modelNodeCache = HashMap<String, ModelInstance?>()
+
+private fun drawModelNode(
+    effect: com.dimalab.storymodengine.client.vfx.sim.EffectInstance,
+    node: com.dimalab.storymodengine.client.vfx.ir.CompiledNode,
+    def: com.dimalab.storymodengine.client.vfx.render.prim.CompiledModelObject,
+    view: VfxView,
+    poseStack: PoseStack,
+    buffers: MultiBufferSource,
+    renderer: ModelRenderer,
+) {
+    val key = def.model
+    val model = modelNodeCache.getOrPut(key) {
+        ModelPhysics.resolve(key)?.let { ModelInstance(it).also { instance -> instance.pose() } }
+    } ?: return
+    effect.transforms.originOf(node.index, modelPoint)
+    val x = (effect.originX - view.camX).toFloat() + modelPoint[0]
+    val y = (effect.originY - view.camY).toFloat() + modelPoint[1]
+    val z = (effect.originZ - view.camZ).toFloat() + modelPoint[2]
+    val level = view.level
+    val light = if (def.emissive || level == null) {
+        LightTexture.FULL_BRIGHT
+    } else {
+        LevelRenderer.getLightColor(level, net.minecraft.core.BlockPos.containing(view.camX + x, view.camY + y, view.camZ + z))
+    }
+    poseStack.pushPose()
+    poseStack.translate(x.toDouble(), y.toDouble(), z.toDouble())
+    poseStack.scale(def.scale, def.scale, def.scale)
+    renderer.render(model, poseStack, buffers, light, OverlayTexture.NO_OVERLAY, def.animation, emptyMap())
+    poseStack.popPose()
+}
+
 object VfxMeshPass {
 
     private const val FRAME_BUDGET = 1200
@@ -184,6 +217,20 @@ object VfxMeshPass {
         val buffers = minecraft.renderBuffers().bufferSource()
         for (effect in effects) {
             if (!effect.alive || effect.frustumCulled) continue
+            for (node in effect.effect.nodes) {
+                val model = node.model ?: continue
+                if (!node.enabled) continue
+                if (!started) {
+                    val position = camera.position
+                    view.camX = position.x
+                    view.camY = position.y
+                    view.camZ = position.z
+                    view.partial = VfxSimulator.partial
+                    view.level = minecraft.level
+                    started = true
+                }
+                drawModelNode(effect, node, model, view, poseStack, buffers, renderer)
+            }
             for (emitter in effect.emitters) {
                 val mesh = emitter.def.renderer as? MeshParticleRenderer ?: continue
                 val buffer = emitter.buffer ?: continue

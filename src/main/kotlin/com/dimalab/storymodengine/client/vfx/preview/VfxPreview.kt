@@ -9,23 +9,30 @@ object VfxPreview {
         private set
     var inWorld = false
 
-    fun open(): VfxPreviewScene {
-        val existing = scene
-        if (existing != null) return existing
-        val created = VfxPreviewScene()
-        scene = created
-        return created
+    private val live = LinkedHashSet<VfxPreviewScene>()
+
+    fun activate(target: VfxPreviewScene) {
+        live += target
+        scene = target
     }
 
-    fun close() {
-        scene?.dispose()
+    fun release(target: VfxPreviewScene) {
+        live -= target
+        if (scene !== target) return
+        scene = live.lastOrNull()
+        inWorld = false
+    }
+
+    fun closeAll() {
+        for (target in live.toList()) target.dispose()
+        live.clear()
         scene = null
         inWorld = false
     }
 
     fun frame() {
         if (Minecraft.getInstance().isPaused) return
-        scene?.frame()
+        for (target in live.toList()) target.frame()
     }
 
     fun worldEffects(): List<EffectInstance> {

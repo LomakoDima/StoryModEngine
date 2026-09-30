@@ -33,6 +33,7 @@ object EditorSettings {
     var showHelpers by mutableStateOf(true)
     var autoIndex by mutableStateOf(true)
     var language by mutableStateOf("ru_ru")
+    var projectNamespace by mutableStateOf("storymodengine")
 
     private var loaded = false
 
@@ -56,6 +57,7 @@ object EditorSettings {
             showHelpers = json.get("showHelpers")?.asBoolean ?: true
             autoIndex = json.get("autoIndex")?.asBoolean ?: true
             language = json.get("language")?.asString ?: "ru_ru"
+            projectNamespace = json.get("projectNamespace")?.asString ?: "storymodengine"
             json.get("drawerFraction")?.asFloat?.let { EditorDrawer.fraction = it.coerceIn(0.2f, 0.9f) }
             json.get("tileSize")?.asFloat?.let { ContentBrowserView.tileSize = it.coerceIn(32f, 96f) }
             json.get("listMode")?.asBoolean?.let { ContentBrowserView.listMode = it }
@@ -72,6 +74,7 @@ object EditorSettings {
             json.addProperty("showHelpers", showHelpers)
             json.addProperty("autoIndex", autoIndex)
             json.addProperty("language", language)
+            json.addProperty("projectNamespace", projectNamespace)
             json.addProperty("drawerFraction", EditorDrawer.fraction)
             json.addProperty("tileSize", ContentBrowserView.tileSize)
             json.addProperty("listMode", ContentBrowserView.listMode)
@@ -205,6 +208,26 @@ object EditorSettings {
         }
 
         list += bool("vfx.debug", "Отладка VFX", VFX, "HUD со статистикой и габаритами эффектов", { VfxDebug.enabled }, { VfxDebug.enabled = it }, false)
+        list += bool(
+            "postfx.enabled", "Эффекты экрана", VFX, "Постобработка кадра шейдерами; выключено — узлы рисуются заливкой поверх интерфейса",
+            { com.dimalab.storymodengine.client.postfx.PostFxCapabilities.enabled },
+            { com.dimalab.storymodengine.client.postfx.PostFxCapabilities.enabled = it },
+            true,
+        )
+        list += choice(
+            "postfx.insertion", "Точка врезки постобработки", VFX,
+            listOf(
+                SmeOption("auto", "Автоматически"),
+                SmeOption(com.dimalab.storymodengine.client.postfx.PostFxMode.WORLD_PASS.name, "Сразу после мира"),
+                SmeOption(com.dimalab.storymodengine.client.postfx.PostFxMode.AFTER_COMPOSITE.name, "После композита, перед интерфейсом"),
+            ),
+            { com.dimalab.storymodengine.client.postfx.PostFxCapabilities.forced?.name ?: "auto" },
+            { value ->
+                com.dimalab.storymodengine.client.postfx.PostFxCapabilities.forced =
+                    runCatching { com.dimalab.storymodengine.client.postfx.PostFxMode.valueOf(value) }.getOrNull()
+            },
+            "auto",
+        )
 
         return list
     }

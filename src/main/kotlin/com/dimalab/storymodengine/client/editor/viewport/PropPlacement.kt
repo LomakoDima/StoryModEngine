@@ -216,11 +216,12 @@ object PropPlacement {
         if (!ghostDrawn) return
         ghostDrawn = false
         val box = markerBox ?: return
-        for (edge in GizmoGeometry.buildBoundsEdges(box)) {
-            if (edge.size >= 2 && edge.all { it.x.isFinite() && it.y.isFinite() }) {
-                UiPainter.polyline(graphics, edge, 1.2f, markerColor)
-            }
-        }
+        UiPainter.strokes(
+            graphics,
+            GizmoGeometry.World.buildBoundsEdges(box).filter { edge -> edge.size >= 2 && edge.all { it.x.isFinite() && it.y.isFinite() } },
+            1.2f,
+            markerColor,
+        )
         UiPainter.flush(graphics)
     }
 

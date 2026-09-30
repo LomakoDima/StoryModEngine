@@ -36,7 +36,6 @@ object PropGizmo {
 
     private const val RANGE = 48.0
     private const val SEND_INTERVAL_MILLIS = 50L
-    private const val MAX_DRAW_SPAN = 8000f
 
     private class Entry(val entity: net.minecraft.world.entity.Entity) {
         var working: GizmoTransformValues = valuesOf(entity)
@@ -210,7 +209,7 @@ object PropGizmo {
         val proxy = hostProxyFor(members) ?: return false
         val handle = GizmoPicker.pick(handlesFor(proxy), x, y) ?: return false
         val composite = if (alt && EditorWorldOps.canEdit()) duplicateInPlace(members) else null
-        group = GroupDrag(GizmoManipulator.begin(handle, proxy, x, y), proxy, members.map { Member(it, EditorScene.pose(it)) }, composite)
+        group = GroupDrag(GizmoManipulator.World.begin(handle, proxy, x, y), proxy, members.map { Member(it, EditorScene.pose(it)) }, composite)
         draggingHandle = handle.id
         unsent = false
         return true
@@ -241,7 +240,7 @@ object PropGizmo {
     }
 
     private fun handlesFor(proxy: GizmoTransformValues): List<GizmoHandle> =
-        GizmoGeometry.buildHandles(proxy.translation, proxy.rotation, mode, basisOverride = proxy.rotation)
+        GizmoGeometry.World.buildHandles(proxy.translation, proxy.rotation, setOf(mode), basisOverride = proxy.rotation)
 
     private fun duplicateInPlace(members: List<Entity>): CompositeCommand {
         val composite = CompositeCommand("Копия перетаскиванием", "copy")
@@ -274,7 +273,7 @@ object PropGizmo {
     }
 
     private fun advanceGroup(current: GroupDrag, x: Float, y: Float) {
-        var values = GizmoManipulator.update(current.drag, x, y, modifiers()) ?: return
+        var values = GizmoManipulator.World.update(current.drag, x, y, modifiers()) ?: return
         if (mode == GizmoEditMode.TRANSLATE && EditorViewport.surfaceSnap && current.drag.handleId in surfaceHandles) {
             PropPlacement.hitAt(x, y)?.let { values = values.copy(translation = it) }
         }
@@ -505,7 +504,7 @@ object PropGizmo {
         val active = activeId?.let(entries::get)
         val handle = activeHandleAt(x, y)
         if (handle != null && active != null) {
-            drag = GizmoManipulator.begin(handle, active.working, x, y)
+            drag = GizmoManipulator.World.begin(handle, active.working, x, y)
             draggingId = active.entity.id
             draggingHandle = handle.id
             return true
@@ -532,7 +531,7 @@ object PropGizmo {
     }
 
     private fun advanceDrag(entry: Entry, currentDrag: GizmoDrag, x: Float, y: Float) {
-        val values = GizmoManipulator.update(currentDrag, x, y, modifiers()) ?: return
+        val values = GizmoManipulator.World.update(currentDrag, x, y, modifiers()) ?: return
         entry.working = values
         applyToEntity(entry)
         unsent = true
@@ -563,7 +562,7 @@ object PropGizmo {
 
     private fun activeHandleAt(x: Float, y: Float): GizmoHandle? {
         val entry = activeId?.let(entries::get) ?: return null
-        val handles = GizmoGeometry.buildHandles(entry.working.translation, entry.working.rotation, mode)
+        val handles = GizmoGeometry.World.buildHandles(entry.working.translation, entry.working.rotation, setOf(mode))
         return GizmoPicker.pick(handles, x, y)
     }
 
@@ -605,6 +604,7 @@ object PropGizmo {
     }
 
     private fun draw(graphics: GuiGraphics) {
+        val canvas = canvasFor(graphics)
         for ((id, entry) in entries) {
             if (hostMode) {
                 break
@@ -616,8 +616,8 @@ object PropGizmo {
             }
             val box = entry.entity.boundingBox
             val width = boundsLineWidth(box)
-            for (edge in GizmoGeometry.buildBoundsEdges(box)) {
-                stroke(graphics, edge, color, width)
+            for (edge in GizmoGeometry.World.buildBoundsEdges(box)) {
+                GizmoRenderer.stroke(canvas, edge, color, width, closed = false)
             }
         }
 
@@ -625,7 +625,7 @@ object PropGizmo {
         if (active != null) {
             val working = active.working
             val currentDrag = drag?.takeIf { draggingId == activeId }
-            drawHandles(graphics, GizmoGeometry.buildHandles(working.translation, working.rotation, mode), working.translation, currentDrag)
+            drawHandles(graphics, GizmoGeometry.World.buildHandles(working.translation, working.rotation, setOf(mode)), working.translation, currentDrag)
         }
 
         if (hostMode) {
@@ -643,36 +643,23 @@ object PropGizmo {
     }
 
     private fun drawHandles(graphics: GuiGraphics, handles: List<GizmoHandle>, origin: Vec3, currentDrag: GizmoDrag?) {
-        if (mode == GizmoEditMode.ROTATE && currentDrag != null) {
-            val axis = currentDrag.axis
-            if (axis != null) {
-                val perPixel = WorldToScreenProjector.worldPerPixel(currentDrag.origin)
-                GizmoGeometry.buildRotationSector(currentDrag.origin, axis, currentDrag.startAngle, currentDrag.angle, perPixel)?.let { sector ->
-                    fill(graphics, sector, GizmoColors.SECTOR_FILL)
-                    stroke(graphics, sector, GizmoColors.SECTOR_STROKE, 1.1f, closed = true)
-                }
-            }
+        val canvas = canvasFor(graphics)
+        if (currentDrag != null) {
+            GizmoRenderer.drawRotationSector(canvas, GizmoGeometry.World, WorldToScreenProjector, currentDrag)
         }
-        for (handle in handles.sortedByDescending { it.depth }) {
-            val highlighted = handle.id == draggingHandle || (draggingHandle == null && handle.id == hoveredHandle)
-            val color = if (highlighted) GizmoColors.highlighted(handle.color) else handle.color
-            handle.fillPolygon?.let { fill(graphics, it, GizmoColors.withAlpha(color, if (handle.id.isSolid()) 0.72f else 0.22f)) }
-            for (line in handle.renderLines) {
-                stroke(graphics, line.points, color, handle.width, line.closed)
-            }
-        }
+        GizmoRenderer.drawHandles(canvas, handles, if (draggingHandle == null) hoveredHandle else null, draggingHandle)
         if (currentDrag != null) {
             val projected = WorldToScreenProjector.project(origin)
             if (projected.onScreen) {
-                UiPainter.label(graphics, formatLabelValue(currentDrag.labelValue), projected.x - 28f, projected.y - 18f)
+                canvas.drawLabel(formatLabelValue(currentDrag.labelValue), projected.x - 28f, projected.y - 18f)
             }
         }
     }
 
-    private fun keyName(mapping: net.minecraft.client.KeyMapping): String = mapping.translatedKeyMessage.string
+    private fun canvasFor(graphics: GuiGraphics): GizmoCanvas =
+        GizmoGuiCanvas(graphics, WorldToScreenProjector.width, WorldToScreenProjector.height)
 
-    private fun GizmoHandleId.isSolid(): Boolean =
-        this == GizmoHandleId.SCALE_X || this == GizmoHandleId.SCALE_Y || this == GizmoHandleId.SCALE_Z || this == GizmoHandleId.SCALE_UNIFORM
+    private fun keyName(mapping: net.minecraft.client.KeyMapping): String = mapping.translatedKeyMessage.string
 
     private fun boundsLineWidth(bounds: AABB): Float {
         var minX = Float.POSITIVE_INFINITY
@@ -690,35 +677,6 @@ object PropGizmo {
             maxY = maxOf(maxY, projected.y)
         }
         return (hypot(maxX - minX, maxY - minY) / 290f).coerceIn(0.5f, 1.2f)
-    }
-
-    private fun withinDrawBounds(points: List<UiPoint>): Boolean {
-        var minX = Float.POSITIVE_INFINITY
-        var minY = Float.POSITIVE_INFINITY
-        var maxX = Float.NEGATIVE_INFINITY
-        var maxY = Float.NEGATIVE_INFINITY
-        for (point in points) {
-            if (!point.x.isFinite() || !point.y.isFinite()) {
-                return false
-            }
-            minX = minOf(minX, point.x)
-            minY = minOf(minY, point.y)
-            maxX = maxOf(maxX, point.x)
-            maxY = maxOf(maxY, point.y)
-        }
-        return maxX - minX <= MAX_DRAW_SPAN && maxY - minY <= MAX_DRAW_SPAN
-    }
-
-    private fun stroke(graphics: GuiGraphics, points: List<UiPoint>, color: Int, width: Float, closed: Boolean = false) {
-        if (points.size >= 2 && withinDrawBounds(points)) {
-            UiPainter.polyline(graphics, points, width, color, closed)
-        }
-    }
-
-    private fun fill(graphics: GuiGraphics, points: List<UiPoint>, color: Int) {
-        if (points.size >= 3 && withinDrawBounds(points)) {
-            UiPainter.polygon(graphics, points, color)
-        }
     }
 
     private fun formatLabelValue(value: Double): String {

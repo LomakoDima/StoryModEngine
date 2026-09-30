@@ -17,17 +17,36 @@ data class TextureRequest(val texture: ResourceLocation, val linear: Boolean)
 
 object VfxAtlas {
 
-    private const val PAGE_SIZE = 1024
+    private const val MIN_PAGE_SIZE = 1024
     private const val PADDING = 2
+
+    private fun maxTextureSize(): Int = try {
+        com.mojang.blaze3d.systems.RenderSystem.maxSupportedTextureSize().coerceAtLeast(MIN_PAGE_SIZE)
+    } catch (e: Throwable) {
+        MIN_PAGE_SIZE
+    }
+
+    private fun pageSizeFor(largest: Int, limit: Int): Int {
+        var size = MIN_PAGE_SIZE
+        val needed = largest + PADDING * 2
+        while (size < needed && size < limit) size = size shl 1
+        return size.coerceAtMost(limit)
+    }
     val MISSING: ResourceLocation = ResourceLocation(StoryModEngine.MODID, "vfx/builtin_soft")
 
     var pages: List<VfxAtlasPage> = emptyList()
         private set
+    var generation = 0
+        private set
     private var sprites: Map<TextureRequest, VfxSprite> = emptyMap()
     private var textures: List<DynamicTexture> = emptyList()
 
+    private val EMPTY = VfxSprite(0, 0f, 0f, 0f, 0f)
+
+    fun has(request: TextureRequest): Boolean = sprites.containsKey(request)
+
     fun sprite(request: TextureRequest): VfxSprite =
-        sprites[request] ?: sprites[TextureRequest(MISSING, request.linear)] ?: VfxSprite(0, 0f, 0f, 1f, 1f)
+        sprites[request] ?: sprites[TextureRequest(MISSING, request.linear)] ?: EMPTY
 
     fun textureFile(texture: ResourceLocation): ResourceLocation =
         if (texture.path.endsWith(".png")) texture else ResourceLocation(texture.namespace, "textures/${texture.path}.png")
@@ -40,19 +59,22 @@ object VfxAtlas {
         val built = HashMap<TextureRequest, VfxSprite>()
         val newPages = ArrayList<VfxAtlasPage>()
         val newTextures = ArrayList<DynamicTexture>()
+        val limit = maxTextureSize()
         for (linear in listOf(true, false)) {
             val images = ArrayList<Pair<TextureRequest, NativeImage>>()
             for (request in wanted.filter { it.linear == linear }) {
                 val image = if (request.texture == MISSING) softCircle(64) else load(request.texture, manager)
                 if (image == null) continue
-                if (image.width > PAGE_SIZE - PADDING * 2 || image.height > PAGE_SIZE - PADDING * 2) {
-                    EngineLog.channel("Vfx").warn("Texture {} is larger than {} px — skipped", request.texture, PAGE_SIZE)
+                if (image.width > limit - PADDING * 2 || image.height > limit - PADDING * 2) {
+                    EngineLog.channel("Vfx").warn("Texture {} is larger than {} px — skipped", request.texture, limit)
                     image.close()
                     continue
                 }
                 images += request to image
             }
             images.sortByDescending { it.second.height }
+            val largest = images.maxOfOrNull { maxOf(it.second.width, it.second.height) } ?: 0
+            val pageSize = pageSizeFor(largest, limit)
             var page: NativeImage? = null
             var cursorX = 0
             var cursorY = 0
@@ -71,14 +93,14 @@ object VfxAtlas {
             for ((request, image) in images) {
                 val w = image.width + PADDING * 2
                 val h = image.height + PADDING * 2
-                if (page != null && cursorX + w > PAGE_SIZE) {
+                if (page != null && cursorX + w > pageSize) {
                     cursorX = 0
                     cursorY += rowHeight
                     rowHeight = 0
                 }
-                if (page != null && cursorY + h > PAGE_SIZE) flush()
+                if (page != null && cursorY + h > pageSize) flush()
                 if (page == null) {
-                    page = NativeImage(PAGE_SIZE, PAGE_SIZE, true).also { it.fillRect(0, 0, PAGE_SIZE, PAGE_SIZE, 0) }
+                    page = NativeImage(pageSize, pageSize, true).also { it.fillRect(0, 0, pageSize, pageSize, 0) }
                     cursorX = 0
                     cursorY = 0
                     rowHeight = 0
@@ -92,8 +114,8 @@ object VfxAtlas {
                 val index = newPages.size
                 built[request] = VfxSprite(
                     index,
-                    (x + inset) / PAGE_SIZE, (y + inset) / PAGE_SIZE,
-                    (x + image.width - inset) / PAGE_SIZE, (y + image.height - inset) / PAGE_SIZE,
+                    (x + inset) / pageSize, (y + inset) / pageSize,
+                    (x + image.width - inset) / pageSize, (y + image.height - inset) / pageSize,
                 )
                 cursorX += w
                 rowHeight = maxOf(rowHeight, h)
@@ -103,9 +125,19 @@ object VfxAtlas {
         pages = newPages
         textures = newTextures
         sprites = built
+        generation++
     }
 
     private fun load(texture: ResourceLocation, manager: ResourceManager): NativeImage? {
+        val embedded = com.dimalab.storymodengine.client.vfx.format.VfxEmbeddedTextures.get(texture)
+        if (embedded != null) {
+            return try {
+                java.io.ByteArrayInputStream(embedded).use { NativeImage.read(it) }
+            } catch (e: Exception) {
+                EngineLog.channel("Vfx").warn("Embedded VFX texture {} is broken: {}", texture, e.toString())
+                null
+            }
+        }
         val file = textureFile(texture)
         val resource = manager.getResource(file).orElse(null)
         if (resource == null) {

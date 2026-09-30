@@ -1,0 +1,37 @@
+{
+  "title": "Чёрно-белое кино",
+  "duration": 0,
+  "layers": [
+    {
+      "effect": "tint",
+      "strength": 1.0,
+      "params": {
+        "color": "#FFFFFFFF",
+        "saturation": 0.0
+      }
+    },
+    {
+      "effect": "color_grade",
+      "strength": 0.8,
+      "params": {
+        "contrast": 1.35,
+        "exposure": 1.05
+      }
+    },
+    {
+      "effect": "grain",
+      "strength": 0.4,
+      "params": {
+        "amount": 0.7
+      }
+    },
+    {
+      "effect": "vignette",
+      "strength": 0.5,
+      "params": {
+        "color": "#FF000000",
+        "softness": 0.55
+      }
+    }
+  ]
+}

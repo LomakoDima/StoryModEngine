@@ -28,6 +28,7 @@ public final class EditorWorldHooks {
         if (event.phase == TickEvent.Phase.START) {
             EditorCamera.INSTANCE.onRenderTick();
             CameraPreview.onRenderTickStart(event.renderTickTime);
+            com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.INSTANCE.onRenderTick();
         }
     }
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +48,7 @@ import com.dimalab.storymodengine.client.ui.gap
 import com.dimalab.storymodengine.client.ui.grow
 import com.dimalab.storymodengine.client.ui.height
 import com.dimalab.storymodengine.client.ui.hovered
+import com.dimalab.storymodengine.client.ui.inputTransparent
 import com.dimalab.storymodengine.client.ui.maxSize
 import com.dimalab.storymodengine.client.ui.menu
 import com.dimalab.storymodengine.client.ui.minSize
@@ -205,12 +207,12 @@ private fun DockGroupView(group: DockGroup) {
                 .width(UiLength.Percent(100f))
                 .grow(1f)
                 .clip()
+                .onPlaced { group.bounds = it }
                 .then(if (opaque) Modifier.background(EditorChromeColor) else Modifier),
         ) {
             if (info != null) {
                 key(activeTab) { info.content() }
             }
-            DockDropZones(group)
         }
     }
 }
@@ -339,6 +341,8 @@ private fun DockTabBar(group: DockGroup) {
             },
         )
     }
+    val rects = remember { mutableStateMapOf<String, UiRect>() }
+    var strip by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
     Row(
         modifier = Modifier
             .size(UiLength.Percent(100f), UiLength.Px(metrics.controlHeight + UiSpacing.XS))
@@ -352,9 +356,38 @@ private fun DockTabBar(group: DockGroup) {
                 true
             },
     ) {
-        Row(modifier = Modifier.grow(1f).gap(UiSpacing.XXS).clip().alignItems(UiAlign.START, UiAlign.CENTER)) {
-            for (tabId in group.tabs.toList()) {
-                key(tabId) { DockTabView(group, tabId) }
+        Box(
+            modifier = Modifier
+                .grow(1f)
+                .height(UiLength.Percent(100f))
+                .clip()
+                .onPlaced { strip = it }
+                .dropTarget(
+                    accepts = { it is DockTabDrag && !EditorLayout.locked },
+                    onDragOver = { _, event -> DockTabDrop.aim(group, insertionIndex(group, rects, event.x)) },
+                    onDrop = { dropped, event ->
+                        val index = insertionIndex(group, rects, event.x)
+                        DockTabDrop.clear()
+                        EditorLayout.moveTabToIndex((dropped as DockTabDrag).tabId, group, index)
+                        true
+                    },
+                ),
+        ) {
+            Row(modifier = Modifier.height(UiLength.Percent(100f)).gap(UiSpacing.XXS).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                for (tabId in group.tabs.toList()) {
+                    key(tabId) { DockTabView(group, tabId) { rects[tabId] = it } }
+                }
+            }
+            val dragging = LocalUiDrag.current?.session?.payload
+            if (dragging is DockTabDrag && !EditorLayout.locked && DockTabDrop.group === group) {
+                Box(
+                    modifier = Modifier
+                        .position((caretX(group, rects, DockTabDrop.index) - strip.x - 1f).coerceAtLeast(0f), 2f)
+                        .size(UiLength.Px(2f), UiLength.Px(metrics.controlHeight))
+                        .borderRadius(1f)
+                        .background(colors.accent)
+                        .inputTransparent(),
+                )
             }
         }
         if (EditorLayout.locked) {
@@ -389,7 +422,7 @@ private fun DockIconButton(icon: String, tooltip: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DockTabView(group: DockGroup, tabId: String) {
+private fun DockTabView(group: DockGroup, tabId: String, onBounds: (UiRect) -> Unit = {}) {
     val theme = LocalUiTheme.current
     val colors = theme.colors
     val metrics = theme.metrics
@@ -439,6 +472,7 @@ private fun DockTabView(group: DockGroup, tabId: String) {
     Row(
         modifier = Modifier
             .minSize(minHeight = metrics.controlHeightSmall)
+            .onPlaced { onBounds(it) }
             .padding(UiSpacing.SM, 0f)
             .gap(UiSpacing.XS)
             .alignItems(UiAlign.START, UiAlign.CENTER)
@@ -494,6 +528,45 @@ private fun DockTabView(group: DockGroup, tabId: String) {
     }
 }
 
+object DockTabDrop {
+    var group by mutableStateOf<DockGroup?>(null)
+        private set
+    var index by mutableStateOf(0)
+        private set
+
+    fun aim(target: DockGroup, at: Int) {
+        if (group !== target) group = target
+        if (index != at) index = at
+    }
+
+    fun clear() {
+        group = null
+        index = 0
+    }
+}
+
+private fun insertionIndex(group: DockGroup, rects: Map<String, UiRect>, pointerX: Float): Int {
+    val tabs = group.tabs.toList()
+    var index = 0
+    for (tabId in tabs) {
+        val rect = rects[tabId] ?: continue
+        if (pointerX > rect.x + rect.width / 2f) index++ else break
+    }
+    return index.coerceIn(0, tabs.size)
+}
+
+private fun caretX(group: DockGroup, rects: Map<String, UiRect>, index: Int): Float {
+    val tabs = group.tabs.toList()
+    if (tabs.isEmpty()) return 0f
+    val safe = index.coerceIn(0, tabs.size)
+    if (safe < tabs.size) {
+        val rect = rects[tabs[safe]]
+        if (rect != null) return rect.x - UiSpacing.XXS / 2f
+    }
+    val last = rects[tabs.last()] ?: return 0f
+    return last.x + last.width + UiSpacing.XXS / 2f
+}
+
 @Composable
 private fun DockTabPreview(info: DockTabInfo) {
     val theme = LocalUiTheme.current
@@ -509,6 +582,23 @@ private fun DockTabPreview(info: DockTabInfo) {
     ) {
         IconOrText(info.icon, theme.metrics.icon)
         Text(info.title, modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY))
+    }
+}
+
+@Composable
+fun DockDropZonesLayer() {
+    val session = LocalUiDrag.current?.session ?: return
+    if (session.payload !is DockTabDrag || EditorLayout.locked) return
+    for (group in EditorLayout.groups()) {
+        val rect = group.bounds ?: continue
+        if (rect.width < 24f || rect.height < 24f) continue
+        Box(
+            modifier = Modifier
+                .position(rect.x, rect.y)
+                .size(UiLength.Px(rect.width), UiLength.Px(rect.height)),
+        ) {
+            DockDropZones(group)
+        }
     }
 }
 

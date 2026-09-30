@@ -17,6 +17,10 @@ public final class CutsceneRegistry {
         DEFINITIONS.put(definition.id(), definition);
     }
 
+    public static void unregister(ResourceLocation id) {
+        DEFINITIONS.remove(id);
+    }
+
     public static CutsceneDefinition get(ResourceLocation id) {
         return DEFINITIONS.get(id);
     }

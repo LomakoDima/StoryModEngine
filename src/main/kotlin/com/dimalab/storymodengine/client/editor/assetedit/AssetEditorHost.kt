@@ -105,6 +105,8 @@ fun AssetEditorHost(document: AssetDocument) {
         is SoundFileDocument -> rememberSoundParts(document)
         is ModelDocument -> rememberModelParts(document)
         is VfxDocument -> rememberVfxParts(document)
+        is com.dimalab.storymodengine.client.editor.assetedit.docs.RecipeDocument ->
+            com.dimalab.storymodengine.client.editor.assetedit.editors.rememberRecipeParts(document)
         is ItemBlockDocument -> rememberItemBlockParts(document)
         is TextDocument -> rememberTextParts(document)
         else -> AssetEditorParts(viewport = { EmptyHint("Нет редактора для этого типа") })
@@ -175,6 +177,14 @@ private fun HostToolbar(document: AssetDocument, actions: (@Composable () -> Uni
         BigToolButton("copy", "ID", "Копировать ID") {
             Minecraft.getInstance().keyboardHandler.clipboard = modelNameOf(entry) ?: entry.id.toString()
         }
+        ToolbarDivider()
+        val fullscreen = AssetEditorFullscreen.hosts(document)
+        BigToolButton(
+            if (fullscreen) "collapse" else "fullscreen",
+            if (fullscreen) "Свернуть" else "Во весь экран",
+            if (fullscreen) "Вернуть документ во вкладку (Esc)" else "Открыть документ во весь экран",
+            active = fullscreen,
+        ) { AssetEditorFullscreen.toggle(document) }
         if (actions != null) {
             ToolbarDivider()
             actions()

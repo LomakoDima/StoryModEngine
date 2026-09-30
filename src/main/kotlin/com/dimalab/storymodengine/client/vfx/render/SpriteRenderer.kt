@@ -29,8 +29,13 @@ data class SpriteRendererDef(
     val align: SpriteAlign = SpriteAlign.CAMERA,
     val stretch: Float = 0.1f,
     val emissive: Boolean = false,
+    val soft: Float = 0f,
+    val glow: Float = 0f,
     val linear: Boolean = true,
     val length: Float = 0f,
+    val frameBlend: Boolean = false,
+    val frameBlendDistance: Float = 48f,
+    val castShadow: Boolean = true,
 ) : RendererDef {
     override val type: String = "sprite"
 }
@@ -38,8 +43,9 @@ data class SpriteRendererDef(
 class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
 
     private val request = TextureRequest(def.texture, def.linear)
-    private var sprite = VfxSprite(0, 0f, 0f, 1f, 1f)
+    private var sprite = VfxSprite(0, 0f, 0f, 0f, 0f)
     private var page = 0
+    private var generation = -1
     private val cursor = BlockPos.MutableBlockPos()
     private var order = IntArray(0)
     private var depth = FloatArray(0)
@@ -48,15 +54,25 @@ class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
 
     override val extent: Float get() = def.length
 
+    fun castsShadow(): Boolean = def.castShadow && def.blend == VfxBlend.ALPHA && !def.emissive
+
     override fun bind() {
         sprite = VfxAtlas.sprite(request)
         page = sprite.page
+        generation = VfxAtlas.generation
+    }
+
+    private fun resolve() {
+        if (generation != VfxAtlas.generation) bind()
     }
 
     override fun render(emitter: EmitterInstance, buf: ParticleBuffer, view: VfxView, batches: VfxBatches) {
         val count = buf.count
         if (count == 0) return
-        val builder = batches.builder(page, def.blend)
+        resolve()
+        val lit = emitter.def.shaded
+        val entityPath = lit && (VfxShadowPass.active || VfxShaderPath.entityPath(def.blend))
+        val builder = batches.builder(page, def.blend, def.soft, def.glow, entityPath)
         val effect = emitter.effect
         val appearance = emitter.def.appearance
         val partial = view.partial
@@ -77,6 +93,9 @@ class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
         val alphaCurve = appearance.alphaOverLife
         val level = view.level
         var drawn = 0
+        val softFallback = VfxSoftFallback.active(def.soft) && level != null
+        val blending = def.frameBlend && frames > 1 && !VfxShadowPass.active && effect.distance <= def.frameBlendDistance
+        val packLit = entityPath && com.dimalab.storymodengine.client.model.IrisCompat.isShaderPackActive()
         for (n in 0 until count) {
             val i = indices?.get(n) ?: n
             val life = buf.life[i]
@@ -92,6 +111,7 @@ class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
                 alpha *= colorCurve.a.sample(t)
             }
             if (alphaCurve != null) alpha *= alphaCurve.sample(t)
+            if (VfxShadowPass.active) alpha *= VfxShadowPass.density
             if (alpha <= 0.004f) continue
             var size = buf.size[i]
             if (sizeCurve != null) size *= sizeCurve.sample(t)
@@ -99,46 +119,79 @@ class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
             val x = baseX + buf.px[i] + (buf.x[i] - buf.px[i]) * partial
             val y = baseY + buf.py[i] + (buf.y[i] - buf.py[i]) * partial
             val z = baseZ + buf.pz[i] + (buf.z[i] - buf.pz[i]) * partial
-            val light = if (def.emissive || level == null) LightTexture.FULL_BRIGHT else lightAt(buf, i, level, view.camX + x, view.camY + y, view.camZ + z)
-            val frame = if (frames <= 1) 0 else if (def.fps > 0f) {
-                val start = if (def.randomStart) (buf.seed[i] * frames).toInt() else 0
-                (floor(buf.age[i] * def.fps).toInt() + start) % frames
-            } else {
-                (t * frames).toInt().coerceAtMost(frames - 1)
+            if (softFallback) {
+                alpha *= VfxSoftFallback.factor(
+                    buf, i, level!!,
+                    view.camX + x, view.camY + y, view.camZ + z,
+                    view.camX, view.camY, view.camZ,
+                    def.soft.coerceAtMost(4f),
+                )
+                if (alpha <= 0.004f) continue
             }
+            val light = if (def.emissive || level == null) LightTexture.FULL_BRIGHT else lightAt(buf, i, level, view.camX + x, view.camY + y, view.camZ + z)
+            val shade = if (packLit) 1f else buf.shade[i]
             val columns = def.columns.coerceAtLeast(1)
-            val u0 = sprite.u0 + (frame % columns) * du
-            val v0 = sprite.v0 + (frame / columns) * dv
-            val u1 = u0 + du
-            val v1 = v0 + dv
+            val cycling = def.fps > 0f
+            var position = 0f
+            if (frames > 1) {
+                position = if (cycling) {
+                    val start = if (def.randomStart) (buf.seed[i] * frames).toInt() else 0
+                    buf.age[i] * def.fps + start
+                } else {
+                    t * frames
+                }
+            }
+            var frameA = 0
+            var frameB = 0
+            var mix = 0f
+            if (frames > 1) {
+                if (blending) {
+                    val base = floor(position)
+                    val f = position - base
+                    mix = f * f * (3f - 2f * f)
+                    val index = base.toInt()
+                    if (cycling) {
+                        frameA = Math.floorMod(index, frames)
+                        frameB = Math.floorMod(index + 1, frames)
+                    } else {
+                        frameA = index.coerceIn(0, frames - 1)
+                        frameB = (index + 1).coerceAtMost(frames - 1)
+                    }
+                    if (frameB == frameA) mix = 0f
+                } else {
+                    frameA = if (cycling) Math.floorMod(position.toInt(), frames) else position.toInt().coerceAtMost(frames - 1)
+                    frameB = frameA
+                }
+            }
             val half = size * 0.5f
             val tall = if (def.length > 0f) def.length * 0.5f else half
-            val cr = (r.coerceIn(0f, 1f) * 255f).toInt()
-            val cg = (g.coerceIn(0f, 1f) * 255f).toInt()
-            val cb = (b.coerceIn(0f, 1f) * 255f).toInt()
-            val ca = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+            val cr = ((r * shade).coerceIn(0f, 1f) * 255f).toInt()
+            val cg = ((g * shade).coerceIn(0f, 1f) * 255f).toInt()
+            val cb = ((b * shade).coerceIn(0f, 1f) * 255f).toInt()
+            var axX = 0f; var axY = 0f; var axZ = 0f
+            var byX = 0f; var byY = 0f; var byZ = 0f
             when (def.align) {
                 SpriteAlign.CAMERA -> {
                     val angle = buf.prot[i] + (buf.rot[i] - buf.prot[i]) * partial
                     val c = cos(angle)
                     val s = sin(angle)
-                    val rx = view.rightX * c + view.upX * s
-                    val ry = view.rightY * c + view.upY * s
-                    val rz = view.rightZ * c + view.upZ * s
-                    val ux = -view.rightX * s + view.upX * c
-                    val uy = -view.rightY * s + view.upY * c
-                    val uz = -view.rightZ * s + view.upZ * c
-                    quad(builder, x, y, z, rx * half, ry * half, rz * half, ux * tall, uy * tall, uz * tall, u0, v0, u1, v1, cr, cg, cb, ca, light)
+                    axX = (view.rightX * c + view.upX * s) * half
+                    axY = (view.rightY * c + view.upY * s) * half
+                    axZ = (view.rightZ * c + view.upZ * s) * half
+                    byX = (-view.rightX * s + view.upX * c) * tall
+                    byY = (-view.rightY * s + view.upY * c) * tall
+                    byZ = (-view.rightZ * s + view.upZ * c) * tall
                 }
                 SpriteAlign.VELOCITY -> {
                     val vx = buf.vx[i]
                     val vy = buf.vy[i]
                     val vz = buf.vz[i]
                     val speed = sqrt(vx * vx + vy * vy + vz * vz)
-                    val lenCam = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-4f)
                     if (speed < 1e-4f) {
-                        quad(builder, x, y, z, view.rightX * half, view.rightY * half, view.rightZ * half, view.upX * half, view.upY * half, view.upZ * half, u0, v0, u1, v1, cr, cg, cb, ca, light)
+                        axX = view.rightX * half; axY = view.rightY * half; axZ = view.rightZ * half
+                        byX = view.upX * half; byY = view.upY * half; byZ = view.upZ * half
                     } else {
+                        val lenCam = sqrt(x * x + y * y + z * z).coerceAtLeast(1e-4f)
                         val dx = vx / speed
                         val dy = vy / speed
                         val dz = vz / speed
@@ -151,39 +204,50 @@ class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
                         val sl = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(1e-4f)
                         sx /= sl; sy /= sl; sz /= sl
                         val length = (size + speed * def.stretch) * 0.5f
-                        quad(builder, x, y, z, sx * half, sy * half, sz * half, dx * length, dy * length, dz * length, u0, v0, u1, v1, cr, cg, cb, ca, light)
+                        axX = sx * half; axY = sy * half; axZ = sz * half
+                        byX = dx * length; byY = dy * length; byZ = dz * length
                     }
                 }
                 SpriteAlign.HORIZONTAL -> {
                     val angle = buf.prot[i] + (buf.rot[i] - buf.prot[i]) * partial
                     val c = cos(angle) * half
                     val s = sin(angle) * half
-                    quad(builder, x, y, z, c, 0f, s, -s, 0f, c, u0, v0, u1, v1, cr, cg, cb, ca, light)
+                    axX = c; axY = 0f; axZ = s
+                    byX = -s; byY = 0f; byZ = c
                 }
                 SpriteAlign.AXIS -> {
                     val lenCam = sqrt(x * x + z * z).coerceAtLeast(1e-4f)
-                    val sx = -z / lenCam
-                    val sz = x / lenCam
-                    quad(builder, x, y, z, sx * half, 0f, sz * half, 0f, tall, 0f, u0, v0, u1, v1, cr, cg, cb, ca, light)
+                    axX = -z / lenCam * half; axY = 0f; axZ = x / lenCam * half
+                    byX = 0f; byY = tall; byZ = 0f
                 }
             }
-            drawn++
+            val nx = buf.nx[i]
+            val ny = buf.ny[i]
+            val nz = buf.nz[i]
+            val alphaA = if (mix > 0f) alpha * (1f - mix) else alpha
+            if (alphaA > 0.004f) {
+                val u0 = sprite.u0 + (frameA % columns) * du
+                val v0 = sprite.v0 + (frameA / columns) * dv
+                VfxVertexWriter.quad(
+                    builder, entityPath, x, y, z, axX, axY, axZ, byX, byY, byZ,
+                    u0, v0, u0 + du, v0 + dv, cr, cg, cb, (alphaA.coerceIn(0f, 1f) * 255f).toInt(), light, nx, ny, nz,
+                )
+                drawn++
+            }
+            if (mix > 0f && frameB != frameA) {
+                val alphaB = alpha * mix
+                if (alphaB > 0.004f) {
+                    val u0 = sprite.u0 + (frameB % columns) * du
+                    val v0 = sprite.v0 + (frameB / columns) * dv
+                    VfxVertexWriter.quad(
+                        builder, entityPath, x, y, z, axX, axY, axZ, byX, byY, byZ,
+                        u0, v0, u0 + du, v0 + dv, cr, cg, cb, (alphaB.coerceIn(0f, 1f) * 255f).toInt(), light, nx, ny, nz,
+                    )
+                    drawn++
+                }
+            }
         }
         batches.vertices += drawn * 4
-    }
-
-    private fun quad(
-        builder: BufferBuilder,
-        x: Float, y: Float, z: Float,
-        ax: Float, ay: Float, az: Float,
-        bx: Float, by: Float, bz: Float,
-        u0: Float, v0: Float, u1: Float, v1: Float,
-        r: Int, g: Int, b: Int, a: Int, light: Int,
-    ) {
-        builder.vertex((x - ax - bx).toDouble(), (y - ay - by).toDouble(), (z - az - bz).toDouble()).uv(u0, v1).color(r, g, b, a).uv2(light).endVertex()
-        builder.vertex((x - ax + bx).toDouble(), (y - ay + by).toDouble(), (z - az + bz).toDouble()).uv(u0, v0).color(r, g, b, a).uv2(light).endVertex()
-        builder.vertex((x + ax + bx).toDouble(), (y + ay + by).toDouble(), (z + az + bz).toDouble()).uv(u1, v0).color(r, g, b, a).uv2(light).endVertex()
-        builder.vertex((x + ax - bx).toDouble(), (y + ay - by).toDouble(), (z + az - bz).toDouble()).uv(u1, v1).color(r, g, b, a).uv2(light).endVertex()
     }
 
     private fun lightAt(buf: ParticleBuffer, i: Int, level: net.minecraft.world.level.Level, wx: Double, wy: Double, wz: Double): Int {
@@ -273,8 +337,13 @@ class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
                 align = reader.enum("align", SpriteAlign.CAMERA),
                 stretch = reader.float("stretch", 0.1f),
                 emissive = reader.bool("emissive", false),
+            soft = reader.float("soft", 0f),
+            glow = reader.float("glow", 0f),
                 linear = reader.string("filter", "linear") != "nearest",
                 length = reader.float("length", 0f).coerceAtLeast(0f),
+                frameBlend = reader.bool("frame_blend", false),
+                frameBlendDistance = reader.float("frame_blend_distance", 48f).coerceAtLeast(0f),
+                castShadow = reader.bool("cast_shadow", true),
             )
         }
 

@@ -337,7 +337,22 @@ private fun NumberCell(value: Double, property: SmeProperty, enabled: Boolean, a
             .width(UiLength.Percent(100f))
             .onPlaced { rect -> height = rect.height },
     ) {
-        CommitField(format(value, property.decimals), property.placeholder, enabled, numeric = true) { text ->
+        val min = property.min ?: Double.NEGATIVE_INFINITY
+        val max = property.max ?: Double.POSITIVE_INFINITY
+        val scrub = com.dimalab.storymodengine.client.ui.UiScrub(
+            value = { value },
+            perPixel = if (property.kind == SmePropertyKind.ANGLE || property.id.endsWith("rotation")) {
+                1.0
+            } else {
+                com.dimalab.storymodengine.client.ui.UiScrub.perPixelFor(property.decimals, min, max)
+            },
+            min = min,
+            max = max,
+            decimals = property.decimals,
+            onScrub = { next -> onCommit(next) },
+            onScrubEnd = { com.dimalab.storymodengine.client.editor.history.EditorHistory.breakMerge() },
+        )
+        CommitField(format(value, property.decimals), property.placeholder, enabled, numeric = true, scrub = scrub) { text ->
             val parsed = text.replace(',', '.').trim().toDoubleOrNull() ?: return@CommitField
             val clamped = parsed.coerceIn(property.min ?: -Double.MAX_VALUE, property.max ?: Double.MAX_VALUE)
             onCommit(clamped)
@@ -355,7 +370,14 @@ private fun NumberCell(value: Double, property: SmeProperty, enabled: Boolean, a
 }
 
 @Composable
-private fun CommitField(value: String, placeholder: String, enabled: Boolean, numeric: Boolean = false, onCommit: (String) -> Unit) {
+private fun CommitField(
+    value: String,
+    placeholder: String,
+    enabled: Boolean,
+    numeric: Boolean = false,
+    scrub: com.dimalab.storymodengine.client.ui.UiScrub? = null,
+    onCommit: (String) -> Unit,
+) {
     var text by remember { mutableStateOf(value) }
     var editing by remember { mutableStateOf(false) }
     if (!editing && text != value) text = value
@@ -373,6 +395,7 @@ private fun CommitField(value: String, placeholder: String, enabled: Boolean, nu
             editing = focused
             if (!focused) onCommit(text)
         },
+        scrub = scrub,
         modifier = Modifier.width(UiLength.Percent(100f)),
     )
 }

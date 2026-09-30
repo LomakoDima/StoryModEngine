@@ -34,6 +34,8 @@ object VfxRegistry : SimpleJsonResourceReloadListener(Gson(), "sme_vfx") {
     override fun apply(resources: MutableMap<ResourceLocation, JsonElement>, manager: ResourceManager, profiler: ProfilerFiller) {
         val definitions = LinkedHashMap<ResourceLocation, EffectDefinition>()
         val errors = LinkedHashMap<ResourceLocation, String>()
+        com.dimalab.storymodengine.client.vfx.format.VfxEmbeddedTextures.clear()
+        loadContainers(manager, definitions, errors)
         for ((id, json) in resources) {
             try {
                 if (json !is JsonObject) throw VfxDefinitionException("$id: the root must be an object")
@@ -46,6 +48,53 @@ object VfxRegistry : SimpleJsonResourceReloadListener(Gson(), "sme_vfx") {
         }
         definitions.putAll(runtime)
         install(definitions, errors, manager)
+    }
+
+    private fun loadContainers(
+        manager: ResourceManager,
+        definitions: MutableMap<ResourceLocation, EffectDefinition>,
+        errors: MutableMap<ResourceLocation, String>,
+    ) {
+        val suffix = ".${com.dimalab.storymodengine.client.vfx.format.SmeVfx.EXTENSION}"
+        for ((location, resource) in manager.listResources("sme_vfx") { it.path.endsWith(suffix) }) {
+            val id = ResourceLocation(
+                location.namespace,
+                location.path.removePrefix("sme_vfx/").removeSuffix(suffix),
+            )
+            try {
+                val file = resource.open().use { com.dimalab.storymodengine.client.vfx.format.SmeVfx.decode(it) }
+                com.dimalab.storymodengine.client.vfx.format.VfxEmbeddedTextures.put(file.textures)
+                definitions[id] = VfxJson.parse(id, file.root)
+            } catch (e: VfxDefinitionException) {
+                errors[id] = e.message ?: e.toString()
+            } catch (e: Exception) {
+                errors[id] = "$id: $e"
+            }
+        }
+    }
+
+    fun remember(definition: EffectDefinition) {
+        runtime[definition.id] = definition
+    }
+
+    fun publishLive(id: ResourceLocation, compiled: CompiledEffect) {
+        val next = HashMap(effects)
+        next[id] = compiled
+        effects = next
+        ensureTextures(compiled)
+        com.dimalab.storymodengine.client.vfx.sim.VfxSimulator.rebind(id, compiled)
+    }
+
+    fun restore(id: ResourceLocation) {
+        val definition = runtime[id]
+        if (definition == null) {
+            val next = HashMap(effects)
+            next.remove(id)
+            effects = next
+            com.dimalab.storymodengine.client.vfx.sim.VfxSimulator.discard(id)
+            return
+        }
+        register(definition)
     }
 
     fun register(definition: EffectDefinition) {
@@ -80,10 +129,33 @@ object VfxRegistry : SimpleJsonResourceReloadListener(Gson(), "sme_vfx") {
         EngineLog.channel("Vfx").info("Compiled {} VFX effect(s), {} failed, atlas {} page(s)", compiled.size, errors.size, VfxAtlas.pages.size)
     }
 
+    fun ensureTextures(effect: com.dimalab.storymodengine.client.vfx.ir.CompiledEffect) {
+        val wanted = LinkedHashSet<TextureRequest>()
+        for (emitter in effect.emitters) wanted += emitter.renderer.textures
+        wanted += effect.nodeTextures()
+        if (wanted.isEmpty() || wanted.all { VfxAtlas.has(it) }) return
+        val all = LinkedHashSet<TextureRequest>()
+        for (registered in effects.values) {
+            for (emitter in registered.emitters) all += emitter.renderer.textures
+            all += registered.nodeTextures()
+        }
+        all += wanted
+        VfxAtlas.rebuild(all, net.minecraft.client.Minecraft.getInstance().resourceManager)
+        for (registered in effects.values) {
+            for (emitter in registered.emitters) emitter.renderer.bind()
+        }
+        for (emitter in effect.emitters) emitter.renderer.bind()
+    }
+
+    fun refreshAtlas() {
+        rebuildAtlas(net.minecraft.client.Minecraft.getInstance().resourceManager)
+    }
+
     private fun rebuildAtlas(manager: ResourceManager) {
         val requests = LinkedHashSet<TextureRequest>()
         for (effect in effects.values) {
             for (emitter in effect.emitters) requests += emitter.renderer.textures
+            requests += effect.nodeTextures()
         }
         VfxAtlas.rebuild(requests, manager)
         for (effect in effects.values) {

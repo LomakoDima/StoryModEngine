@@ -68,6 +68,17 @@ fun NumberField(
             enabled = enabled,
             filter = if (decimals > 0) UiTextFilter.DECIMAL else UiTextFilter.INTEGER,
             onSubmit = { commit() },
+            scrub = UiScrub(
+                value = { value },
+                perPixel = UiScrub.perPixelFor(decimals, min, max, step),
+                min = min,
+                max = max,
+                decimals = decimals.coerceAtLeast(0),
+                onScrub = { next ->
+                    buffer = format(next)
+                    onValueChange(next)
+                },
+            ),
             onFocusChange = { focused ->
                 if (focused) {
                     buffer = format(value)

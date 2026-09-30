@@ -21,6 +21,10 @@ import com.dimalab.storymodengine.client.editor.assetedit.viewport3d.OrbitCamera
 import com.dimalab.storymodengine.client.editor.assetedit.viewport3d.ViewPreset
 import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxField
 import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxFieldSchema
+import com.dimalab.storymodengine.client.editor.gizmo.GizmoEditMode
+import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxGizmo
+import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxGizmoTargets
+import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxGizmoView
 import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxTree
 import com.dimalab.storymodengine.client.vfx.preview.VfxPreview
 import com.dimalab.storymodengine.client.vfx.preview.VfxPreviewRenderer
@@ -60,6 +64,10 @@ import com.dimalab.storymodengine.client.ui.onClick
 import com.dimalab.storymodengine.client.ui.onDrag
 import com.dimalab.storymodengine.client.ui.onKeyInput
 import com.dimalab.storymodengine.client.ui.onPress
+import com.dimalab.storymodengine.client.ui.onPlaced
+import com.dimalab.storymodengine.client.ui.onRelease
+import com.dimalab.storymodengine.client.ui.onHover
+import com.dimalab.storymodengine.client.ui.onHoverChange
 import com.dimalab.storymodengine.client.ui.onWheel
 import com.dimalab.storymodengine.client.ui.padding
 import com.dimalab.storymodengine.client.ui.scrollable
@@ -73,10 +81,21 @@ import net.minecraft.client.Minecraft
 import org.lwjgl.glfw.GLFW
 import java.util.Locale
 
-class VfxEditorState {
-    val scene: VfxPreviewScene get() = VfxPreview.open()
+class VfxEditorState(document: com.dimalab.storymodengine.client.editor.assetedit.docs.VfxDocument) {
+    val scene = VfxPreviewScene()
     val camera = OrbitCamera()
+    val session = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxSession(document)
     var selectedEmitter by mutableStateOf(0)
+    var selectedNode by mutableStateOf<String?>(null)
+    var selectedObject by mutableStateOf("")
+    val gizmo = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxGizmoSettings()
+    val gizmoDriver = VfxGizmo(gizmo)
+    var gizmoRevision by mutableStateOf(0)
+    var gizmoDrag: com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxGizmoDrag? = null
+    var gizmoHover: com.dimalab.storymodengine.client.editor.gizmo.GizmoHandleId? = null
+    var gizmoView: VfxGizmoView? = null
+    var viewportWidth = 0f
+    var viewportHeight = 0f
     var bottomTab by mutableStateOf(0)
     var curveOwner by mutableStateOf<JsonObject?>(null)
     var curveKey by mutableStateOf("")
@@ -84,6 +103,16 @@ class VfxEditorState {
     var inWorld by mutableStateOf(false)
     var lastCompile = -1
     var expanded = HashMap<String, Boolean>()
+
+    fun sync(document: com.dimalab.storymodengine.client.editor.assetedit.docs.VfxDocument) {
+        VfxPreview.activate(scene)
+        VfxPreview.inWorld = inWorld
+        if (scene.compiled !== document.compiled || lastCompile != document.compileRevision) {
+            lastCompile = document.compileRevision
+            scene.setEffect(document.compiled)
+            camera.distance = camera.distance.coerceAtLeast(3f)
+        }
+    }
 
     fun sectionExpanded(id: String, default: Boolean = true): Boolean = expanded[id] ?: default
 
@@ -94,27 +123,23 @@ class VfxEditorState {
 
 @Composable
 fun rememberVfxParts(document: VfxDocument): AssetEditorParts {
-    val state = remember(document) { VfxEditorState() }
-    if (state.lastCompile != document.compileRevision || state.scene.compiled !== document.compiled) {
-        state.lastCompile = document.compileRevision
-        state.scene.setEffect(document.compiled)
-        state.camera.distance = state.camera.distance.coerceAtLeast(3f)
-    }
-    DisposableEffect(document) {
+    val state = remember(document) { VfxEditorState(document) }
+    state.sync(document)
+    DisposableEffect(state) {
         onDispose {
-            VfxPreview.inWorld = false
-            VfxPreview.close()
+            VfxPreview.release(state.scene)
+            state.scene.dispose()
         }
     }
     return AssetEditorParts(
         viewport = { VfxViewport(document, state) },
         actions = { VfxToolbar(document, state) },
         header = { VfxViewportHeader(state) },
-        left = { VfxEmitterList(document, state) },
-        leftTitle = "Эмиттеры",
-        bottom = { VfxBottomPanel(document, state) },
+        left = { VfxSceneTree(document, state) },
+        leftTitle = "Сцена",
+        details = { VfxNodeInspector(document, state) },
+        bottom = { VfxTimelineHost(document, state) },
         bottomTitle = "Таймлайн",
-        details = { VfxStack(document, state) },
     )
 }
 
@@ -141,6 +166,7 @@ private fun VfxToolbar(document: VfxDocument, state: VfxEditorState) {
 @Composable
 private fun VfxViewportHeader(state: VfxEditorState) {
     val scene = state.scene
+    @Suppress("UNUSED_VARIABLE") val gizmoRevision = state.gizmoRevision
     HeaderLabel("Скорость")
     Dropdown(
         options = listOf(0.1f, 0.25f, 0.5f, 1f, 2f),
@@ -153,6 +179,42 @@ private fun VfxViewportHeader(state: VfxEditorState) {
     HeaderToggle("Сетка", VfxPreviewRenderer.showGrid) { VfxPreviewRenderer.showGrid = !VfxPreviewRenderer.showGrid }
     HeaderToggle("Оси", VfxPreviewRenderer.showAxes) { VfxPreviewRenderer.showAxes = !VfxPreviewRenderer.showAxes }
     HeaderToggle("Габариты", VfxPreviewRenderer.showBounds) { VfxPreviewRenderer.showBounds = !VfxPreviewRenderer.showBounds }
+    HeaderLabel("Гизмо")
+    for (mode in com.dimalab.storymodengine.client.editor.gizmo.GizmoEditMode.values()) {
+        HeaderToggle(VfxGizmo.title(mode), mode in state.gizmo.modes) {
+            state.gizmo.toggle(mode)
+            state.gizmoRevision++
+        }
+    }
+    HeaderToggle("Каркас", state.gizmo.wireframe) {
+        state.gizmo.wireframe = !state.gizmo.wireframe
+        state.gizmoRevision++
+    }
+    HeaderToggle("Привязка", state.gizmo.enabled) {
+        state.gizmo.enabled = !state.gizmo.enabled
+        state.gizmoRevision++
+    }
+    if (state.gizmo.enabled) {
+        HeaderLabel("Шаг")
+        Box(modifier = Modifier.width(UiLength.Px(48f))) {
+            NumberInput(state.gizmo.translation, 3, true) { next ->
+                state.gizmo.translation = next.coerceIn(0.001, 64.0)
+                state.gizmoRevision++
+            }
+        }
+        Box(modifier = Modifier.width(UiLength.Px(48f))) {
+            NumberInput(state.gizmo.rotation, 2, true) { next ->
+                state.gizmo.rotation = next.coerceIn(0.1, 180.0)
+                state.gizmoRevision++
+            }
+        }
+        Box(modifier = Modifier.width(UiLength.Px(48f))) {
+            NumberInput(state.gizmo.scale, 3, true) { next ->
+                state.gizmo.scale = next.coerceIn(0.001, 10.0)
+                state.gizmoRevision++
+            }
+        }
+    }
     HeaderLabel("Вид")
     Dropdown(
         options = ViewPreset.values().toList(),
@@ -176,19 +238,53 @@ private fun VfxViewport(document: VfxDocument, state: VfxEditorState) {
                 .size(UiLength.Percent(100f), UiLength.Percent(100f))
                 .focusable()
                 .cursor(UiCursorShape.RESIZE_ALL)
+                .onPlaced { rect ->
+                    state.viewportWidth = rect.width
+                    state.viewportHeight = rect.height
+                }
                 .onPress { event ->
                     lastX = event.x
                     lastY = event.y
                     button = event.button
-                    if (event.clickCount >= 2 && event.button == 0) frameCamera(state)
+                    state.gizmoDrag = null
+                    val view = state.gizmoView
+                    if (event.button == 0 && view != null) {
+                        val picked = state.gizmoDriver.pick(view, event.localX, event.localY)
+                        if (picked != null) {
+                            state.gizmoDrag = state.gizmoDriver.begin(view, picked, event.localX, event.localY)
+                        }
+                    }
+                    if (event.clickCount >= 2 && event.button == 0 && state.gizmoDrag == null) frameCamera(state)
                 }
                 .onDrag { event ->
                     val dx = event.x - lastX
                     val dy = event.y - lastY
                     lastX = event.x
                     lastY = event.y
+                    val session = state.gizmoDrag
+                    val active = state.gizmoView
+                    if (session != null && active != null) {
+                        val changed = state.gizmoDriver.update(active, session, event.localX, event.localY, event.modifiers)
+                        if (changed) {
+                            if (session.scalar == null) liveTransform(document, active) else document.editedLive()
+                        }
+                        return@onDrag
+                    }
                     if (button == 0) state.camera.orbit(dx, dy) else state.camera.pan(dx, dy)
                 }
+                .onRelease {
+                    if (state.gizmoDrag != null) {
+                        state.gizmoDrag = null
+                        document.edited()
+                    }
+                }
+                .onHover { event ->
+                    val view = state.gizmoView
+                    if (state.gizmoDrag == null && view != null) {
+                        state.gizmoHover = state.gizmoDriver.pick(view, event.localX, event.localY)
+                    }
+                }
+                .onHoverChange { inside -> if (!inside) state.gizmoHover = null }
                 .onWheel { event ->
                     state.camera.zoom(event.scrollAmount)
                     true
@@ -203,13 +299,35 @@ private fun VfxViewport(document: VfxDocument, state: VfxEditorState) {
                             scene.playing = !scene.playing
                             true
                         }
+                        GLFW.GLFW_KEY_W -> {
+                            state.gizmo.toggle(GizmoEditMode.TRANSLATE)
+                            state.gizmoRevision++
+                            true
+                        }
+                        GLFW.GLFW_KEY_E -> {
+                            state.gizmo.toggle(GizmoEditMode.ROTATE)
+                            state.gizmoRevision++
+                            true
+                        }
+                        GLFW.GLFW_KEY_R -> {
+                            state.gizmo.toggle(GizmoEditMode.SCALE)
+                            state.gizmoRevision++
+                            true
+                        }
                         else -> false
                     }
                 },
         ) {
             rect(0f, 0f, width, height, 0xFF15181D.toInt(), gradientTo = 0xFF0C0E12.toInt(), gradientAngle = 90f)
-            if (!state.inWorld) {
-                scene3D { w, h -> VfxPreviewRenderer.render(scene, state.camera, w, h) }
+            state.sync(document)
+            if (state.inWorld) {
+                state.gizmoView = null
+            } else {
+                scene3D { w, h -> com.dimalab.storymodengine.client.vfx.preview.VfxPostFxPreview.render(state.scene, state.camera, w, h) }
+                val target = VfxGizmoTargets.resolve(document.root, document.compiled, state.selectedObject, state.selectedNode)
+                val view = state.gizmoDriver.build(state.scene, state.camera, target, width, height)
+                state.gizmoView = view
+                state.gizmoDriver.draw(this, view, state.gizmoDrag, state.gizmoHover)
             }
         }
         if (state.inWorld) {
@@ -223,7 +341,13 @@ private fun VfxViewport(document: VfxDocument, state: VfxEditorState) {
                 document.compileError?.let { "Ошибка: $it" } ?: "",
             ).filter { it.isNotEmpty() },
         )
-        OverlayText(listOf("ЛКМ — орбита · ПКМ — сдвиг · колесо — зум · F — вписать · Пробел — пауза"), bottom = true)
+        OverlayText(
+            listOf(
+                "ЛКМ — орбита · ПКМ — сдвиг · колесо — зум · F — вписать · Пробел — пауза",
+                "W/E/R — гизмо · Shift — точно · Ctrl — привязка",
+            ),
+            bottom = true,
+        )
     }
 }
 
@@ -352,7 +476,39 @@ private fun ParameterList(document: VfxDocument) {
 }
 
 @Composable
-private fun VfxStack(document: VfxDocument, state: VfxEditorState) {
+private fun ScreenEffectHint(effect: String) {
+    val colors = LocalUiTheme.current.colors
+    val definition = com.dimalab.storymodengine.client.postfx.PostFxRegistry.of(effect)
+    val caps = com.dimalab.storymodengine.client.postfx.PostFxCapabilities
+    val message: Pair<String, Int>? = when {
+        definition == null -> "Цепочка «$effect» не найдена — эффект не отрисуется" to colors.warning
+        definition.shader != null && com.dimalab.storymodengine.client.postfx.PostFxShaders.get(definition.shader) == null ->
+            "Шейдер эффекта не загрузился, подробности в логе" to colors.warning
+        definition.chain != null && com.dimalab.storymodengine.client.postfx.PostFxChain.isBroken(definition.chain) ->
+            "Шейдер не собрался, подробности в логе" +
+                if (definition.fallback != com.dimalab.storymodengine.client.postfx.PostFxFallbackKind.NONE) {
+                    " — показывается запасная заливка поверх интерфейса"
+                } else {
+                    " — эффект не отрисуется"
+                } to colors.warning
+        !caps.enabled -> (
+            "Постобработка выключена в настройках" +
+                if (definition.fallback != com.dimalab.storymodengine.client.postfx.PostFxFallbackKind.NONE) {
+                    " — работает запасная заливка"
+                } else {
+                    " — этот эффект без неё не виден"
+                }
+            ) to colors.textMuted
+        caps.shaderPack() -> "Активен пакет шейдеров — врезка после композита" to colors.textMuted
+        else -> null
+    }
+    if (message != null) {
+        Text(message.first, modifier = Modifier.textStyle(UiTextRole.CAPTION, message.second))
+    }
+}
+
+@Composable
+internal fun VfxStack(document: VfxDocument, state: VfxEditorState) {
     val colors = LocalUiTheme.current.colors
     val emitters = VfxTree.emitterList(document.root)
     val emitter = emitters.getOrNull(state.selectedEmitter)
@@ -377,6 +533,26 @@ private fun VfxStack(document: VfxDocument, state: VfxEditorState) {
         Section(state, "effect", "Эффект") {
             for (field in VfxFieldSchema.effectFields) VfxFieldEditor(document, document.root, field, onCurve, onGradient)
             for (field in VfxFieldSchema.cullFields) VfxFieldEditor(document, VfxTree.obj(document.root, "cull"), field, onCurve, onGradient)
+        }
+        val screenRow = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectTree.rows(document.root)
+            .firstOrNull {
+                it.path == state.selectedObject &&
+                    it.kind == com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SCREEN
+            }
+        if (screenRow != null) {
+            Section(state, "screen", "Эффект экрана") {
+                val node = screenRow.json
+                val effect = node.get("effect")?.takeIf { it.isJsonPrimitive }?.asString
+                    ?: com.dimalab.storymodengine.client.postfx.PostFxRegistry
+                        .legacyMode(node.get("mode")?.takeIf { it.isJsonPrimitive }?.asString).id
+                VfxFieldEditor(document, node, VfxFieldSchema.screenEffectField(effect), onCurve, onGradient)
+                for (field in VfxFieldSchema.screenNodeFields) VfxFieldEditor(document, node, field, onCurve, onGradient)
+                val params = VfxTree.obj(node, "params")
+                for (field in VfxFieldSchema.screenParamFields(effect)) {
+                    VfxFieldEditor(document, params, field, onCurve, onGradient)
+                }
+                ScreenEffectHint(effect)
+            }
         }
         if (emitter == null) {
             Text("Выберите эмиттер слева", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
@@ -604,6 +780,24 @@ fun SmallButton(label: String, onClick: () -> Unit) {
     )
 }
 
+private fun liveTransform(document: VfxDocument, view: VfxGizmoView) {
+    val target = view.target
+    val json = target?.transformJson()
+    val compiled = document.compiled
+    if (json == null || compiled == null || target.nodeIndex < 0) {
+        document.editedLive()
+        return
+    }
+    val node = compiled.nodes.firstOrNull { it.index == target.nodeIndex }
+    if (node == null) {
+        document.editedLive()
+        return
+    }
+    node.transform = com.dimalab.storymodengine.client.vfx.compile.EffectCompiler.transformOf(json, compiled.params)
+    node.identity = false
+    document.editedLive()
+}
+
 private fun frameCamera(state: VfxEditorState) {
     val instance = state.scene.instances.firstOrNull()
     if (instance == null) {
@@ -635,8 +829,10 @@ private fun placeInWorld(scene: VfxPreviewScene) {
 }
 
 private fun addEmitter(document: VfxDocument, state: VfxEditorState) {
-    val emitters = VfxTree.emitters(document.root)
+    val tree = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectTree.nodes(document.root)
+    val emitters = tree ?: VfxTree.emitters(document.root)
     val emitter = JsonObject()
+    if (tree != null) emitter.addProperty("type", com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.EMITTER.id)
     emitter.addProperty("name", VfxTree.uniqueName(document.root, "emitter"))
     emitter.addProperty("loop", true)
     emitter.addProperty("duration", 1)
@@ -662,7 +858,7 @@ private fun addEmitter(document: VfxDocument, state: VfxEditorState) {
     renderer.addProperty("emissive", true)
     emitter.add("renderer", renderer)
     emitters.add(emitter)
-    state.selectedEmitter = emitters.size() - 1
+    state.selectedEmitter = VfxTree.emitterList(document.root).size - 1
     document.edited()
 }
 

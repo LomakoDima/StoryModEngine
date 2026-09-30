@@ -11,6 +11,7 @@ public final class CinematicJoinBridge {
 
     @SubscribeEvent
     public static void onPlayerConnected(PlayerConnectedEvent event) {
+        com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.sendAll(event.player());
         CinematicManager.resumeAll(event.player());
     }
 }

@@ -7,7 +7,6 @@ import org.joml.Quaternionf
 import org.joml.Vector3f
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 
 enum class GizmoEditMode { TRANSLATE, ROTATE, SCALE }
@@ -18,7 +17,26 @@ enum class GizmoHandleId {
     ROTATE_X, ROTATE_Y, ROTATE_Z,
     SCALE_X, SCALE_Y, SCALE_Z,
     CENTER, SCALE_UNIFORM,
+    DISTANCE_X, DISTANCE_Y, DISTANCE_Z,
 }
+
+val GizmoHandleId.mode: GizmoEditMode
+    get() = when (this) {
+        GizmoHandleId.ROTATE_X, GizmoHandleId.ROTATE_Y, GizmoHandleId.ROTATE_Z -> GizmoEditMode.ROTATE
+        GizmoHandleId.SCALE_X, GizmoHandleId.SCALE_Y, GizmoHandleId.SCALE_Z, GizmoHandleId.SCALE_UNIFORM -> GizmoEditMode.SCALE
+        else -> GizmoEditMode.TRANSLATE
+    }
+
+val GizmoHandleId.isRotation: Boolean
+    get() = this == GizmoHandleId.ROTATE_X || this == GizmoHandleId.ROTATE_Y || this == GizmoHandleId.ROTATE_Z
+
+val GizmoHandleId.isSolid: Boolean
+    get() = when (this) {
+        GizmoHandleId.AXIS_X, GizmoHandleId.AXIS_Y, GizmoHandleId.AXIS_Z,
+        GizmoHandleId.SCALE_X, GizmoHandleId.SCALE_Y, GizmoHandleId.SCALE_Z, GizmoHandleId.SCALE_UNIFORM,
+        GizmoHandleId.DISTANCE_X, GizmoHandleId.DISTANCE_Y, GizmoHandleId.DISTANCE_Z -> true
+        else -> false
+    }
 
 sealed interface PickPrimitive {
     data class Line(val points: List<UiPoint>, val closed: Boolean) : PickPrimitive
@@ -26,7 +44,7 @@ sealed interface PickPrimitive {
     data class Disc(val center: UiPoint, val radius: Float) : PickPrimitive
 }
 
-data class GizmoStroke(val points: List<UiPoint>, val closed: Boolean = false)
+data class GizmoStroke(val points: List<UiPoint>, val closed: Boolean = false, val emphasis: Float = 1f)
 
 data class GizmoHandle(
     val id: GizmoHandleId,
@@ -38,6 +56,7 @@ data class GizmoHandle(
     val width: Float,
     val depth: Float,
     val pick: PickPrimitive,
+    val emphasis: Float = 1f,
 )
 
 object GizmoColors {
@@ -53,6 +72,11 @@ object GizmoColors {
     const val SECTOR_FILL = 0x40FFD952
     const val SECTOR_STROKE = 0xE6FFDB57.toInt()
 
+    const val SHAPE = 0xE6FAC759.toInt()
+    const val SHAPE_FAINT = 0x73FAC759
+    const val SHAPE_HANDLE = 0xFFFFE68C.toInt()
+    const val SHAPE_ANGLE = 0xFFBF8CFF.toInt()
+
     fun highlighted(color: Int): Int {
         val boost = 71
         val red = (((color ushr 16) and 0xFF) + boost).coerceAtMost(255)
@@ -63,102 +87,139 @@ object GizmoColors {
 
     fun withAlpha(color: Int, alpha: Float): Int =
         (color and 0x00FFFFFF) or ((alpha.coerceIn(0f, 1f) * 255f).toInt() shl 24)
+
+    fun scaleAlpha(color: Int, factor: Float): Int =
+        withAlpha(color, ((color ushr 24) and 0xFF) / 255f * factor)
 }
 
-object GizmoGeometry {
+class GizmoGeometry(private val projector: GizmoProjector) {
 
-    private const val AXIS_LENGTH_PX = 29f
-    private const val ARROW_HEAD_PX = 6f
-    private const val PLANE_OFFSET = 0.36f
-    private const val PLANE_HALF = 0.17f
-    private const val RING_RADIUS_PX = 27f
-    private const val RING_SEGMENTS = 72
-    private const val CENTER_RADIUS_PX = 5f
-    private const val SCALE_CUBE_PX = 5f
-    private const val CIRCLE_SEGMENTS = 48
-
-    private const val AXIS_WIDTH = 1.3f
-    private const val RING_WIDTH = 1.3f
-
-    fun buildHandles(translation: Vec3, rotation: Quaternionf, mode: GizmoEditMode, cullRings: Boolean = true, basisOverride: Quaternionf? = null): List<GizmoHandle> {
-        val projector = WorldToScreenProjector
+    fun buildHandles(
+        translation: Vec3,
+        rotation: Quaternionf,
+        modes: Set<GizmoEditMode>,
+        basisOverride: Quaternionf? = null,
+    ): List<GizmoHandle> {
+        if (modes.isEmpty()) {
+            return emptyList()
+        }
         val origin = translation
-        val basis = basisOverride ?: if (mode == GizmoEditMode.TRANSLATE) Quaternionf() else rotation
-        val ax = Vector3f(1f, 0f, 0f).rotate(basis)
-        val ay = Vector3f(0f, 1f, 0f).rotate(basis)
-        val az = Vector3f(0f, 0f, 1f).rotate(basis)
         val perPixel = projector.worldPerPixel(origin)
         val originScreen = projector.project(origin)
         if (!originScreen.onScreen) {
             return emptyList()
         }
         val originPoint = UiPoint(originScreen.x, originScreen.y)
+        val local = basisOverride ?: rotation
+        val lx = Vector3f(1f, 0f, 0f).rotate(local)
+        val ly = Vector3f(0f, 1f, 0f).rotate(local)
+        val lz = Vector3f(0f, 0f, 1f).rotate(local)
+        val move = basisOverride ?: Quaternionf()
+        val mx = Vector3f(1f, 0f, 0f).rotate(move)
+        val my = Vector3f(0f, 1f, 0f).rotate(move)
+        val mz = Vector3f(0f, 0f, 1f).rotate(move)
+        val translate = GizmoEditMode.TRANSLATE in modes
+        val combined = modes.size > 1
 
-        return when (mode) {
-            GizmoEditMode.TRANSLATE -> buildList {
-                axisArrow(GizmoHandleId.AXIS_X, origin, ax, perPixel, GizmoColors.AXIS_X)?.let { add(it) }
-                axisArrow(GizmoHandleId.AXIS_Y, origin, ay, perPixel, GizmoColors.AXIS_Y)?.let { add(it) }
-                axisArrow(GizmoHandleId.AXIS_Z, origin, az, perPixel, GizmoColors.AXIS_Z)?.let { add(it) }
-                planeQuad(GizmoHandleId.PLANE_X, origin, ax, ay, az, perPixel, GizmoColors.AXIS_X)?.let { add(it) }
-                planeQuad(GizmoHandleId.PLANE_Y, origin, ay, az, ax, perPixel, GizmoColors.AXIS_Y)?.let { add(it) }
-                planeQuad(GizmoHandleId.PLANE_Z, origin, az, ax, ay, perPixel, GizmoColors.AXIS_Z)?.let { add(it) }
+        return buildList {
+            if (translate) {
+                axisArrow(GizmoHandleId.AXIS_X, origin, mx, perPixel, GizmoColors.AXIS_X)?.let(::add)
+                axisArrow(GizmoHandleId.AXIS_Y, origin, my, perPixel, GizmoColors.AXIS_Y)?.let(::add)
+                axisArrow(GizmoHandleId.AXIS_Z, origin, mz, perPixel, GizmoColors.AXIS_Z)?.let(::add)
+                planeQuad(GizmoHandleId.PLANE_X, origin, mx, my, mz, perPixel, GizmoColors.AXIS_X)?.let(::add)
+                planeQuad(GizmoHandleId.PLANE_Y, origin, my, mz, mx, perPixel, GizmoColors.AXIS_Y)?.let(::add)
+                planeQuad(GizmoHandleId.PLANE_Z, origin, mz, mx, my, perPixel, GizmoColors.AXIS_Z)?.let(::add)
                 add(discHandle(GizmoHandleId.CENTER, origin, originPoint, CENTER_RADIUS_PX, GizmoColors.CENTER, originScreen.depth))
             }
 
-            GizmoEditMode.ROTATE -> buildList {
-                rotationRing(GizmoHandleId.ROTATE_X, origin, ax, ay, az, perPixel, cullRings, GizmoColors.AXIS_X)?.let { add(it) }
-                rotationRing(GizmoHandleId.ROTATE_Y, origin, ay, az, ax, perPixel, cullRings, GizmoColors.AXIS_Y)?.let { add(it) }
-                rotationRing(GizmoHandleId.ROTATE_Z, origin, az, ax, ay, perPixel, cullRings, GizmoColors.AXIS_Z)?.let { add(it) }
+            if (GizmoEditMode.ROTATE in modes) {
+                val radius = if (combined) COMBINED_RING_RADIUS_PX else RING_RADIUS_PX
+                rotationRing(GizmoHandleId.ROTATE_X, origin, lx, ly, lz, perPixel, radius, GizmoColors.AXIS_X)?.let(::add)
+                rotationRing(GizmoHandleId.ROTATE_Y, origin, ly, lz, lx, perPixel, radius, GizmoColors.AXIS_Y)?.let(::add)
+                rotationRing(GizmoHandleId.ROTATE_Z, origin, lz, lx, ly, perPixel, radius, GizmoColors.AXIS_Z)?.let(::add)
             }
 
-            GizmoEditMode.SCALE -> buildList {
-                scaleAxis(GizmoHandleId.SCALE_X, origin, ax, perPixel, GizmoColors.AXIS_X)?.let { add(it) }
-                scaleAxis(GizmoHandleId.SCALE_Y, origin, ay, perPixel, GizmoColors.AXIS_Y)?.let { add(it) }
-                scaleAxis(GizmoHandleId.SCALE_Z, origin, az, perPixel, GizmoColors.AXIS_Z)?.let { add(it) }
-                add(cubeHandle(GizmoHandleId.SCALE_UNIFORM, origin, originPoint, SCALE_CUBE_PX + 1.5f, GizmoColors.CENTER, originScreen.depth))
+            if (GizmoEditMode.SCALE in modes) {
+                val basis = Triple(lx, ly, lz)
+                scaleAxis(GizmoHandleId.SCALE_X, origin, lx, basis, perPixel, translate, GizmoColors.AXIS_X)?.let(::add)
+                scaleAxis(GizmoHandleId.SCALE_Y, origin, ly, basis, perPixel, translate, GizmoColors.AXIS_Y)?.let(::add)
+                scaleAxis(GizmoHandleId.SCALE_Z, origin, lz, basis, perPixel, translate, GizmoColors.AXIS_Z)?.let(::add)
+                if (!translate) {
+                    cubeHandle(GizmoHandleId.SCALE_UNIFORM, origin, basis, perPixel * (SCALE_CUBE_PX + 1.5f), GizmoColors.CENTER)?.let(::add)
+                }
             }
         }
     }
 
-    private fun axisArrow(id: GizmoHandleId, origin: Vec3, axis: Vector3f, perPixel: Float, color: Int): GizmoHandle? {
-        val projector = WorldToScreenProjector
-        val length = (perPixel * AXIS_LENGTH_PX).toDouble()
-        val tip = origin.add(axis.x * length, axis.y * length, axis.z * length)
+    fun buildScalarHandle(id: GizmoHandleId, origin: Vec3, axis: Vec3, distance: Double, color: Int): GizmoHandle? {
+        val tip = origin.add(axis.x * distance, axis.y * distance, axis.z * distance)
         val start = projector.project(origin)
         val end = projector.project(tip)
         if (!start.onScreen || !end.onScreen) {
             return null
         }
+        val perPixel = projector.worldPerPixel(tip)
+        val cube = projectedCube(tip, UNIT_BASIS, perPixel * SCALE_CUBE_PX) ?: return null
         val startPoint = UiPoint(start.x, start.y)
         val endPoint = UiPoint(end.x, end.y)
-        val lines = listOf(GizmoStroke(listOf(startPoint, endPoint)), arrowHead(startPoint, endPoint))
         return GizmoHandle(
-            id, origin, worldVec(axis), lines, fillPolygon = null, color = color,
-            width = AXIS_WIDTH, depth = end.depth, pick = PickPrimitive.Line(listOf(startPoint, endPoint), closed = false),
+            id, origin, axis,
+            listOf(GizmoStroke(listOf(startPoint, endPoint)), GizmoStroke(cube, closed = true)),
+            fillPolygon = cube, color = color, width = AXIS_WIDTH, depth = end.depth,
+            pick = PickPrimitive.Polygon(cube),
+            emphasis = facingEmphasis(origin, axis),
         )
     }
 
-    private fun arrowHead(start: UiPoint, end: UiPoint): GizmoStroke {
-        val dx = end.x - start.x
-        val dy = end.y - start.y
-        val length = hypot(dx, dy)
-        if (length < 1e-3f) {
-            return GizmoStroke(emptyList())
+    private fun axisArrow(id: GizmoHandleId, origin: Vec3, axis: Vector3f, perPixel: Float, color: Int): GizmoHandle? {
+        val direction = worldVec(axis)
+        val length = (perPixel * AXIS_LENGTH_PX).toDouble()
+        val tip = origin.add(direction.scale(length))
+        val coneBase = origin.add(direction.scale(length - perPixel * CONE_LENGTH_PX))
+        val start = projector.project(origin)
+        val end = projector.project(tip)
+        val shaftEnd = projector.project(coneBase)
+        if (!start.onScreen || !end.onScreen || !shaftEnd.onScreen) {
+            return null
         }
-        val ux = dx / length
-        val uy = dy / length
-        val baseX = end.x - ux * ARROW_HEAD_PX
-        val baseY = end.y - uy * ARROW_HEAD_PX
-        val half = ARROW_HEAD_PX * 0.5f
-        val left = UiPoint(baseX - uy * half, baseY + ux * half)
-        val right = UiPoint(baseX + uy * half, baseY - ux * half)
-        return GizmoStroke(listOf(left, end, right), closed = false)
+        val cone = cone(tip, direction, perPixel) ?: return null
+        val startPoint = UiPoint(start.x, start.y)
+        val endPoint = UiPoint(end.x, end.y)
+        return GizmoHandle(
+            id, origin, direction,
+            listOf(GizmoStroke(listOf(startPoint, UiPoint(shaftEnd.x, shaftEnd.y))), GizmoStroke(cone, closed = true)),
+            fillPolygon = cone, color = color, width = AXIS_WIDTH, depth = end.depth,
+            pick = PickPrimitive.Line(listOf(startPoint, endPoint), closed = false),
+            emphasis = facingEmphasis(origin, direction),
+        )
+    }
+
+    private fun cone(tip: Vec3, axis: Vec3, perPixel: Float): List<UiPoint>? {
+        val base = tip.subtract(axis.scale((perPixel * CONE_LENGTH_PX).toDouble()))
+        val radius = (perPixel * CONE_RADIUS_PX).toDouble()
+        val u = perpendicular(axis)
+        val v = axis.cross(u)
+        val apex = projector.project(tip)
+        if (!apex.onScreen) {
+            return null
+        }
+        val points = ArrayList<UiPoint>(CONE_SEGMENTS + 1)
+        points += UiPoint(apex.x, apex.y)
+        for (i in 0 until CONE_SEGMENTS) {
+            val angle = i.toDouble() / CONE_SEGMENTS * Math.PI * 2.0
+            val world = base.add(u.scale(cos(angle) * radius)).add(v.scale(sin(angle) * radius))
+            val projected = projector.project(world)
+            if (!projected.onScreen) {
+                return null
+            }
+            points += UiPoint(projected.x, projected.y)
+        }
+        return convexHull(points)
     }
 
     private fun planeQuad(
         id: GizmoHandleId, origin: Vec3, normal: Vector3f, spanA: Vector3f, spanB: Vector3f, perPixel: Float, color: Int,
     ): GizmoHandle? {
-        val projector = WorldToScreenProjector
         val length = perPixel * AXIS_LENGTH_PX
         val offset = (length * PLANE_OFFSET).toDouble()
         val half = length * PLANE_HALF
@@ -174,10 +235,12 @@ object GizmoGeometry {
             return null
         }
         val points = screen.map { UiPoint(it.x, it.y) }
+        val facing = abs(viewFacing(origin, worldVec(normal)))
         return GizmoHandle(
             id, origin, worldVec(normal), listOf(GizmoStroke(points, closed = true)), fillPolygon = points,
             color = color, width = AXIS_WIDTH, depth = screen.map { it.depth }.average().toFloat(),
             pick = PickPrimitive.Polygon(points),
+            emphasis = EDGE_ON_PLANE_EMPHASIS + (1f - EDGE_ON_PLANE_EMPHASIS) * facing,
         )
     }
 
@@ -185,10 +248,10 @@ object GizmoGeometry {
         center.add((a.x * ka + b.x * kb).toDouble(), (a.y * ka + b.y * kb).toDouble(), (a.z * ka + b.z * kb).toDouble())
 
     private fun rotationRing(
-        id: GizmoHandleId, origin: Vec3, axis: Vector3f, u: Vector3f, v: Vector3f, perPixel: Float, cull: Boolean, color: Int,
+        id: GizmoHandleId, origin: Vec3, axis: Vector3f, u: Vector3f, v: Vector3f,
+        perPixel: Float, radiusPx: Float, color: Int,
     ): GizmoHandle? {
-        val projector = WorldToScreenProjector
-        val radius = perPixel * RING_RADIUS_PX
+        val radius = perPixel * radiusPx
         val worldPoints = ArrayList<Vec3>(RING_SEGMENTS + 1)
         val points = ArrayList<UiPoint>(RING_SEGMENTS + 1)
         var depthSum = 0f
@@ -207,85 +270,112 @@ object GizmoGeometry {
         }
         val depthMean = depthSum / points.size
         val pick = PickPrimitive.Line(points, closed = true)
-
         val toCamera = projector.cameraPosition.subtract(origin)
-        val cameraDistance = toCamera.length()
-        val faceOn = cameraDistance < 1e-6 || abs(worldVec(axis).dot(toCamera)) / cameraDistance > 0.9
-        if (!cull || faceOn) {
+        val faceOn = toCamera.length() < 1e-6 || abs(viewFacing(origin, worldVec(axis))) > 0.9
+        if (faceOn) {
             return GizmoHandle(
                 id, origin, worldVec(axis), listOf(GizmoStroke(points, closed = true)), fillPolygon = null,
                 color = color, width = RING_WIDTH, depth = depthMean, pick = pick,
             )
         }
-
         val front = BooleanArray(RING_SEGMENTS + 1) { worldPoints[it].subtract(origin).dot(toCamera) > 0.0 }
         val arcs = ArrayList<GizmoStroke>()
-        var current: ArrayList<UiPoint>? = null
+        var run = ArrayList<UiPoint>().apply { add(points[0]) }
+        var runFront = front[0] && front[1]
         for (i in 0 until RING_SEGMENTS) {
-            if (front[i] && front[i + 1]) {
-                val run = current ?: ArrayList<UiPoint>().also { current = it; it += points[i] }
-                run += points[i + 1]
-            } else {
-                current?.let { arcs += GizmoStroke(it) }
-                current = null
+            val segmentFront = front[i] && front[i + 1]
+            if (segmentFront != runFront) {
+                arcs += GizmoStroke(run, emphasis = if (runFront) 1f else RING_BACK_EMPHASIS)
+                run = arrayListOf(points[i])
+                runFront = segmentFront
             }
+            run += points[i + 1]
         }
-        current?.let { arcs += GizmoStroke(it) }
+        arcs += GizmoStroke(run, emphasis = if (runFront) 1f else RING_BACK_EMPHASIS)
+        arcs.sortBy { it.emphasis }
         return GizmoHandle(
             id, origin, worldVec(axis), arcs, fillPolygon = null, color = color,
             width = RING_WIDTH, depth = depthMean, pick = pick,
         )
     }
 
-    private fun scaleAxis(id: GizmoHandleId, origin: Vec3, axis: Vector3f, perPixel: Float, color: Int): GizmoHandle? {
-        val projector = WorldToScreenProjector
-        val length = (perPixel * AXIS_LENGTH_PX).toDouble()
-        val tip = origin.add(axis.x * length, axis.y * length, axis.z * length)
+    private fun scaleAxis(
+        id: GizmoHandleId, origin: Vec3, axis: Vector3f, basis: Triple<Vector3f, Vector3f, Vector3f>,
+        perPixel: Float, besideArrows: Boolean, color: Int,
+    ): GizmoHandle? {
+        val direction = worldVec(axis)
+        val length = perPixel * if (besideArrows) COMBINED_SCALE_LENGTH_PX else AXIS_LENGTH_PX
+        val tip = origin.add(direction.scale(length.toDouble()))
         val start = projector.project(origin)
         val end = projector.project(tip)
         if (!start.onScreen || !end.onScreen) {
             return null
         }
+        val cube = projectedCube(tip, basis, perPixel * SCALE_CUBE_PX) ?: return null
         val startPoint = UiPoint(start.x, start.y)
         val endPoint = UiPoint(end.x, end.y)
-        val cube = squareAround(endPoint, SCALE_CUBE_PX)
+        val lines = buildList {
+            if (!besideArrows) add(GizmoStroke(listOf(startPoint, endPoint)))
+            add(GizmoStroke(cube, closed = true))
+        }
         return GizmoHandle(
-            id, origin, worldVec(axis),
-            listOf(GizmoStroke(listOf(startPoint, endPoint)), GizmoStroke(cube, closed = true)),
-            fillPolygon = cube, color = color, width = AXIS_WIDTH, depth = end.depth,
-            pick = PickPrimitive.Line(listOf(startPoint, endPoint), closed = false),
+            id, origin, direction, lines, fillPolygon = cube, color = color, width = AXIS_WIDTH, depth = end.depth,
+            pick = if (besideArrows) PickPrimitive.Polygon(cube) else PickPrimitive.Line(listOf(startPoint, endPoint), closed = false),
+            emphasis = facingEmphasis(origin, direction),
         )
     }
 
-    private fun cubeHandle(id: GizmoHandleId, origin: Vec3, center: UiPoint, half: Float, color: Int, depth: Float): GizmoHandle {
-        val cube = squareAround(center, half)
+    private fun cubeHandle(
+        id: GizmoHandleId, origin: Vec3, basis: Triple<Vector3f, Vector3f, Vector3f>, half: Float, color: Int,
+    ): GizmoHandle? {
+        val screen = projector.project(origin)
+        if (!screen.onScreen) {
+            return null
+        }
+        val cube = projectedCube(origin, basis, half) ?: return null
         return GizmoHandle(
             id, origin, worldAxis = null, listOf(GizmoStroke(cube, closed = true)), fillPolygon = cube,
-            color = color, width = RING_WIDTH, depth = depth, pick = PickPrimitive.Disc(center, half + 1.5f),
+            color = color, width = RING_WIDTH, depth = screen.depth, pick = PickPrimitive.Polygon(cube),
         )
+    }
+
+    private fun projectedCube(center: Vec3, basis: Triple<Vector3f, Vector3f, Vector3f>, half: Float): List<UiPoint>? {
+        val (a, b, c) = basis
+        val points = ArrayList<UiPoint>(8)
+        for (sa in SIGNS) for (sb in SIGNS) for (sc in SIGNS) {
+            val world = center.add(
+                ((a.x * sa + b.x * sb + c.x * sc) * half).toDouble(),
+                ((a.y * sa + b.y * sb + c.y * sc) * half).toDouble(),
+                ((a.z * sa + b.z * sb + c.z * sc) * half).toDouble(),
+            )
+            val projected = projector.project(world)
+            if (!projected.onScreen) {
+                return null
+            }
+            points += UiPoint(projected.x, projected.y)
+        }
+        return convexHull(points)
     }
 
     private fun discHandle(id: GizmoHandleId, origin: Vec3, center: UiPoint, radius: Float, color: Int, depth: Float): GizmoHandle =
         GizmoHandle(
             id, origin, worldAxis = null, listOf(GizmoStroke(screenCircle(center, radius), closed = true)),
-            fillPolygon = null, color = color, width = 1.5f, depth = depth, pick = PickPrimitive.Disc(center, radius),
+            fillPolygon = null, color = color, width = 2f, depth = depth, pick = PickPrimitive.Disc(center, radius),
         )
 
-    private fun squareAround(center: UiPoint, half: Float): List<UiPoint> = listOf(
-        UiPoint(center.x - half, center.y - half),
-        UiPoint(center.x + half, center.y - half),
-        UiPoint(center.x + half, center.y + half),
-        UiPoint(center.x - half, center.y + half),
-    )
-
-    private fun screenCircle(center: UiPoint, radius: Float): List<UiPoint> =
-        (0..CIRCLE_SEGMENTS).map { i ->
-            val angle = i.toDouble() / CIRCLE_SEGMENTS * Math.PI * 2.0
-            UiPoint(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius)
+    private fun viewFacing(origin: Vec3, direction: Vec3): Float {
+        val toCamera = projector.cameraPosition.subtract(origin)
+        val length = toCamera.length() * direction.length()
+        if (length < 1e-9) {
+            return 1f
         }
+        return (direction.dot(toCamera) / length).toFloat()
+    }
+
+    private fun facingEmphasis(origin: Vec3, direction: Vec3): Float =
+        1f - AWAY_DIMMING * (-viewFacing(origin, direction)).coerceAtLeast(0f)
 
     fun buildRotationSector(origin: Vec3, axis: Vec3, startAngle: Double, endAngle: Double, perPixel: Float): List<UiPoint>? {
-        val projector = WorldToScreenProjector
         val radius = perPixel * RING_RADIUS_PX * 0.92f
         val u = perpendicular(axis)
         val v = axis.cross(u)
@@ -309,15 +399,7 @@ object GizmoGeometry {
         return points
     }
 
-    fun perpendicular(normal: Vec3): Vec3 {
-        val reference = if (abs(normal.y) < 0.99) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
-        return normal.cross(reference).normalize()
-    }
-
-    private fun worldVec(v: Vector3f): Vec3 = Vec3(v.x.toDouble(), v.y.toDouble(), v.z.toDouble())
-
     fun buildBoundsEdges(bounds: AABB): List<List<UiPoint>> {
-        val projector = WorldToScreenProjector
         val corners = boxCorners(bounds)
         val screen = arrayOfNulls<UiPoint>(8)
         for (i in corners.indices) {
@@ -331,10 +413,92 @@ object GizmoGeometry {
         return (edges.indices step 2).map { listOf(screen[edges[it]]!!, screen[edges[it + 1]]!!) }
     }
 
-    fun boxCorners(bounds: AABB): Array<Vec3> = arrayOf(
-        Vec3(bounds.minX, bounds.minY, bounds.minZ), Vec3(bounds.maxX, bounds.minY, bounds.minZ),
-        Vec3(bounds.maxX, bounds.minY, bounds.maxZ), Vec3(bounds.minX, bounds.minY, bounds.maxZ),
-        Vec3(bounds.minX, bounds.maxY, bounds.minZ), Vec3(bounds.maxX, bounds.maxY, bounds.minZ),
-        Vec3(bounds.maxX, bounds.maxY, bounds.maxZ), Vec3(bounds.minX, bounds.maxY, bounds.maxZ),
-    )
+    fun projectClipped(from: Vec3, to: Vec3): Pair<UiPoint, UiPoint>? {
+        var a = from
+        var b = to
+        val forward = projector.viewForward()
+        val da = a.subtract(projector.cameraPosition).dot(forward) - NEAR_CLIP
+        val db = b.subtract(projector.cameraPosition).dot(forward) - NEAR_CLIP
+        if (da < 0.0 && db < 0.0) {
+            return null
+        }
+        if (da < 0.0 || db < 0.0) {
+            val t = da / (da - db)
+            val cut = a.add(b.subtract(a).scale(t))
+            if (da < 0.0) a = cut else b = cut
+        }
+        val start = projector.project(a)
+        val end = projector.project(b)
+        if (!start.onScreen || !end.onScreen) {
+            return null
+        }
+        return UiPoint(start.x, start.y) to UiPoint(end.x, end.y)
+    }
+
+    companion object {
+        val World = GizmoGeometry(WorldToScreenProjector)
+
+        const val NEAR_CLIP = 0.06
+
+        private const val AXIS_LENGTH_PX = 38f
+        private const val PLANE_OFFSET = 0.36f
+        private const val PLANE_HALF = 0.17f
+        private const val RING_RADIUS_PX = 36f
+        private const val COMBINED_RING_RADIUS_PX = 52f
+        private const val RING_SEGMENTS = 72
+        private const val CENTER_RADIUS_PX = 7f
+        private const val SCALE_CUBE_PX = 4.5f
+        private const val COMBINED_SCALE_LENGTH_PX = 24f
+        private const val CIRCLE_SEGMENTS = 48
+        private const val CONE_LENGTH_PX = 10f
+        private const val CONE_RADIUS_PX = 3.6f
+        private const val CONE_SEGMENTS = 16
+        private const val AWAY_DIMMING = 0.6f
+        private const val RING_BACK_EMPHASIS = 0.3f
+        private const val EDGE_ON_PLANE_EMPHASIS = 0.35f
+        private const val AXIS_WIDTH = 1.7f
+        private const val RING_WIDTH = 1.7f
+
+        private val SIGNS = floatArrayOf(-1f, 1f)
+        private val UNIT_BASIS = Triple(Vector3f(1f, 0f, 0f), Vector3f(0f, 1f, 0f), Vector3f(0f, 0f, 1f))
+
+        fun perpendicular(normal: Vec3): Vec3 {
+            val reference = if (abs(normal.y) < 0.99) Vec3(0.0, 1.0, 0.0) else Vec3(1.0, 0.0, 0.0)
+            return normal.cross(reference).normalize()
+        }
+
+        fun boxCorners(bounds: AABB): Array<Vec3> = arrayOf(
+            Vec3(bounds.minX, bounds.minY, bounds.minZ), Vec3(bounds.maxX, bounds.minY, bounds.minZ),
+            Vec3(bounds.maxX, bounds.minY, bounds.maxZ), Vec3(bounds.minX, bounds.minY, bounds.maxZ),
+            Vec3(bounds.minX, bounds.maxY, bounds.minZ), Vec3(bounds.maxX, bounds.maxY, bounds.minZ),
+            Vec3(bounds.maxX, bounds.maxY, bounds.maxZ), Vec3(bounds.minX, bounds.maxY, bounds.maxZ),
+        )
+
+        private fun worldVec(v: Vector3f): Vec3 = Vec3(v.x.toDouble(), v.y.toDouble(), v.z.toDouble())
+
+        private fun screenCircle(center: UiPoint, radius: Float): List<UiPoint> =
+            (0..CIRCLE_SEGMENTS).map { i ->
+                val angle = i.toDouble() / CIRCLE_SEGMENTS * Math.PI * 2.0
+                UiPoint(center.x + cos(angle).toFloat() * radius, center.y + sin(angle).toFloat() * radius)
+            }
+
+        private fun convexHull(points: List<UiPoint>): List<UiPoint> {
+            if (points.size < 3) return points
+            val sorted = points.sortedWith(compareBy<UiPoint> { it.x }.thenBy { it.y })
+            fun cross(o: UiPoint, a: UiPoint, b: UiPoint) = (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+            val hull = ArrayList<UiPoint>(sorted.size + 1)
+            for (point in sorted) {
+                while (hull.size >= 2 && cross(hull[hull.size - 2], hull[hull.size - 1], point) <= 0f) hull.removeAt(hull.size - 1)
+                hull += point
+            }
+            val lowerSize = hull.size + 1
+            for (i in sorted.size - 2 downTo 0) {
+                val point = sorted[i]
+                while (hull.size >= lowerSize && cross(hull[hull.size - 2], hull[hull.size - 1], point) <= 0f) hull.removeAt(hull.size - 1)
+                hull += point
+            }
+            hull.removeAt(hull.size - 1)
+            return hull
+        }
+    }
 }

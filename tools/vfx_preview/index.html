@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SME VFX Preview</title>
+<style>
+  :root {
+    --surface: #1a1d22;
+    --sunken: #121418;
+    --raised: #23272e;
+    --border: #343a44;
+    --text: #e6eaf0;
+    --muted: #98a1af;
+    --accent: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--sunken);
+    color: var(--text);
+    font: 13px/1.45 "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #stage { flex: 1; position: relative; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: absolute; left: 12px; top: 12px;
+    background: rgba(18, 20, 24, 0.82);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    pointer-events: none;
+    white-space: pre;
+  }
+  aside {
+    width: 300px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    padding: 12px;
+    overflow-y: auto;
+  }
+  h1 { font-size: 14px; margin: 0 0 10px; letter-spacing: .02em; }
+  h2 { font-size: 11px; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px; letter-spacing: .06em; }
+  label { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  label span { flex: 1; color: var(--muted); }
+  input[type=range] { width: 130px; }
+  select, button, input[type=file] { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { background: var(--raised); border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; font-size: 11px; color: var(--muted); }
+  .warn { color: #f0b84a; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td { padding: 2px 0; color: var(--muted); }
+  td:last-child { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view"></canvas>
+  <div id="hud"></div>
+</div>
+<aside>
+  <h1>SME VFX Preview</h1>
+  <div class="row">
+    <input type="file" id="file" accept=".smevfx,.json">
+    <button id="reload">Перезапуск</button>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <select id="builtin"></select>
+  </div>
+
+  <h2>Эмуляция шейдерпака</h2>
+  <label><span>Альфа-тест Iris</span><input type="checkbox" id="cutoff"></label>
+  <label><span>Порог</span><input type="range" id="cutoffValue" min="0" max="0.3" step="0.005" value="0.1"><b id="cutoffLabel">0.100</b></label>
+  <label><span>Мягкие края</span><input type="checkbox" id="soft" checked></label>
+  <label><span>Перетекание кадров</span><input type="checkbox" id="blendFrames" checked></label>
+  <label><span>Свечение (bloom)</span><input type="checkbox" id="bloom" checked></label>
+  <label><span>Сила bloom</span><input type="range" id="bloomValue" min="0" max="1" step="0.02" value="0.34"><b id="bloomLabel">0.34</b></label>
+
+  <h2>Сцена</h2>
+  <label><span>Скорость</span><input type="range" id="speed" min="0.1" max="2" step="0.05" value="1"><b id="speedLabel">1.0×</b></label>
+  <label><span>Пол</span><input type="checkbox" id="floor" checked></label>
+  <label><span>Фон</span><select id="bg"><option value="sky">небо</option><option value="dark">тёмный</option><option value="grey">серый</option></select></label>
+  <div class="row"><button id="play">Пауза</button><button id="restart">Сначала</button></div>
+
+  <h2>Эмиттеры</h2>
+  <table id="stats"></table>
+  <h2>Как читать</h2>
+  <div style="color:var(--muted);font-size:12px">
+    Включите «Альфа-тест Iris», чтобы увидеть кадр так, как его рисует BSL: фрагменты с альфой ниже порога отбрасываются.
+    Если спрайты превращаются в круги — виновата низкая альфа частиц, а не глубина.
+  </div>
+</aside>
+
+<script src="textures.js"></script>
+<script src="smevfx.js?v=4"></script>
+<script src="sim.js?v=5"></script>
+<script>
+const canvas = document.getElementById("view");
+const gl = canvas.getContext("webgl", { alpha: false, antialias: true, premultipliedAlpha: false });
+const hud = document.getElementById("hud");
+
+const VS = `
+attribute vec2 corner;
+attribute vec3 center;
+attribute vec4 tint;
+attribute vec4 sprite;
+attribute vec2 params;
+uniform mat4 view;
+uniform mat4 proj;
+uniform vec3 right;
+uniform vec3 up;
+varying vec2 uv;
+varying vec4 color;
+varying float depth;
+void main() {
+  float size = params.x;
+  float spin = params.y;
+  float c = cos(spin), s = sin(spin);
+  vec2 rotated = vec2(corner.x * c - corner.y * s, corner.x * s + corner.y * c);
+  vec3 world = center + right * (rotated.x * size) + up * (rotated.y * size);
+  vec4 eye = view * vec4(world, 1.0);
+  depth = -eye.z;
+  gl_Position = proj * eye;
+  uv = sprite.xy + (corner + 0.5) * sprite.zw;
+  color = tint;
+}`;
+
+const FS = `
+precision mediump float;
+uniform sampler2D atlas;
+uniform float cutoff;
+uniform float softScale;
+uniform float floorLevel;
+varying vec2 uv;
+varying vec4 color;
+varying float depth;
+void main() {
+  vec4 texel = texture2D(atlas, uv);
+  vec4 result = texel * color;
+  if (result.a <= cutoff) discard;
+  gl_FragColor = result;
+}`;
+
+function compile(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+  return shader;
+}
+const program = gl.createProgram();
+gl.attachShader(program, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(program);
+if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
+
+const loc = {
+  corner: gl.getAttribLocation(program, "corner"),
+  center: gl.getAttribLocation(program, "center"),
+  tint: gl.getAttribLocation(program, "tint"),
+  sprite: gl.getAttribLocation(program, "sprite"),
+  params: gl.getAttribLocation(program, "params"),
+  view: gl.getUniformLocation(program, "view"),
+  proj: gl.getUniformLocation(program, "proj"),
+  right: gl.getUniformLocation(program, "right"),
+  up: gl.getUniformLocation(program, "up"),
+  atlas: gl.getUniformLocation(program, "atlas"),
+  cutoff: gl.getUniformLocation(program, "cutoff"),
+};
+
+const textures = {};
+function loadTexture(name, url) {
+  const texture = gl.createTexture();
+  const image = new Image();
+  image.onload = function () {
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  };
+  image.src = url;
+  textures[name] = texture;
+}
+for (const name in window.VFX_TEXTURES) loadTexture(name, window.VFX_TEXTURES[name]);
+
+const MAX = 20000;
+const cornerData = new Float32Array([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5]);
+const cornerBuffer = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer);
+gl.bufferData(gl.ARRAY_BUFFER, cornerData, gl.STATIC_DRAW);
+
+const centers = new Float32Array(MAX * 3 * 6);
+const tints = new Float32Array(MAX * 4 * 6);
+const sprites = new Float32Array(MAX * 4 * 6);
+const paramsArray = new Float32Array(MAX * 2 * 6);
+const centerBuffer = gl.createBuffer();
+const tintBuffer = gl.createBuffer();
+const spriteBuffer = gl.createBuffer();
+const paramsBuffer = gl.createBuffer();
+
+const camera = { yaw: 0.6, pitch: 0.35, distance: 9, targetY: 1.6 };
+let dragging = null;
+canvas.addEventListener("mousedown", e => { dragging = { x: e.clientX, y: e.clientY, button: e.button }; });
+window.addEventListener("mouseup", () => { dragging = null; });
+window.addEventListener("mousemove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - dragging.x;
+  const dy = e.clientY - dragging.y;
+  dragging.x = e.clientX; dragging.y = e.clientY;
+  if (dragging.button === 0) {
+    camera.yaw -= dx * 0.008;
+    camera.pitch = Math.max(-1.4, Math.min(1.4, camera.pitch - dy * 0.008));
+  } else {
+    camera.targetY = Math.max(-2, Math.min(12, camera.targetY + dy * 0.02));
+  }
+});
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  camera.distance = Math.max(1.5, Math.min(60, camera.distance * (e.deltaY > 0 ? 1.1 : 0.9)));
+}, { passive: false });
+
+function perspective(fov, aspect, near, far) {
+  const f = 1 / Math.tan(fov / 2);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) / (near - far), -1,
+    0, 0, 2 * far * near / (near - far), 0,
+  ]);
+}
+
+function lookAt(eye, target) {
+  const zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  const zl = Math.hypot(zx, zy, zz) || 1;
+  const z = [zx / zl, zy / zl, zz / zl];
+  const upRef = [0, 1, 0];
+  let x = [upRef[1] * z[2] - upRef[2] * z[1], upRef[2] * z[0] - upRef[0] * z[2], upRef[0] * z[1] - upRef[1] * z[0]];
+  const xl = Math.hypot(x[0], x[1], x[2]) || 1;
+  x = [x[0] / xl, x[1] / xl, x[2] / xl];
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  return {
+    matrix: new Float32Array([
+      x[0], y[0], z[0], 0,
+      x[1], y[1], z[1], 0,
+      x[2], y[2], z[2], 0,
+      -(x[0] * eye[0] + x[1] * eye[1] + x[2] * eye[2]),
+      -(y[0] * eye[0] + y[1] * eye[1] + y[2] * eye[2]),
+      -(z[0] * eye[0] + z[1] * eye[1] + z[2] * eye[2]), 1,
+    ]),
+    right: x,
+    up: y,
+  };
+}
+
+let effect = null;
+let playing = true;
+let simTime = 0;
+const ui = {
+  cutoff: document.getElementById("cutoff"),
+  cutoffValue: document.getElementById("cutoffValue"),
+  cutoffLabel: document.getElementById("cutoffLabel"),
+  soft: document.getElementById("soft"),
+  blendFrames: document.getElementById("blendFrames"),
+  bloom: document.getElementById("bloom"),
+  bloomValue: document.getElementById("bloomValue"),
+  bloomLabel: document.getElementById("bloomLabel"),
+  speed: document.getElementById("speed"),
+  speedLabel: document.getElementById("speedLabel"),
+  floor: document.getElementById("floor"),
+  bg: document.getElementById("bg"),
+  play: document.getElementById("play"),
+  restart: document.getElementById("restart"),
+  stats: document.getElementById("stats"),
+  builtin: document.getElementById("builtin"),
+  file: document.getElementById("file"),
+  reload: document.getElementById("reload"),
+};
+ui.play.onclick = () => { playing = !playing; ui.play.textContent = playing ? "Пауза" : "Играть"; };
+ui.restart.onclick = () => { if (effect) { effect.reset(Date.now() & 0xffff); simTime = 0; } };
+ui.cutoffValue.oninput = () => { ui.cutoffLabel.textContent = (+ui.cutoffValue.value).toFixed(3); };
+ui.speed.oninput = () => { ui.speedLabel.textContent = (+ui.speed.value).toFixed(1) + "×"; };
+ui.file.onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const buffer = reader.result;
+      const bytes = new Uint8Array(buffer, 0, 6);
+      const magic = String.fromCharCode.apply(null, bytes);
+      const root = magic === "SMEVFX" ? SmeVfx.decode(buffer).root : JSON.parse(new TextDecoder().decode(buffer));
+      loadEffect(root, file.name);
+    } catch (err) {
+      alert("Не удалось прочитать файл: " + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+};
+
+let effectName = "";
+function loadEffect(root, name) {
+  effect = new VfxSim.Effect(root, {}, 1337);
+  effectName = name || "";
+  simTime = 0;
+}
+
+function textureOf(renderer) {
+  const raw = (renderer && renderer.texture) || "storymodengine:vfx/soft_glow";
+  const key = raw.split("/").pop();
+  if (!textures[key]) loadTexture(key, "../../src/main/resources/assets/storymodengine/textures/vfx/" + key + ".png");
+  return key;
+}
+
+function render(dt) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  gl.viewport(0, 0, width, height);
+  const backgrounds = { sky: [0.42, 0.58, 0.78], dark: [0.05, 0.06, 0.08], grey: [0.45, 0.46, 0.48] };
+  const bg = backgrounds[ui.bg.value] || backgrounds.sky;
+  gl.clearColor(bg[0], bg[1], bg[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+
+  if (!effect) return;
+
+  const eye = [
+    Math.cos(camera.pitch) * Math.sin(camera.yaw) * camera.distance,
+    camera.targetY + Math.sin(camera.pitch) * camera.distance,
+    Math.cos(camera.pitch) * Math.cos(camera.yaw) * camera.distance,
+  ];
+  const target = [0, camera.targetY, 0];
+  const cam = lookAt(eye, target);
+  const proj = perspective(70 * Math.PI / 180, width / Math.max(1, height), 0.05, 400);
+  gl.uniformMatrix4fv(loc.view, false, cam.matrix);
+  gl.uniformMatrix4fv(loc.proj, false, proj);
+  gl.uniform3fv(loc.right, cam.right);
+  gl.uniform3fv(loc.up, cam.up);
+  gl.uniform1i(loc.atlas, 0);
+  gl.uniform1f(loc.cutoff, ui.cutoff.checked ? +ui.cutoffValue.value : 0.002);
+
+  ui.bloomLabel.textContent = (+ui.bloomValue.value).toFixed(2);
+  const bloomStrength = ui.bloom.checked ? +ui.bloomValue.value : 0;
+  const halos = new Map();
+  const groups = new Map();
+  for (const emitter of effect.emitters) {
+    const renderer = emitter.def.renderer || {};
+    const key = textureOf(renderer) + "|" + (renderer.blend || "alpha");
+    if (!groups.has(key)) groups.set(key, []);
+    const bucket = groups.get(key);
+    const flip = renderer.flipbook || [1, 1];
+    const columns = Math.max(1, flip[0]);
+    const rows = Math.max(1, flip[1]);
+    for (const p of emitter.particles) {
+      const look = effect.appearance(emitter, p);
+      if (look.alpha <= 0.002 || look.size <= 0.0005) continue;
+      let soft = 1;
+      if (ui.soft.checked && (renderer.soft || 0) > 0 && ui.floor.checked) {
+        const distance = Math.max(0, p.y);
+        soft = Math.min(1, distance / Math.max(0.05, renderer.soft));
+      }
+      let frame = 0;
+      let frameB = 0;
+      let mix = 0;
+      const total = columns * rows;
+      if (total > 1) {
+        const fps = renderer.fps || 0;
+        const start = renderer.random_start ? Math.floor(p.seed * total) : 0;
+        const position = fps > 0 ? p.age * fps + start : (p.age / p.life) * total;
+        const base = Math.floor(position);
+        if (renderer.frame_blend && ui.blendFrames.checked) {
+          const f = position - base;
+          mix = f * f * (3 - 2 * f);
+          if (fps > 0) {
+            frame = ((base % total) + total) % total;
+            frameB = ((base + 1) % total + total) % total;
+          } else {
+            frame = Math.max(0, Math.min(total - 1, base));
+            frameB = Math.min(total - 1, base + 1);
+          }
+          if (frameB === frame) mix = 0;
+        } else {
+          frame = fps > 0 ? ((base % total) + total) % total : Math.min(total - 1, base);
+          frameB = frame;
+        }
+      }
+      if (mix > 0) {
+        bucket.push({ p: p, look: { r: look.r, g: look.g, b: look.b, size: look.size, alpha: look.alpha * (1 - mix) }, soft: soft, frame: frame, columns: columns, rows: rows });
+        bucket.push({ p: p, look: { r: look.r, g: look.g, b: look.b, size: look.size, alpha: look.alpha * mix }, soft: soft, frame: frameB, columns: columns, rows: rows });
+      } else {
+        bucket.push({ p: p, look: look, soft: soft, frame: frame, columns: columns, rows: rows });
+      }
+      const glow = renderer.glow || 0;
+      if (bloomStrength > 0 && glow > 0) {
+        const haloKey = textureOf(renderer) + "|additive";
+        if (!halos.has(haloKey)) halos.set(haloKey, []);
+        const halo = { r: look.r, g: look.g, b: look.b, alpha: Math.min(1, look.alpha * glow * bloomStrength), size: look.size * (1 + glow * 1.6) };
+        halos.get(haloKey).push({ p: p, look: halo, soft: soft, frame: frame, columns: columns, rows: rows });
+      }
+    }
+  }
+
+  let drawn = 0;
+  for (const [key, bucket] of [...halos, ...groups]) {
+    if (!bucket.length) continue;
+    const [name, blend] = key.split("|");
+    const texture = textures[name];
+    if (!texture) continue;
+    bucket.sort((a, b) => {
+      const da = (a.p.x - eye[0]) ** 2 + (a.p.y - eye[1]) ** 2 + (a.p.z - eye[2]) ** 2;
+      const db = (b.p.x - eye[0]) ** 2 + (b.p.y - eye[1]) ** 2 + (b.p.z - eye[2]) ** 2;
+      return db - da;
+    });
+    let vertex = 0;
+    for (const item of bucket) {
+      if (vertex / 6 >= MAX) break;
+      const { p, look, frame, columns, rows } = item;
+      const su = 1 / columns;
+      const sv = 1 / rows;
+      const u0 = (frame % columns) * su;
+      const v0 = Math.floor(frame / columns) * sv;
+      for (let c = 0; c < 6; c++) {
+        const base3 = vertex * 3;
+        centers[base3] = p.x; centers[base3 + 1] = p.y; centers[base3 + 2] = p.z;
+        const base4 = vertex * 4;
+        tints[base4] = look.r; tints[base4 + 1] = look.g; tints[base4 + 2] = look.b;
+        tints[base4 + 3] = look.alpha * item.soft;
+        sprites[base4] = u0; sprites[base4 + 1] = v0; sprites[base4 + 2] = su; sprites[base4 + 3] = sv;
+        const base2 = vertex * 2;
+        paramsArray[base2] = look.size;
+        paramsArray[base2 + 1] = p.spin;
+        vertex++;
+      }
+      drawn++;
+    }
+    if (!vertex) continue;
+    gl.blendFunc(gl.SRC_ALPHA, blend === "additive" ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+
+    bindRepeated(cornerBuffer, loc.corner, 2, vertex);
+    upload(centerBuffer, centers, loc.center, 3, vertex);
+    upload(tintBuffer, tints, loc.tint, 4, vertex);
+    upload(spriteBuffer, sprites, loc.sprite, 4, vertex);
+    upload(paramsBuffer, paramsArray, loc.params, 2, vertex);
+    gl.drawArrays(gl.TRIANGLES, 0, vertex);
+  }
+  return drawn;
+}
+
+function bindRepeated(buffer, location, size, vertexCount) {
+  const data = new Float32Array(vertexCount * size);
+  for (let i = 0; i < vertexCount; i++) {
+    data[i * size] = cornerData[(i % 6) * 2];
+    data[i * size + 1] = cornerData[(i % 6) * 2 + 1];
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(location);
+  gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+}
+
+function upload(buffer, data, location, size, vertexCount) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, vertexCount * size), gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(location);
+  gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (effect && playing) {
+    const step = dt * (+ui.speed.value);
+    let remaining = step;
+    while (remaining > 0) {
+      const slice = Math.min(1 / 40, remaining);
+      effect.step(slice);
+      remaining -= slice;
+    }
+    simTime += step;
+  }
+  const drawn = render(dt) || 0;
+  if (effect) {
+    let live = 0;
+    const rows = [];
+    for (const emitter of effect.emitters) {
+      live += emitter.particles.length;
+      rows.push(`<tr><td>${emitter.name}</td><td>${emitter.particles.length}</td></tr>`);
+    }
+    ui.stats.innerHTML = rows.join("");
+    hud.textContent =
+      `${effectName}\nвремя ${simTime.toFixed(2)} с\nчастиц ${live}  спрайтов ${drawn}\n` +
+      `альфа-тест ${ui.cutoff.checked ? (+ui.cutoffValue.value).toFixed(3) : "выкл"}`;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+const BUILTINS = ["smoke_grenade", "thick_smoke", "explosion", "chimney_smoke", "nuclear_explosion", "demo_rift", "demo_forge", "firework_grand", "glow_test", "fire", "storymodengine_logo"];
+for (const name of BUILTINS) {
+  const option = document.createElement("option");
+  option.value = name;
+  option.textContent = name;
+  ui.builtin.appendChild(option);
+}
+ui.builtin.onchange = () => loadBuiltin(ui.builtin.value);
+ui.reload.onclick = () => loadBuiltin(ui.builtin.value);
+
+function loadBuiltin(name) {
+  fetch("../../src/main/resources/assets/storymodengine/sme_vfx/" + name + ".smevfx")
+    .then(r => r.arrayBuffer())
+    .then(buffer => loadEffect(SmeVfx.decode(buffer).root, name))
+    .catch(err => {
+      hud.textContent = "Не удалось загрузить " + name + "\n" + err.message + "\nОткройте файл кнопкой выше";
+    });
+}
+loadBuiltin(BUILTINS[0]);
+</script>
+</body>
+</html>

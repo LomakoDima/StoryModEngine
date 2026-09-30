@@ -155,6 +155,31 @@ object EditorLayout {
         touched()
     }
 
+    fun moveTabToIndex(tabId: String, target: DockGroup, index: Int) {
+        val source = groupOf(tabId) ?: return
+        if (source === target) {
+            val current = target.tabs.indexOf(tabId)
+            if (current < 0) return
+            var destination = index.coerceIn(0, target.tabs.size)
+            if (destination > current) destination -= 1
+            if (destination == current) {
+                target.active = tabId
+                return
+            }
+            target.tabs.removeAt(current)
+            target.tabs.add(destination.coerceIn(0, target.tabs.size), tabId)
+            target.active = tabId
+            focused = target
+            touched()
+            return
+        }
+        source.remove(tabId)
+        target.add(tabId, index.coerceIn(0, target.tabs.size))
+        cleanup(source)
+        focused = target
+        touched()
+    }
+
     fun splitGroup(group: DockGroup, tabId: String, zone: DockZone) = moveTab(tabId, group, zone)
 
     private fun assignRoot(previous: DockNode, updated: DockNode) {

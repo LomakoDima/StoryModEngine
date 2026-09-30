@@ -1,0 +1,145 @@
+package com.dimalab.storymodengine.common.runtime
+
+import com.dimalab.storymodengine.common.cinematic.json.CutsceneJsonLoader
+import com.dimalab.storymodengine.common.cinematic.registry.CutsceneRegistry
+import com.dimalab.storymodengine.common.dialogue.json.DialogueJsonLoader
+import com.dimalab.storymodengine.common.dialogue.registry.DialogueRegistry
+import com.dimalab.storymodengine.common.logging.EngineLog
+import com.dimalab.storymodengine.common.quest.json.QuestJsonLoader
+import com.dimalab.storymodengine.common.quest.QuestRegistry
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.packs.PackType
+import net.minecraft.world.item.crafting.Recipe
+import net.minecraft.world.item.crafting.RecipeManager
+
+object SmeServerRuntime {
+
+    var server: MinecraftServer? = null
+
+    fun install(instance: MinecraftServer) {
+        server = instance
+        SmeRuntime.register(RecipeDomain)
+        SmeRuntime.register(StoryDomain)
+    }
+
+    fun shutdown() {
+        server = null
+    }
+}
+
+object RecipeDomain : SmeReloadDomain {
+
+    override val id = "recipe"
+    override val title = "Рецепты"
+    override val side = SmeSide.SERVER
+
+    override fun accepts(change: SmeChange): Boolean =
+        change.packType == PackType.SERVER_DATA && change.id.path.startsWith("recipes/") && change.id.path.endsWith(".json")
+
+    override fun apply(change: SmeChange): SmeApply {
+        val server = SmeServerRuntime.server ?: return SmeApply.NEEDS_FULL
+        if (change.deleted) {
+            return drop(server, ResourceLocation(change.id.namespace, change.id.path.removePrefix("recipes/").removeSuffix(".json")))
+        }
+        val recipeId = ResourceLocation(change.id.namespace, change.id.path.removePrefix("recipes/").removeSuffix(".json"))
+        val json = readJson(change) ?: return SmeApply.FAILED
+        val recipe = try {
+            RecipeManager.fromJson(recipeId, json)
+        } catch (e: Exception) {
+            EngineLog.channel("Runtime").warn("Рецепт {} не разобран: {}", recipeId, e.toString())
+            return SmeApply.FAILED
+        }
+        val manager = server.recipeManager
+        val next = ArrayList<Recipe<*>>(manager.recipes.size + 1)
+        for (existing in manager.recipes) {
+            if (existing.id != recipeId) next += existing
+        }
+        next += recipe
+        publish(server, next)
+        return SmeApply.APPLIED
+    }
+
+    private fun drop(server: MinecraftServer, recipeId: ResourceLocation): SmeApply {
+        val manager = server.recipeManager
+        val next = manager.recipes.filter { it.id != recipeId }
+        if (next.size == manager.recipes.size) {
+            return SmeApply.APPLIED
+        }
+        publish(server, next)
+        return SmeApply.APPLIED
+    }
+
+    private fun publish(server: MinecraftServer, recipes: Collection<Recipe<*>>) {
+        server.recipeManager.replaceRecipes(recipes)
+        for (player in server.playerList.players) {
+            player.connection.send(net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket(recipes))
+        }
+    }
+}
+
+object StoryDomain : SmeReloadDomain {
+
+    override val id = "story"
+    override val title = "Истории"
+    override val side = SmeSide.SERVER
+
+    private const val DIALOGUES = "storymodengine/dialogues/"
+    private const val QUESTS = "storymodengine/quests/"
+    private const val CUTSCENES = "storymodengine/cutscenes/"
+
+    override fun accepts(change: SmeChange): Boolean {
+        if (change.packType != PackType.SERVER_DATA || !change.id.path.endsWith(".json")) {
+            return false
+        }
+        val path = change.id.path
+        return path.startsWith(DIALOGUES) || path.startsWith(QUESTS) || path.startsWith(CUTSCENES)
+    }
+
+    override fun apply(change: SmeChange): SmeApply {
+        if (change.deleted) {
+            if (!change.id.path.startsWith(CUTSCENES)) return SmeApply.NEEDS_FULL
+            val id = trimmed(change, CUTSCENES)
+            CutsceneRegistry.unregister(id)
+            com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.remove(id)
+            com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, null)
+            return SmeApply.APPLIED
+        }
+        val json = readJson(change) ?: return SmeApply.FAILED
+        val path = change.id.path
+        return when {
+            path.startsWith(DIALOGUES) -> {
+                DialogueRegistry.register(DialogueJsonLoader.parse(trimmed(change, DIALOGUES), json))
+                SmeApply.APPLIED
+            }
+            path.startsWith(QUESTS) -> {
+                QuestRegistry.register(QuestJsonLoader.parse(trimmed(change, QUESTS), json))
+                SmeApply.APPLIED
+            }
+            path.startsWith(CUTSCENES) -> {
+                val id = trimmed(change, CUTSCENES)
+                CutsceneRegistry.register(CutsceneJsonLoader.parse(id, json))
+                com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.put(id, json)
+                com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, json)
+                SmeApply.APPLIED
+            }
+            else -> SmeApply.NOT_MINE
+        }
+    }
+
+    private fun trimmed(change: SmeChange, prefix: String): ResourceLocation =
+        ResourceLocation(change.id.namespace, change.id.path.removePrefix(prefix).removeSuffix(".json"))
+}
+
+private fun readJson(change: SmeChange): JsonObject? {
+    (change.payload as? JsonObject)?.let { return it }
+    val path = change.path ?: return null
+    return try {
+        JsonParser.parseString(java.nio.file.Files.readString(path)).asJsonObject
+    } catch (e: Exception) {
+        EngineLog.channel("Runtime").warn("Не удалось прочитать {}: {}", change.id, e.toString())
+        null
+    }
+}

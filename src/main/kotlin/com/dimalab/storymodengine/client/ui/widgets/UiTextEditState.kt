@@ -358,6 +358,8 @@ class UiTextEditState {
         touch()
     }
 
+    internal fun selectAll() = select(0, text.length)
+
     private fun select(from: Int, to: Int) {
         anchor = from.coerceIn(0, text.length)
         caret = to.coerceIn(0, text.length)

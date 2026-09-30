@@ -21,6 +21,10 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Vector3f;
 
+import com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin;
+import com.dimalab.storymodengine.common.cinematic.curve.CurveCameraTrack;
+import com.dimalab.storymodengine.common.cinematic.curve.CurveJson;
+
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +34,8 @@ import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot
 
 public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
 
+    private static final float TICKS_PER_SECOND = 20f;
+
     public CutsceneJsonLoader() {
         super(new Gson(), "storymodengine/cutscenes");
     }
@@ -37,16 +43,21 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> resources, ResourceManager resourceManager, ProfilerFiller profiler) {
         int loaded = 0;
+        Map<ResourceLocation, JsonObject> sources = new LinkedHashMap<>();
         for (Map.Entry<ResourceLocation, JsonElement> entry : resources.entrySet()) {
             ResourceLocation id = entry.getKey();
             try {
-                CutsceneDefinition definition = parse(id, entry.getValue().getAsJsonObject());
+                JsonObject json = entry.getValue().getAsJsonObject();
+                CutsceneDefinition definition = parse(id, json);
                 CutsceneRegistry.register(definition);
+                sources.put(id, json);
                 loaded++;
             } catch (Exception e) {
                 EngineLog.channel("Cinematic").error("Failed to parse cutscene '" + id + "' — skipping", e);
             }
         }
+        CutsceneSources.replaceAll(sources);
+        com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcastAll();
         EngineLog.channel("Cinematic").info("[JSON] Loaded {} cutscene(s) from data packs", loaded);
     }
 
@@ -55,8 +66,17 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
     }
 
     public static CutsceneDefinition parse(ResourceLocation id, JsonObject root) {
-        CutsceneDefinition.Builder builder = CutsceneDefinition.define(id)
-                .duration(GsonHelper.getAsInt(root, "duration"));
+        boolean seconds = GsonHelper.getAsInt(root, "version", 1) >= 2;
+        int durationTicks = seconds
+                ? Math.max(1, (int) Math.ceil(GsonHelper.getAsFloat(root, "duration") * TICKS_PER_SECOND))
+                : GsonHelper.getAsInt(root, "duration");
+        CutsceneDefinition.Builder builder = CutsceneDefinition.define(id).duration(durationTicks);
+        if (seconds && hasNonNull(root, "origin")) {
+            JsonObject origin = GsonHelper.getAsJsonObject(root, "origin");
+            builder.origin(new CutsceneOrigin(
+                    GsonHelper.getAsFloat(origin, "x", 0f), GsonHelper.getAsFloat(origin, "y", 0f),
+                    GsonHelper.getAsFloat(origin, "z", 0f), GsonHelper.getAsFloat(origin, "yaw", 0f)));
+        }
 
         if (hasNonNull(root, "skipPolicy")) {
             builder.skipPolicy(SkipPolicy.valueOf(GsonHelper.getAsString(root, "skipPolicy")));
@@ -66,37 +86,54 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
         }
 
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "shots", new JsonArray())) {
-            parseShot(builder, e.getAsJsonObject());
+            if (seconds) {
+                parseCurveShot(builder, e.getAsJsonObject());
+            } else {
+                parseShot(builder, e.getAsJsonObject());
+            }
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "actors", new JsonArray())) {
-            parseActor(builder, e.getAsJsonObject());
+            parseActor(builder, e.getAsJsonObject(), seconds);
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "subtitles", new JsonArray())) {
-            parseSubtitle(builder, e.getAsJsonObject());
+            parseSubtitle(builder, e.getAsJsonObject(), seconds);
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "sounds", new JsonArray())) {
-            parseSound(builder, e.getAsJsonObject());
+            parseSound(builder, e.getAsJsonObject(), seconds);
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "vfx", new JsonArray())) {
-            parseVfx(builder, e.getAsJsonObject());
+            parseVfx(builder, e.getAsJsonObject(), seconds);
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "fades", new JsonArray())) {
-            parseFade(builder, e.getAsJsonObject());
+            parseFade(builder, e.getAsJsonObject(), seconds);
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "triggers", new JsonArray())) {
             JsonObject o = e.getAsJsonObject();
-            builder.trigger(GsonHelper.getAsInt(o, "tick"), new ResourceLocation(GsonHelper.getAsString(o, "id")));
+            builder.trigger(ticks(o, "tick", seconds), new ResourceLocation(GsonHelper.getAsString(o, "id")));
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "markers", new JsonArray())) {
             JsonObject o = e.getAsJsonObject();
-            builder.marker(GsonHelper.getAsString(o, "name"), GsonHelper.getAsInt(o, "tick"));
+            builder.marker(GsonHelper.getAsString(o, "name"), ticks(o, "tick", seconds));
+        }
+        if (seconds && hasNonNull(root, "environment")) {
+            JsonObject environment = GsonHelper.getAsJsonObject(root, "environment");
+            builder.environment(new com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack(
+                    CurveJson.channel(environment.get("time"), false),
+                    CurveJson.channel(environment.get("weather"), true)));
+        }
+        if (seconds) {
+            for (JsonElement e : GsonHelper.getAsJsonArray(root, "postfx", new JsonArray())) {
+                JsonObject o = e.getAsJsonObject();
+                builder.postFx(GsonHelper.getAsString(o, "preset"), ticks(o, "start", true),
+                        Math.max(1, ticks(o, "duration", true)), GsonHelper.getAsFloat(o, "strength", 1f));
+            }
         }
 
         return builder.build();
     }
 
-    private static void parseVfx(CutsceneDefinition.Builder builder, JsonObject cue) {
-        int tick = GsonHelper.getAsInt(cue, "tick");
+    private static void parseVfx(CutsceneDefinition.Builder builder, JsonObject cue, boolean seconds) {
+        int tick = ticks(cue, "tick", seconds);
         VfxTrack.Action action = VfxTrack.Action.valueOf(GsonHelper.getAsString(cue, "action", "play").toUpperCase(Locale.ROOT));
         String name = GsonHelper.getAsString(cue, "name", "");
         ResourceLocation effect = hasNonNull(cue, "effect") ? new ResourceLocation(GsonHelper.getAsString(cue, "effect")) : null;
@@ -161,6 +198,31 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
         });
     }
 
+    private static void parseCurveShot(CutsceneDefinition.Builder builder, JsonObject shot) {
+        int start = ticks(shot, "start", true);
+        int duration = ticks(shot, "duration", true);
+        Shot.Transition transition = hasNonNull(shot, "transition")
+                ? Shot.Transition.valueOf(GsonHelper.getAsString(shot, "transition").toUpperCase(Locale.ROOT)) : Shot.Transition.CUT;
+        int transitionTicks = ticks(shot, "transitionDuration", 0, true);
+        JsonObject camera = hasNonNull(shot, "camera") ? GsonHelper.getAsJsonObject(shot, "camera") : new JsonObject();
+        JsonObject translation = hasNonNull(camera, "translation") ? GsonHelper.getAsJsonObject(camera, "translation") : null;
+        JsonObject rotation = hasNonNull(camera, "rotation") ? GsonHelper.getAsJsonObject(camera, "rotation") : null;
+        LookAt lookAt = hasNonNull(camera, "lookAt") ? parseLookAt(GsonHelper.getAsJsonObject(camera, "lookAt")) : null;
+        builder.shot(start, duration, transition, transitionTicks, new CurveCameraTrack(
+                CurveJson.channel(translation, "x"), CurveJson.channel(translation, "y"), CurveJson.channel(translation, "z"),
+                CurveJson.channel(rotation, "pitch"), CurveJson.channel(rotation, "yaw"), CurveJson.channel(rotation, "roll"),
+                CurveJson.channel(camera.get("fov"), false),
+                lookAt));
+    }
+
+    private static int ticks(JsonObject o, String key, boolean seconds) {
+        return seconds ? Math.round(GsonHelper.getAsFloat(o, key) * TICKS_PER_SECOND) : GsonHelper.getAsInt(o, key);
+    }
+
+    private static int ticks(JsonObject o, String key, int fallbackTicks, boolean seconds) {
+        return hasNonNull(o, key) ? ticks(o, key, seconds) : fallbackTicks;
+    }
+
     private static LookAt parseLookAt(JsonObject o) {
         String type = GsonHelper.getAsString(o, "type");
         return switch (type) {
@@ -171,7 +233,7 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
         };
     }
 
-    private static void parseActor(CutsceneDefinition.Builder builder, JsonObject actor) {
+    private static void parseActor(CutsceneDefinition.Builder builder, JsonObject actor, boolean seconds) {
         String binding = GsonHelper.getAsString(actor, "binding");
         builder.actor(binding, track -> {
             if (GsonHelper.getAsBoolean(actor, "authoritative", false)) {
@@ -179,39 +241,40 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
             }
             for (JsonElement e : GsonHelper.getAsJsonArray(actor, "position", new JsonArray())) {
                 JsonObject o = e.getAsJsonObject();
-                track.position(GsonHelper.getAsInt(o, "tick"),
+                track.position(ticks(o, "tick", seconds),
                         pos(GsonHelper.getAsFloat(o, "x"), GsonHelper.getAsFloat(o, "y"), GsonHelper.getAsFloat(o, "z")));
             }
             for (JsonElement e : GsonHelper.getAsJsonArray(actor, "rotation", new JsonArray())) {
                 JsonObject o = e.getAsJsonObject();
-                track.rotation(GsonHelper.getAsInt(o, "tick"),
+                track.rotation(ticks(o, "tick", seconds),
                         rot(GsonHelper.getAsFloat(o, "yaw"), GsonHelper.getAsFloat(o, "pitch")));
             }
             for (JsonElement e : GsonHelper.getAsJsonArray(actor, "visible", new JsonArray())) {
                 JsonObject o = e.getAsJsonObject();
-                track.visible(GsonHelper.getAsInt(o, "tick"), GsonHelper.getAsBoolean(o, "value"));
+                track.visible(ticks(o, "tick", seconds), GsonHelper.getAsBoolean(o, "value"));
             }
         });
     }
 
-    private static void parseSubtitle(CutsceneDefinition.Builder builder, JsonObject o) {
+    private static void parseSubtitle(CutsceneDefinition.Builder builder, JsonObject o, boolean seconds) {
         String text = GsonHelper.getAsString(o, "text");
-        int start = GsonHelper.getAsInt(o, "start");
-        int duration = GsonHelper.getAsInt(o, "duration");
+        int start = ticks(o, "start", seconds);
+        int duration = ticks(o, "duration", seconds);
         String speaker = hasNonNull(o, "speaker") ? GsonHelper.getAsString(o, "speaker") : null;
-        int fadeIn = GsonHelper.getAsInt(o, "fadeIn", 0);
-        int fadeOut = GsonHelper.getAsInt(o, "fadeOut", 0);
+        int fadeIn = ticks(o, "fadeIn", 0, seconds);
+        int fadeOut = ticks(o, "fadeOut", 0, seconds);
         int color = hasNonNull(o, "color") ? parseColor(GsonHelper.getAsString(o, "color")) : 0xFFFFFF;
         Subtitle.Position position = hasNonNull(o, "position")
                 ? Subtitle.Position.valueOf(GsonHelper.getAsString(o, "position")) : Subtitle.Position.BOTTOM;
         builder.subtitle(text, start, duration, speaker, fadeIn, fadeOut, color, position);
     }
 
-    private static void parseSound(CutsceneDefinition.Builder builder, JsonObject o) {
-        int tick = GsonHelper.getAsInt(o, "tick");
+    private static void parseSound(CutsceneDefinition.Builder builder, JsonObject o, boolean seconds) {
+        int tick = ticks(o, "tick", seconds);
         SoundEvent sound = ForgeRegistries.SOUND_EVENTS.getValue(new ResourceLocation(GsonHelper.getAsString(o, "sound")));
         if (sound == null) {
-            throw new IllegalArgumentException("Unknown sound id '" + GsonHelper.getAsString(o, "sound") + "'");
+            EngineLog.channel("Cinematic").warn("Unknown sound id '{}' in a cutscene, cue skipped", GsonHelper.getAsString(o, "sound", ""));
+            return;
         }
         float volume = GsonHelper.getAsFloat(o, "volume", 1f);
         float pitch = GsonHelper.getAsFloat(o, "pitch", 1f);
@@ -224,9 +287,9 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
         }
     }
 
-    private static void parseFade(CutsceneDefinition.Builder builder, JsonObject o) {
-        int start = GsonHelper.getAsInt(o, "start");
-        int duration = GsonHelper.getAsInt(o, "duration");
+    private static void parseFade(CutsceneDefinition.Builder builder, JsonObject o, boolean seconds) {
+        int start = ticks(o, "start", seconds);
+        int duration = ticks(o, "duration", seconds);
         int color = hasNonNull(o, "color") ? parseColor(GsonHelper.getAsString(o, "color")) : 0x000000;
         float from = GsonHelper.getAsFloat(o, "from");
         float to = GsonHelper.getAsFloat(o, "to");

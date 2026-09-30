@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 
 object GizmoPicker {
 
-    private const val LINE_THRESHOLD_PX = 5f
+    private const val LINE_THRESHOLD_PX = 7f
 
     fun pick(handles: List<GizmoHandle>, x: Float, y: Float): GizmoHandle? {
         var best: GizmoHandle? = null

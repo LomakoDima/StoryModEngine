@@ -409,11 +409,50 @@ public final class SmeParser {
         advance();
         if (checkIdent("cinematic")) {
             advance();
-            return new PlayCinematicStmtNode(pos, expectAnyIdent("cutscene id"));
+            String id = expectAnyIdent("cutscene id");
+            if (checkIdent("here")) {
+                advance();
+                boolean follow = false;
+                if (checkIdent("follow")) {
+                    advance();
+                    follow = true;
+                }
+                return new PlayCinematicStmtNode(pos, id, PlayCinematicStmtNode.Placement.HERE, 0f, 0f, 0f, 0f, false, follow);
+            }
+            if (checkIdent("at")) {
+                advance();
+                float x = signedNumber("x");
+                float y = signedNumber("y");
+                float z = signedNumber("z");
+                boolean hasYaw = check(TokenType.INT) || check(TokenType.DOUBLE) || check(TokenType.MINUS);
+                float yaw = hasYaw ? signedNumber("yaw") : 0f;
+                return new PlayCinematicStmtNode(pos, id, PlayCinematicStmtNode.Placement.AT, x, y, z, yaw, hasYaw, false);
+            }
+            return new PlayCinematicStmtNode(pos, id);
         }
         error(peek(), "SME109", "Expected 'cinematic' after 'play'");
         panicRecoverStmt();
         return new EndStmtNode(pos);
+    }
+
+    private float signedNumber(String what) {
+        boolean negative = false;
+        if (check(TokenType.MINUS)) {
+            advance();
+            negative = true;
+        }
+        Token t = peek();
+        double value;
+        if (t.type() == TokenType.INT) {
+            value = (Long) t.value();
+        } else if (t.type() == TokenType.DOUBLE) {
+            value = (Double) t.value();
+        } else {
+            error(t, "SME110", "Expected a number for " + what + " (e.g. 'play cinematic intro at 10 64 -5 90')");
+            return 0f;
+        }
+        advance();
+        return (float) (negative ? -value : value);
     }
 
     private ActionCallStmtNode parseActionCallStmt() {

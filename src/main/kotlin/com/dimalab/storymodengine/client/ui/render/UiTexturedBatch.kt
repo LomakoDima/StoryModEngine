@@ -188,6 +188,9 @@ object UiTexturedBatch {
         if (UiRectBatch.pendingBounds.overlaps(quadMinX, quadMinY, quadMaxX, quadMaxY)) {
             UiRectBatch.draw()
         }
+        if (UiStrokeBatch.pendingBounds.overlaps(quadMinX, quadMinY, quadMaxX, quadMaxY)) {
+            UiStrokeBatch.draw()
+        }
         pendingBounds.add(quadMinX, quadMinY, quadMaxX, quadMaxY)
 
         ensureCapacity(VERTICES_PER_QUAD * FLOATS_PER_VERTEX)

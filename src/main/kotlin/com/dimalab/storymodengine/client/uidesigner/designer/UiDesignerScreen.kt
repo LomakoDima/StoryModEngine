@@ -32,16 +32,17 @@ object UiDesigner {
     fun isDesignerTarget(screen: Screen): Boolean = screen in targets
 
     @JvmStatic
-    fun open(target: Screen?) {
+    @JvmOverloads
+    fun open(target: Screen?, fromEditor: Boolean = false) {
         val minecraft = Minecraft.getInstance()
         if (target == null && minecraft.level == null) return
         if (target != null) targets += target
-        minecraft.setScreen(UiDesignerScreen(target, target))
+        minecraft.setScreen(UiDesignerScreen(target, target, fromEditor))
     }
 
     fun switchTo(current: UiDesignerScreen, next: Screen?) {
         if (next != null) targets += next
-        Minecraft.getInstance().setScreen(UiDesignerScreen(next, current.returnTo))
+        Minecraft.getInstance().setScreen(UiDesignerScreen(next, current.returnTo, current.fromEditor))
     }
 
     internal fun release(screen: Screen?) {
@@ -51,7 +52,11 @@ object UiDesigner {
 
 private enum class DragMode { NONE, MOVE, RESIZE }
 
-class UiDesignerScreen(val target: Screen?, val returnTo: Screen?) : Screen(Component.literal("SME UI Designer")) {
+class UiDesignerScreen(
+    val target: Screen?,
+    val returnTo: Screen?,
+    val fromEditor: Boolean = false,
+) : Screen(Component.literal("SME UI Designer")) {
 
     val state = DesignerState(target, target?.let { ScreenIds.idOf(it) } ?: ScreenIds.HUD)
     private val frame: UiScreenFrame
@@ -405,7 +410,11 @@ class UiDesignerScreen(val target: Screen?, val returnTo: Screen?) : Screen(Comp
         if (save) state.save() else if (state.dirty) state.discardUnsaved()
         closeRequested = false
         UiDesigner.release(target)
-        minecraft?.setScreen(returnTo)
+        if (fromEditor) {
+            com.dimalab.storymodengine.client.editor.EditorEntry.open()
+        } else {
+            minecraft?.setScreen(returnTo)
+        }
     }
 
     override fun onClose() {

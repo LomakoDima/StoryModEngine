@@ -1,0 +1,29 @@
+{
+  "title": "Ретро-экран",
+  "duration": 0,
+  "layers": [
+    {
+      "effect": "pixelate",
+      "strength": 1.0,
+      "params": {
+        "amount": 220
+      }
+    },
+    {
+      "effect": "scanlines",
+      "strength": 0.8,
+      "params": {
+        "amount": 0.45,
+        "count": 420
+      }
+    },
+    {
+      "effect": "tint",
+      "strength": 0.35,
+      "params": {
+        "color": "#FFA8FFC0",
+        "saturation": 0.3
+      }
+    }
+  ]
+}

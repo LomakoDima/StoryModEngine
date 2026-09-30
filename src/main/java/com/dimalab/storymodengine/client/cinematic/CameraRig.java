@@ -65,6 +65,16 @@ final class CameraRig {
         roll.tick(state.roll());
     }
 
+    void snap(CameraState state) {
+        if (!active) {
+            return;
+        }
+        position.reset(state.position());
+        rotation.reset(state.rotation());
+        fov.reset(state.fov());
+        roll.reset(state.roll());
+    }
+
     float renderFrame(float partialTick) {
         if (!active || marker == null) {
             return fov.current();

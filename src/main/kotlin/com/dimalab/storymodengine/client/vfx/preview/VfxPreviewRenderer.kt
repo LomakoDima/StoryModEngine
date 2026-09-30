@@ -25,6 +25,8 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.tan
 
+class PreviewFrame(val rotation: Matrix4f, val projection: Matrix4f, val eye: Vector3f)
+
 object VfxPreviewRenderer {
 
     private val view = VfxView()
@@ -42,18 +44,25 @@ object VfxPreviewRenderer {
     var lastCoverage = 0f
         private set
 
-    fun render(scene: VfxPreviewScene, camera: OrbitCamera, widthPx: Int, heightPx: Int) {
-        val aspect = widthPx / heightPx.toFloat().coerceAtLeast(1f)
+    fun projectorFrame(camera: OrbitCamera, aspect: Float): PreviewFrame {
         val near = (camera.distance * 0.01f).coerceIn(0.005f, 0.5f)
         val far = camera.distance * 20f + 100f
-        RenderSystem.setProjectionMatrix(
-            Matrix4f().setPerspective(Math.toRadians(camera.fov.toDouble()).toFloat(), aspect, near, far),
-            VertexSorting.DISTANCE_TO_ORIGIN,
-        )
+        val projection = Matrix4f().setPerspective(Math.toRadians(camera.fov.toDouble()).toFloat(), aspect, near, far)
         val rotation = camera.rotation()
+        val position = Vector3f(0f, 0f, camera.distance)
+        Matrix4f(rotation).transpose().transformDirection(position)
+        position.add(camera.target)
+        return PreviewFrame(rotation, projection, position)
+    }
+
+    fun render(scene: VfxPreviewScene, camera: OrbitCamera, widthPx: Int, heightPx: Int) {
+        com.dimalab.storymodengine.client.vfx.render.VfxSceneDepth.reset()
+        val aspect = widthPx / heightPx.toFloat().coerceAtLeast(1f)
+        val frame = projectorFrame(camera, aspect)
+        RenderSystem.setProjectionMatrix(frame.projection, VertexSorting.DISTANCE_TO_ORIGIN)
+        val rotation = frame.rotation
         val inverse = Matrix4f(rotation).transpose()
-        inverse.transformDirection(eye.set(0f, 0f, camera.distance))
-        eye.add(camera.target)
+        eye.set(frame.eye)
         drawHelpers(camera, rotation)
         if (scene.instances.isEmpty() || VfxAtlas.pages.isEmpty()) {
             lastVertices = 0
@@ -114,6 +123,9 @@ object VfxPreviewRenderer {
         RenderSystem.disableCull()
         lastDrawCalls = batches.draw()
         lastVertices = batches.vertices
+        if (batches.hasGlow()) {
+            com.dimalab.storymodengine.client.vfx.render.VfxBloom.render { batches.drawGlow() }
+        }
         RenderSystem.enableCull()
         RenderSystem.depthMask(true)
         RenderSystem.defaultBlendFunc()

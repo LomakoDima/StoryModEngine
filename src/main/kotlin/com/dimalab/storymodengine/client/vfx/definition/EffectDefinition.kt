@@ -64,6 +64,7 @@ data class ShapeDef(
     val source: String = "attached",
     val model: String = "",
     val nodes: List<String> = emptyList(),
+    val points: FloatArray = FloatArray(0),
 )
 
 enum class DirectionMode { SHAPE, UP, VECTOR, RANDOM }
@@ -132,6 +133,34 @@ enum class SimulateMode { NEAR, ALWAYS }
 
 data class LodLevel(val distance: Float, val spawn: Float)
 
+enum class VfxKeyInterp { CONSTANT, LINEAR, BEZIER }
+
+data class VfxKeyDef(
+    val time: Float,
+    val value: Float,
+    val interp: VfxKeyInterp = VfxKeyInterp.BEZIER,
+    val inTime: Float = -0.1f,
+    val inValue: Float = 0f,
+    val outTime: Float = 0.1f,
+    val outValue: Float = 0f,
+)
+
+data class VfxChannelDef(val channel: Int, val visible: Boolean = true, val keys: List<VfxKeyDef> = emptyList())
+
+data class VfxTrackDef(val node: String, val property: String, val curves: List<VfxChannelDef> = emptyList())
+
+data class TimelineDef(
+    val duration: Float = 0f,
+    val loop: Boolean = true,
+    val tracks: List<VfxTrackDef> = emptyList(),
+) {
+    val isEmpty: Boolean get() = tracks.isEmpty()
+
+    companion object {
+        val EMPTY = TimelineDef()
+    }
+}
+
 data class EffectDefinition(
     val id: ResourceLocation,
     val parameters: List<ParamDef> = emptyList(),
@@ -142,4 +171,6 @@ data class EffectDefinition(
     val priority: VfxPriority = VfxPriority.NORMAL,
     val simulate: SimulateMode = SimulateMode.NEAR,
     val maxParticles: Int = 4000,
+    val timeline: TimelineDef = TimelineDef.EMPTY,
+    val nodes: List<NodeDef> = emptyList(),
 )

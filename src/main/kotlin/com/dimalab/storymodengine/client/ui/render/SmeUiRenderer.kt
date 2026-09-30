@@ -102,6 +102,7 @@ object SmeUiRenderer {
 
     private fun flushRects(graphics: GuiGraphics) {
         graphics.flush()
+        UiStrokeBatch.draw()
         UiRectBatch.draw()
         UiTexturedBatch.draw()
     }
@@ -913,6 +914,9 @@ object SmeUiRenderer {
             return
         }
         val box = contentBox(node, style) ?: return
+        if (clippedOut(graphics, box)) {
+            return
+        }
         flushRects(graphics)
         clearDepthUnder(graphics, box)
         val pose = graphics.pose()
@@ -1079,6 +1083,17 @@ object SmeUiRenderer {
         } else {
             GlStateManager._disableScissorTest()
         }
+    }
+
+    private fun clippedOut(graphics: GuiGraphics, box: UiRect): Boolean {
+        val clip = scissorStack.lastOrNull() ?: return false
+        val extent = targetExtent(graphics.pose().last().pose(), box.x, box.y, box.width, box.height)
+        val guiScale = com.dimalab.storymodengine.client.ui.UiScale.pixelsPerUnit()
+        val left = floor(extent[0] * guiScale).toInt()
+        val top = floor(extent[1] * guiScale).toInt()
+        val right = ceil(extent[2] * guiScale).toInt()
+        val bottom = ceil(extent[3] * guiScale).toInt()
+        return right <= clip[0] || left >= clip[2] || bottom <= clip[1] || top >= clip[3]
     }
 
     private fun pushScissor(graphics: GuiGraphics, rect: UiRect) {

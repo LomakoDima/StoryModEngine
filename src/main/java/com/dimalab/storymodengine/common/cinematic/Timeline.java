@@ -4,8 +4,10 @@ import com.dimalab.storymodengine.api.cinematic.SkipPolicy;
 import com.dimalab.storymodengine.common.cinematic.track.ActionTrack;
 import com.dimalab.storymodengine.common.cinematic.track.ActorTrack;
 import com.dimalab.storymodengine.common.cinematic.track.AudioTrack;
+import com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack;
 import com.dimalab.storymodengine.common.cinematic.track.EventTrack;
 import com.dimalab.storymodengine.common.cinematic.track.FadeTrack;
+import com.dimalab.storymodengine.common.cinematic.track.PostFxTrack;
 import com.dimalab.storymodengine.common.cinematic.track.SubtitleTrack;
 import com.dimalab.storymodengine.common.cinematic.track.VfxTrack;
 
@@ -26,11 +28,13 @@ public final class Timeline {
     private final VfxTrack vfx;
     private final SkipPolicy skipPolicy;
     private final String defaultSkipMarker;
+    private final EnvironmentTrack environment;
+    private final PostFxTrack postFx;
 
     Timeline(int durationTicks, List<Shot> shots, List<ActorTrack> actorTracks,
              SubtitleTrack subtitles, AudioTrack audio, FadeTrack fades, List<Trigger> triggers,
              EventTrack events, ActionTrack actions, List<CutsceneMarker> markers, VfxTrack vfx,
-             SkipPolicy skipPolicy, String defaultSkipMarker) {
+             SkipPolicy skipPolicy, String defaultSkipMarker, EnvironmentTrack environment, PostFxTrack postFx) {
         this.durationTicks = durationTicks;
         this.shots = List.copyOf(shots);
         this.actorTracks = List.copyOf(actorTracks);
@@ -44,6 +48,16 @@ public final class Timeline {
         this.vfx = vfx;
         this.skipPolicy = skipPolicy;
         this.defaultSkipMarker = defaultSkipMarker;
+        this.environment = environment == null ? EnvironmentTrack.EMPTY : environment;
+        this.postFx = postFx == null ? PostFxTrack.EMPTY : postFx;
+    }
+
+    public EnvironmentTrack environment() {
+        return environment;
+    }
+
+    public PostFxTrack postFx() {
+        return postFx;
     }
 
     public int durationTicks() {

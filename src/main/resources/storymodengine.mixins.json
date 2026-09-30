@@ -11,6 +11,8 @@
     "client.VertexBufferMixin",
     "client.LivingEntityRendererMixin",
     "client.LevelRendererAccessor",
+    "client.PostChainAccessor",
+    "client.GameRendererPostFxMixin",
     "client.uidesigner.AbstractButtonMixin",
     "client.uidesigner.ScreenBackgroundMixin",
     "client.uidesigner.TitleScreenMixin"

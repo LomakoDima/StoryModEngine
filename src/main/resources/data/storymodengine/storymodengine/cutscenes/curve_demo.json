@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "duration": 8.0,
+  "origin": {"x": 0, "y": 0, "z": 0, "yaw": 0},
+  "shots": [
+    {
+      "start": 0.0,
+      "duration": 8.0,
+      "camera": {
+        "translation": {
+          "x": [{"t": 0, "v": 6}, {"t": 4, "v": 0}, {"t": 8, "v": -6}],
+          "y": [{"t": 0, "v": 2.5}, {"t": 4, "v": 3.5}, {"t": 8, "v": 2.5}],
+          "z": [{"t": 0, "v": 0}, {"t": 4, "v": 6}, {"t": 8, "v": 0}]
+        },
+        "rotation": {
+          "pitch": [{"t": 0, "v": 22.6}, {"t": 4, "v": 30.2}, {"t": 8, "v": 22.6}],
+          "yaw": [{"t": 0, "v": 90}, {"t": 4, "v": 180}, {"t": 8, "v": 270}],
+          "roll": [{"t": 0, "v": 0}, {"t": 4, "v": 4}, {"t": 8, "v": 0}]
+        },
+        "fov": [{"t": 0, "v": 70}, {"t": 8, "v": 50}]
+      }
+    }
+  ],
+  "subtitles": [
+    {"text": "Кривые и якорь: камера облетает точку запуска", "start": 0.5, "duration": 3.0, "fadeIn": 0.4, "fadeOut": 0.4, "color": "#9AD8FF", "position": "BOTTOM"}
+  ],
+  "fades": [
+    {"start": 0.0, "duration": 0.75, "color": "#000000", "from": 1, "to": 0},
+    {"start": 7.25, "duration": 0.75, "color": "#000000", "from": 0, "to": 1}
+  ],
+  "markers": [
+    {"name": "middle", "tick": 4.0}
+  ],
+  "environment": {
+    "time": [{"t": 0, "v": 11500}, {"t": 8, "v": 13200}]
+  },
+  "postfx": [
+    {"preset": "storymodengine:cinematic", "start": 0.0, "duration": 8.0, "strength": 1.0}
+  ]
+}

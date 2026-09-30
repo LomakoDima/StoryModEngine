@@ -38,10 +38,17 @@ public final class CutsceneDefinition {
 
     private final ResourceLocation id;
     private final Timeline timeline;
+    private final com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin origin;
 
-    private CutsceneDefinition(ResourceLocation id, Timeline timeline) {
+    private CutsceneDefinition(ResourceLocation id, Timeline timeline,
+                               com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin origin) {
         this.id = id;
         this.timeline = timeline;
+        this.origin = origin;
+    }
+
+    public com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin origin() {
+        return origin;
     }
 
     public static Builder define(ResourceLocation id) {
@@ -75,8 +82,13 @@ public final class CutsceneDefinition {
         private final List<EventTrack.EventCue> eventCues = new ArrayList<>();
         private final List<ActionTrack.ActionCue> actionCues = new ArrayList<>();
         private final List<CutsceneMarker> markers = new ArrayList<>();
+        private final List<com.dimalab.storymodengine.common.cinematic.track.PostFxTrack.Clip> postFxClips = new ArrayList<>();
+        private com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack environment =
+                com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack.EMPTY;
         private SkipPolicy skipPolicy = SkipPolicy.SKIPPABLE;
         private String defaultSkipMarker;
+        private com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin origin =
+                com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin.IDENTITY;
 
         private Builder(ResourceLocation id) {
             this.id = id;
@@ -84,6 +96,17 @@ public final class CutsceneDefinition {
 
         public Builder duration(int ticks) {
             this.durationTicks = ticks;
+            return this;
+        }
+
+        public Builder origin(com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin origin) {
+            this.origin = origin;
+            return this;
+        }
+
+        public Builder shot(int startTick, int durationTicks, Shot.Transition transition, int transitionTicks,
+                            com.dimalab.storymodengine.common.cinematic.track.CameraSource camera) {
+            shots.add(new Shot(startTick, durationTicks, camera, transition, transitionTicks));
             return this;
         }
 
@@ -173,6 +196,16 @@ public final class CutsceneDefinition {
             return this;
         }
 
+        public Builder environment(com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack environment) {
+            this.environment = environment;
+            return this;
+        }
+
+        public Builder postFx(String preset, int startTick, int durationTicks, float strength) {
+            postFxClips.add(new com.dimalab.storymodengine.common.cinematic.track.PostFxTrack.Clip(preset, startTick, durationTicks, strength));
+            return this;
+        }
+
         public Builder skipPolicy(SkipPolicy policy) {
             this.skipPolicy = policy;
             return this;
@@ -192,8 +225,9 @@ public final class CutsceneDefinition {
             }
             Timeline timeline = new Timeline(durationTicks, shots, actorTracks,
                     new SubtitleTrack(subtitles), new AudioTrack(audioCues), new FadeTrack(fadeClips), triggers,
-                    new EventTrack(eventCues), new ActionTrack(actionCues), markers, new VfxTrack(vfxCues), skipPolicy, defaultSkipMarker);
-            return new CutsceneDefinition(id, timeline);
+                    new EventTrack(eventCues), new ActionTrack(actionCues), markers, new VfxTrack(vfxCues), skipPolicy, defaultSkipMarker,
+                    environment, new com.dimalab.storymodengine.common.cinematic.track.PostFxTrack(postFxClips));
+            return new CutsceneDefinition(id, timeline, origin);
         }
     }
 

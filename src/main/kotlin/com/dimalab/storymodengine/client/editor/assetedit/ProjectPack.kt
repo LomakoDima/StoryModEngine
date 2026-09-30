@@ -21,6 +21,7 @@ object ProjectPack {
     fun ensure(): Path {
         val directory = directory()
         Files.createDirectories(directory.resolve("assets"))
+        Files.createDirectories(directory.resolve("data"))
         val meta = directory.resolve("pack.mcmeta")
         if (!Files.exists(meta)) {
             val pack = JsonObject()
@@ -55,6 +56,56 @@ object ProjectPack {
         } catch (e: Exception) {
             null
         }
+    }
+
+    fun dataRoot(): Path = ensure().resolve("data")
+
+    fun dataFileFor(id: ResourceLocation): Path = dataRoot().resolve(id.namespace).resolve(id.path)
+
+    fun containsData(id: ResourceLocation): Boolean = Files.exists(directory().resolve("data").resolve(id.namespace).resolve(id.path))
+
+    fun writeData(id: ResourceLocation, json: JsonObject) {
+        val file = dataFileFor(id)
+        Files.createDirectories(file.parent)
+        Files.write(file, gson.toJson(json).toByteArray(Charsets.UTF_8))
+    }
+
+    fun readData(id: ResourceLocation): JsonObject? {
+        val file = directory().resolve("data").resolve(id.namespace).resolve(id.path)
+        if (!Files.exists(file)) return null
+        return try {
+            JsonParser.parseString(Files.readString(file)).asJsonObject
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun deleteData(id: ResourceLocation) {
+        Files.deleteIfExists(directory().resolve("data").resolve(id.namespace).resolve(id.path))
+    }
+
+    fun listData(folder: String): List<ResourceLocation> {
+        val root = directory().resolve("data")
+        if (!Files.exists(root)) return emptyList()
+        val out = ArrayList<ResourceLocation>()
+        try {
+            Files.newDirectoryStream(root).use { namespaces ->
+                for (namespace in namespaces) {
+                    if (!Files.isDirectory(namespace)) continue
+                    val base = namespace.resolve(folder)
+                    if (!Files.exists(base)) continue
+                    Files.walk(base).use { stream ->
+                        stream.filter { Files.isRegularFile(it) && it.toString().endsWith(".json") }.forEach { file ->
+                            val relative = namespace.relativize(file).joinToString("/") { part -> part.toString() }
+                            ResourceLocation.tryParse(namespace.fileName.toString() + ":" + relative)?.let { out += it }
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            return out
+        }
+        return out
     }
 
     fun delete(id: ResourceLocation) {

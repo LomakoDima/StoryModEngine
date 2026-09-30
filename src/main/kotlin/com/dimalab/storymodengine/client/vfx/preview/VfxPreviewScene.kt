@@ -1,5 +1,7 @@
 package com.dimalab.storymodengine.client.vfx.preview
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.dimalab.storymodengine.client.vfx.ir.CompiledEffect
 import com.dimalab.storymodengine.client.vfx.sim.EffectInstance
 import com.dimalab.storymodengine.client.vfx.sim.VfxSimulator
@@ -22,8 +24,8 @@ class VfxPreviewScene {
     val instances = ArrayList<EffectInstance>()
 
     var seed = 0x5EEDL
-    var playing = true
-    var loop = true
+    var playing by androidx.compose.runtime.mutableStateOf(true)
+    var loop by androidx.compose.runtime.mutableStateOf(true)
     var speed = 1f
     var time = 0f
         private set
@@ -51,9 +53,10 @@ class VfxPreviewScene {
     val partial: Float get() = (accumulator / VfxSimulator.STEP).coerceIn(0f, 1f)
 
     fun setEffect(effect: CompiledEffect?) {
+        val resume = time
         compiled = effect
         duration = effect?.let { estimateDuration(it) } ?: 5f
-        restart(false)
+        if (effect != null && resume > VfxSimulator.STEP) seek(resume.coerceAtMost(MAX_RESUME_SECONDS)) else restart(false)
     }
 
     fun restart(newSeed: Boolean) {
@@ -202,6 +205,7 @@ class VfxPreviewScene {
 
     companion object {
         const val MAX_SEEK_SECONDS = 30f
+        const val MAX_RESUME_SECONDS = 5f
         const val MAX_SEEK_STEPS = 1800
         private const val MAX_STEPS_PER_FRAME = 6
 

@@ -374,6 +374,14 @@ private fun ChannelField(label: String, value: Int, fieldWidth: Float, onChange:
             },
             filter = UiTextFilter.INTEGER,
             maxLength = 3,
+            scrub = UiScrub(
+                value = { value.toDouble() },
+                perPixel = 1.0,
+                min = 0.0,
+                max = 255.0,
+                decimals = 0,
+                onScrub = { onChange(it.toInt()) },
+            ),
             modifier = Modifier.width(UiLength.Px(fieldWidth)),
         )
     }

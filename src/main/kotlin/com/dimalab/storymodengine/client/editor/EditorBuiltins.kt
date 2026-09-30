@@ -40,6 +40,34 @@ sealed interface EditorMenuEntry {
     object Separator : EditorMenuEntry
 }
 
+private fun activeRecipe(): com.dimalab.storymodengine.client.editor.assetedit.docs.RecipeDocument? =
+    com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeWorkspace.selectedDocument()
+        ?: com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.activeDocument()
+            as? com.dimalab.storymodengine.client.editor.assetedit.docs.RecipeDocument
+
+private fun documentHistory(): com.dimalab.storymodengine.client.editor.assetedit.DocumentHistory? =
+    com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()?.history ?: activeRecipe()?.history
+
+private fun undoHere() {
+    val cutscene = com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()
+    if (cutscene != null && cutscene.history.canUndo) {
+        com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.undo()
+        return
+    }
+    val document = activeRecipe()
+    if (document != null && document.history.canUndo) document.undo() else EditorHistory.undo()
+}
+
+private fun redoHere() {
+    val cutscene = com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()
+    if (cutscene != null && cutscene.history.canRedo) {
+        com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.redo()
+        return
+    }
+    val document = activeRecipe()
+    if (document != null && document.history.canRedo) document.redo() else EditorHistory.redo()
+}
+
 object EditorBuiltins {
 
     private var registered = false
@@ -62,6 +90,8 @@ object EditorBuiltins {
         EditorPanels.register(EditorPanel("world", "Мир", "settings", DockSide.RIGHT) { com.dimalab.storymodengine.client.editor.world.WorldSettingsPanel() })
         EditorPanels.register(EditorPanel("content", "Контент", "content", DockSide.BOTTOM) { ContentBrowserPanel() })
         EditorPanels.register(EditorPanel("console", "Консоль", "console", DockSide.BOTTOM, badge = { EditorLogBuffer.unseenProblems }, autoOpen = false) { ConsolePanel() })
+        EditorPanels.register(EditorPanel("sequencer", "Секвенсер", "sequencer", DockSide.BOTTOM, autoOpen = false) { com.dimalab.storymodengine.client.editor.cutscene.CutscenePanel() })
+        EditorPanels.register(EditorPanel("diagnostics", "Диагностика", "bug", DockSide.BOTTOM, autoOpen = false) { com.dimalab.storymodengine.client.editor.panels.DiagnosticsPanel() })
     }
 
     private fun command(command: String) {
@@ -88,11 +118,11 @@ object EditorBuiltins {
         add(EditorAction("tools.gizmo", "Гизмо пропов вне редактора (K)", "Инструменты", checked = { PropGizmo.enabled }) { PropGizmo.toggle() })
         add(EditorAction("tools.uiDesigner", "UI Designer: HUD (F8)", "Инструменты") {
             EditorSession.closeEditor()
-            com.dimalab.storymodengine.client.uidesigner.designer.UiDesigner.open(null)
+            com.dimalab.storymodengine.client.uidesigner.designer.UiDesigner.open(null, true)
         })
         add(EditorAction("tools.uiDesignerTitle", "UI Designer: главное меню", "Инструменты") {
             EditorSession.closeEditor()
-            com.dimalab.storymodengine.client.uidesigner.designer.UiDesigner.open(net.minecraft.client.gui.screens.TitleScreen())
+            com.dimalab.storymodengine.client.uidesigner.designer.UiDesigner.open(net.minecraft.client.gui.screens.TitleScreen(), true)
         })
         add(EditorAction("tools.vfxDebug", "Отладка VFX (статистика и рамки)", "Инструменты", checked = { com.dimalab.storymodengine.client.vfx.debug.VfxDebug.enabled }) {
             com.dimalab.storymodengine.client.vfx.debug.VfxDebug.toggle()
@@ -115,7 +145,7 @@ object EditorBuiltins {
         add(EditorAction("viewport.snap", "Привязка к сетке", "Вьюпорт", checked = { EditorViewport.snapEnabled }) { EditorViewport.toggleSnap() })
         add(EditorAction("viewport.placeProp", "Разместить (Place Actors)…", "Вьюпорт", EditorShortcut(GLFW.GLFW_KEY_A, ctrl = true, shift = true), enabled = { EditorWorldOps.canEdit() }) {
             PropPlacement.cancel()
-            EditorViewport.pickerOpen = true
+            com.dimalab.storymodengine.client.editor.viewport.PlaceActorsPopup.open = true
         })
         add(EditorAction("viewport.duplicate", "Дублировать выделенное", "Правка", EditorShortcut(GLFW.GLFW_KEY_D, ctrl = true), enabled = { EditorWorldOps.canEdit() && EditorSelection.entityId != null && EditorDocuments.active == null }) {
             EditorWorldOps.duplicate()
@@ -129,8 +159,11 @@ object EditorBuiltins {
         add(EditorAction("viewport.cameraReset", "Камера к игроку (Home)", "Вьюпорт", enabled = { EditorCamera.active }) { EditorCamera.resetToPlayer() })
 
         add(EditorAction("project.newVfx", "Новый VFX-эффект…", "Проект") { com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxCreation.open() })
+        add(EditorAction("project.newRecipe", "Новый рецепт…", "Проект") { com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCreation.open() })
         add(EditorAction("project.import", "Импортировать ассеты…", "Проект") { AssetImport.openPackFolder() })
         add(EditorAction("project.reindex", "Переиндексировать ассеты", "Проект") { AssetIndex.invalidate() })
+        add(EditorAction("project.reloadFull", "Полная перезагрузка ресурсов", "Проект") { com.dimalab.storymodengine.client.runtime.SmeRuntimeClient.fullReload() })
+        add(EditorAction("project.reloadData", "Перезагрузить данные сервера", "Проект") { com.dimalab.storymodengine.client.runtime.SmeRuntimeClient.dataReload() })
 
         add(EditorAction("world.settings", "Настройки мира", "Мир") { com.dimalab.storymodengine.client.editor.dock.EditorLayout.openPanel("world") })
         add(EditorAction("world.time.morning", "Время: утро", "Мир") { command("time set 0") })
@@ -211,9 +244,9 @@ object EditorBuiltins {
         val hasSelection = { EditorSelection.count > 0 }
         val canEdit = { EditorWorldOps.canEdit() }
 
-        add(EditorAction("edit.undo", "Отменить", "Правка", EditorShortcut(GLFW.GLFW_KEY_Z, ctrl = true), enabled = { EditorHistory.canUndo }) { EditorHistory.undo() })
-        add(EditorAction("edit.redo", "Повторить", "Правка", EditorShortcut(GLFW.GLFW_KEY_Y, ctrl = true), enabled = { EditorHistory.canRedo }) { EditorHistory.redo() })
-        add(EditorAction("edit.redoAlt", "Повторить (альтернатива)", "Правка", EditorShortcut(GLFW.GLFW_KEY_Z, ctrl = true, shift = true), enabled = { EditorHistory.canRedo }) { EditorHistory.redo() })
+        add(EditorAction("edit.undo", "Отменить", "Правка", EditorShortcut(GLFW.GLFW_KEY_Z, ctrl = true), enabled = { documentHistory()?.canUndo ?: EditorHistory.canUndo }) { undoHere() })
+        add(EditorAction("edit.redo", "Повторить", "Правка", EditorShortcut(GLFW.GLFW_KEY_Y, ctrl = true), enabled = { documentHistory()?.canRedo ?: EditorHistory.canRedo }) { redoHere() })
+        add(EditorAction("edit.redoAlt", "Повторить (альтернатива)", "Правка", EditorShortcut(GLFW.GLFW_KEY_Z, ctrl = true, shift = true), enabled = { documentHistory()?.canRedo ?: EditorHistory.canRedo }) { redoHere() })
         add(EditorAction("edit.copy", "Копировать", "Правка", EditorShortcut(GLFW.GLFW_KEY_C, ctrl = true), enabled = { level() && hasSelection() && canEdit() }) { EditorClipboard.copy() })
         add(EditorAction("edit.cut", "Вырезать", "Правка", EditorShortcut(GLFW.GLFW_KEY_X, ctrl = true), enabled = { level() && hasSelection() && canEdit() }) { EditorClipboard.cut() })
         add(EditorAction("edit.paste", "Вставить под курсор", "Правка", EditorShortcut(GLFW.GLFW_KEY_V, ctrl = true), enabled = { level() && EditorClipboard.canPaste && canEdit() }) { EditorClipboard.paste() })

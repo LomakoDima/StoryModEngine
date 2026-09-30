@@ -113,8 +113,10 @@ class SmeUiInputController {
         }
 
         val focusTarget = path.lastOrNull { isFocusable(it) }
-        if (focusTarget != null) {
+        if (focusTarget != null && focusTarget.style.focusOnPress) {
             setFocus(focusTarget, visible = false)
+        } else if (focusTarget != null) {
+            setFocus(null, visible = false)
         } else if (hit.popupIndex < 0) {
             setFocus(null, visible = false)
         }

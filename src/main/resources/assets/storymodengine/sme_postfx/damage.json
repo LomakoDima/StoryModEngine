@@ -1,0 +1,31 @@
+{
+  "title": "Удар",
+  "duration": 0.45,
+  "layers": [
+    {
+      "effect": "fill",
+      "strength": 0.45,
+      "curve": "fade_out",
+      "params": {
+        "color": "#FF8A1010"
+      }
+    },
+    {
+      "effect": "chromatic",
+      "strength": 0.8,
+      "curve": "fade_out",
+      "params": {
+        "amount": 2.5
+      }
+    },
+    {
+      "effect": "vignette",
+      "strength": 0.7,
+      "curve": "fade_out",
+      "params": {
+        "color": "#FF6A0000",
+        "softness": 0.5
+      }
+    }
+  ]
+}

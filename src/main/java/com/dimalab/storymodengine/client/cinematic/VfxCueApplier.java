@@ -60,7 +60,8 @@ public final class VfxCueApplier {
                 EngineLog.channel("Cinematic").warn("VFX cue at tick {} needs \"actor\" or \"position\"", cue.tick());
                 return;
             }
-            handle = VfxEngine.play(cue.effect(), position.x + offset.x, position.y + offset.y, position.z + offset.z, cue.params());
+            Vector3f world = context.frame().toWorld(new Vector3f(position).add(offset));
+            handle = VfxEngine.play(cue.effect(), world.x, world.y, world.z, cue.params());
         }
         if (!cue.name().isEmpty()) {
             EffectHandle previous = HANDLES.put(cue.name(), handle);

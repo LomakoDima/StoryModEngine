@@ -14,6 +14,11 @@ import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxTree
 import com.dimalab.storymodengine.client.ui.textStyle
 import com.dimalab.storymodengine.client.ui.UiTextRole
 import com.dimalab.storymodengine.client.ui.Box
+import com.dimalab.storymodengine.client.ui.Canvas
+import com.dimalab.storymodengine.client.ui.UiCanvas
+import com.dimalab.storymodengine.client.ui.border
+import com.dimalab.storymodengine.client.ui.cursor
+import com.dimalab.storymodengine.client.ui.withAlpha
 import com.dimalab.storymodengine.client.ui.Checkbox
 import com.dimalab.storymodengine.client.ui.ColorField
 import com.dimalab.storymodengine.client.ui.Column
@@ -136,6 +141,77 @@ object VfxFields {
 }
 
 @Composable
+private fun BlendChoice(selected: String, field: VfxField, onSelect: (String) -> Unit) {
+    val colors = LocalUiTheme.current.colors
+    Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f)) {
+        for (option in field.choices) {
+            val active = option == selected
+            Column(modifier = Modifier.grow(1f).gap(1f)) {
+                Canvas(
+                    modifier = Modifier
+                        .size(UiLength.Percent(100f), UiLength.Px(24f))
+                        .border(if (active) 1.5f else 1f, if (active) colors.accent else withAlpha(colors.text, 0x28), 3f)
+                        .cursor(UiCursorShape.POINTER)
+                        .onClick { onSelect(option) },
+                ) {
+                    drawBlendSample(this, option)
+                }
+                Text(
+                    field.choiceTitle(option),
+                    modifier = Modifier
+                        .width(UiLength.Percent(100f))
+                        .textStyle(UiTextRole.CAPTION)
+                        .foreground(if (active) colors.text else colors.textMuted)
+                        .textOverflow(UiTextOverflow.ELLIPSIS),
+                )
+            }
+        }
+    }
+}
+
+private fun drawBlendSample(canvas: UiCanvas, mode: String) {
+    val width = canvas.width
+    val height = canvas.height
+    canvas.rect(0f, 0f, width, height, 0xFF0E1116.toInt(), radius = 2.5f)
+    val cell = 4f
+    var row = 0
+    var y = 0f
+    while (y < height) {
+        var column = 0
+        var x = 0f
+        while (x < width) {
+            if ((row + column) % 2 == 0) {
+                canvas.rect(x, y, minOf(cell, width - x), minOf(cell, height - y), 0x10FFFFFF)
+            }
+            column++
+            x += cell
+        }
+        row++
+        y += cell
+    }
+    val base = 0xFFEDE6DC.toInt()
+    val tint = 0xFFE07A2B.toInt()
+    val left = width * 0.08f
+    val top = height * 0.2f
+    val size = minOf(width * 0.52f, height * 0.62f)
+    canvas.rect(left, top, size, size, base, radius = 1.5f)
+    val overlapX = left + size * 0.55f
+    when (mode) {
+        "alpha" -> {
+            canvas.rect(overlapX, top + size * 0.25f, size, size, withAlpha(tint, 0xB0), radius = 1.5f)
+        }
+        "additive" -> {
+            canvas.rect(overlapX, top + size * 0.25f, size, size, withAlpha(tint, 0xC0), radius = 1.5f)
+            canvas.rect(overlapX, top + size * 0.25f, size * 0.45f, size * 0.75f, withAlpha(0xFFFFF4D8.toInt(), 0xE0), radius = 1.5f)
+        }
+        else -> {
+            canvas.rect(overlapX, top + size * 0.25f, size, size, tint, radius = 1.5f)
+            canvas.rect(overlapX + size * 0.5f, top + size * 0.25f, size * 0.5f, size, 0xFF0E1116.toInt())
+        }
+    }
+}
+
+@Composable
 fun FieldRow(label: String, hint: String? = null, content: @Composable () -> Unit) {
     val colors = LocalUiTheme.current.colors
     Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
@@ -195,6 +271,13 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
             }
         }
         VfxFieldType.CHOICE -> FieldRow(field.label) {
+            if (field.illustrated) {
+                BlendChoice(VfxTree.string(owner, field.key, field.text), field) { value ->
+                    owner.addProperty(field.key, value)
+                    document.edited()
+                }
+                return@FieldRow
+            }
             Dropdown(
                 options = field.choices,
                 selected = VfxTree.string(owner, field.key, field.text),

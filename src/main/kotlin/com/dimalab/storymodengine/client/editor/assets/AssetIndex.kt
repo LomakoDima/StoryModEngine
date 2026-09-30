@@ -33,6 +33,8 @@ enum class AssetKind(val title: String, val icon: String) {
     FONT("Шрифт", "font"),
     SHADER("Шейдер", "shader"),
     LANG("Локализация", "lang"),
+    RECIPE("Рецепт", "grid"),
+    CUTSCENE("Катсцена", "cutscene"),
     OTHER("Файл", "file"),
 }
 
@@ -156,7 +158,7 @@ object AssetIndex {
         path.endsWith(".ogg") -> AssetKind.SOUND_FILE
         path.endsWith(".gltf") || path.endsWith(".glb") -> AssetKind.MODEL
         path.startsWith("sme_prefabs/") && path.endsWith(".json") -> AssetKind.PREFAB
-        path.startsWith("sme_vfx/") && path.endsWith(".json") -> AssetKind.VFX
+        path.startsWith("sme_vfx/") && (path.endsWith(".json") || path.endsWith(".smevfx")) -> AssetKind.VFX
         path.startsWith("font/") && (path.endsWith(".json") || path.endsWith(".ttf") || path.endsWith(".otf")) -> AssetKind.FONT
         path.startsWith("fonts/") -> AssetKind.FONT
         path.startsWith("shaders/") -> AssetKind.SHADER
@@ -178,6 +180,9 @@ object AssetIndex {
         val structuresRoot = AssetFolder("structures", "Постройки", "home")
         val featuresRoot = AssetFolder("features", "Ландшафт", "objects")
         val worldRoot = AssetFolder("world_structures", "Структуры мира", "zone")
+        val cutscenesRoot = AssetFolder("cutscenes", "Катсцены", "cutscene")
+        val recipesRoot = AssetFolder("recipes", "Рецепты", "grid")
+        val loadedRecipesRoot = AssetFolder("recipes_loaded", "Рецепты (загруженные)", "grid")
         val itemsRoot = AssetFolder("items", "Предметы", "item")
         val blocksRoot = AssetFolder("blocks", "Блоки", "block")
         val filesRoot = TreeMap<String, AssetFolder>()
@@ -215,7 +220,7 @@ object AssetIndex {
             }
             if (kind == AssetKind.VFX) {
                 vfxRoot.child(location.namespace, "folder").assets += AssetEntry(location, AssetKind.VFX, sourceOf(location.namespace, packId), packId,
-                    location.path.removePrefix("sme_vfx/").removeSuffix(".json"), vfxRoot.child(location.namespace, "folder").key)
+                    location.path.removePrefix("sme_vfx/").removeSuffix(".json").removeSuffix(".smevfx"), vfxRoot.child(location.namespace, "folder").key)
             }
             if (kind == AssetKind.PREFAB) {
                 prefabsRoot.assets += AssetEntry(location, AssetKind.PREFAB, sourceOf(location.namespace, packId), packId, segments.last().removeSuffix(".json"), prefabsRoot.key)
@@ -243,10 +248,29 @@ object AssetIndex {
             all += entry
         }
 
+        for (id in com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.listData("recipes")) {
+            val folder = recipesRoot.child(id.namespace, "folder")
+            val name = id.path.substringAfterLast('/')
+            val entry = AssetEntry(id, AssetKind.RECIPE, AssetSource.RESOURCE_PACK, com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID, name, folder.key)
+            folder.assets += entry
+            all += entry
+        }
+
+        for (entry in com.dimalab.storymodengine.client.editor.cutscene.CutsceneCatalog.entries(cutscenesRoot)) {
+            all += entry
+        }
+
+        for (id in world.recipeIds) {
+            val folder = loadedRecipesRoot.child(id.namespace, "folder")
+            val entry = AssetEntry(id, AssetKind.RECIPE, sourceOf(id.namespace, ""), "", id.path.substringAfterLast('/'), folder.key)
+            folder.assets += entry
+            all += entry
+        }
+
         applyProjectFolders(filesRoot, folderPaths)
         if (grouped) filesRoot.values.forEach { collapseSequences(it) }
         val allRoot = AssetFolder(ALL_KEY, "Все", "content")
-        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
+        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, cutscenesRoot, recipesRoot, loadedRecipesRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
             allRoot.folders[root.name] = root
         }
         val roots = listOf(favoritesRoot, allRoot)
@@ -310,7 +334,11 @@ object AssetIndex {
     }
 
     fun vfxEffectId(entry: AssetEntry): ResourceLocation? =
-        if (entry.kind == AssetKind.VFX) ResourceLocation.tryParse("${entry.id.namespace}:${entry.id.path.removePrefix("sme_vfx/").removeSuffix(".json")}") else null
+        if (entry.kind == AssetKind.VFX) {
+            ResourceLocation.tryParse("${entry.id.namespace}:${entry.id.path.removePrefix("sme_vfx/").removeSuffix(".json").removeSuffix(".smevfx")}")
+        } else {
+            null
+        }
 
     fun isFavorite(entry: AssetEntry): Boolean = entry.key in favorites
 

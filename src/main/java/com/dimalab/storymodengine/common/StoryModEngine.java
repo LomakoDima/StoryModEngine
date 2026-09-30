@@ -50,6 +50,7 @@ public class StoryModEngine {
         @SubscribeEvent
         public static void onClientSetup(FMLClientSetupEvent event) {
             event.enqueueWork(UiContainerScreens::registerBuiltins);
+            event.enqueueWork(com.dimalab.storymodengine.client.runtime.SmeRuntimeDomains::install);
         }
     }
 }

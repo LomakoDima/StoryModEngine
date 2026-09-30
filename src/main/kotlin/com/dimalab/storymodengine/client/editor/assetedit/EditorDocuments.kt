@@ -48,13 +48,18 @@ object EditorDocuments {
     val active: String?
         get() = EditorLayout.focused?.active?.let { DockTabs.documentKey(it) }
 
-    fun commandTarget(): AssetDocument? = activeDocument()
+    fun commandTarget(): AssetDocument? =
+        activeDocument() ?: com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()
 
     fun document(key: String?): AssetDocument? = key?.let { AssetDocuments.get(it) }
 
     fun activeDocument(): AssetDocument? = document(active)
 
     fun openEditor(entry: AssetEntry) {
+        if (entry.kind == com.dimalab.storymodengine.client.editor.assets.AssetKind.CUTSCENE) {
+            com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.open(entry)
+            return
+        }
         if (!AssetDocuments.supports(entry)) return
         val tabId = DockTabs.document(entry.key)
         if (EditorLayout.isOpen(tabId)) {
@@ -63,9 +68,14 @@ object EditorDocuments {
         }
         AssetDocuments.acquire(entry)
         EditorLayout.openTab(tabId, EditorLayout.groupOf(DockTabs.VIEWPORT) ?: EditorLayout.defaultGroup())
+        document(entry.key)?.let { AssetEditorFullscreen.open(it) }
     }
 
     fun openEditorInWindow(entry: AssetEntry) {
+        if (entry.kind == com.dimalab.storymodengine.client.editor.assets.AssetKind.CUTSCENE) {
+            com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.open(entry)
+            return
+        }
         if (!AssetDocuments.supports(entry)) return
         val tabId = DockTabs.document(entry.key)
         if (!EditorLayout.isOpen(tabId)) AssetDocuments.acquire(entry)
@@ -102,6 +112,7 @@ object EditorDocuments {
 
     fun close(key: String) {
         if (pendingClose == key) pendingClose = null
+        document(key)?.let { AssetEditorFullscreen.forget(it) }
         EditorLayout.closeTab(DockTabs.document(key))
     }
 

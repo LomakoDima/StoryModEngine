@@ -6,7 +6,7 @@ import com.dimalab.storymodengine.common.cinematic.state.CameraState;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-public final class CameraTrack implements Track<CameraState> {
+public final class CameraTrack implements CameraSource {
 
     private final KeyframeTrack<Vector3f> position;
     private final KeyframeTrack<Quaternionf> rotation;
@@ -23,6 +23,7 @@ public final class CameraTrack implements Track<CameraState> {
         this.lookAt = lookAt;
     }
 
+    @Override
     public LookAt lookAt() {
         return lookAt;
     }

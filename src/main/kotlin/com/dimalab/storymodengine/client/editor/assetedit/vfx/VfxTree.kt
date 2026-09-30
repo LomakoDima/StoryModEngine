@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.editor.assetedit.vfx
 
+import com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -28,7 +29,10 @@ object VfxTree {
     fun emitters(root: JsonObject): JsonArray = array(root, "emitters")
 
     fun emitterList(root: JsonObject): List<JsonObject> =
-        emitters(root).mapNotNull { it.takeIf { item -> item.isJsonObject }?.asJsonObject }
+        com.dimalab.storymodengine.client.vfx.definition.VfxNodes.emitterObjects(root)
+
+    fun emitterArray(root: JsonObject): JsonArray? =
+        root.get("emitters")?.takeIf { it.isJsonArray }?.asJsonArray
 
     fun modules(emitter: JsonObject): JsonArray = array(emitter, "modules")
 
@@ -50,7 +54,7 @@ object VfxTree {
     fun parameters(root: JsonObject): JsonObject = obj(root, "parameters")
 
     fun uniqueName(root: JsonObject, base: String): String {
-        val used = emitterList(root).map { name(it) }.toSet()
+        val used = emitterList(root).map { name(it) }.toHashSet()
         if (!used.contains(base)) return base
         var index = 2
         while (used.contains("$base$index")) index++
@@ -121,9 +125,7 @@ object VfxTree {
 
     fun previewCopy(root: JsonObject, mutedEmitters: Set<String>, solo: String?, mutedModules: Set<String>): JsonObject {
         val copy = root.deepCopy()
-        val list = emitters(copy)
-        for (index in 0 until list.size()) {
-            val emitter = list.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+        for (emitter in emitterList(copy)) {
             val emitterName = name(emitter)
             val visible = if (solo != null) solo == emitterName else !mutedEmitters.contains(emitterName)
             if (!visible) {
@@ -141,4 +143,194 @@ object VfxTree {
     }
 
     fun moduleKey(emitter: String, index: Int): String = "$emitter#$index"
+}
+
+class VfxObjectRow(
+    val path: String,
+    val name: String,
+    val kind: VfxObjectKind,
+    val depth: Int,
+    val json: JsonObject,
+    val owner: JsonArray,
+    val index: Int,
+)
+
+object VfxObjectTree {
+
+    fun nodes(root: JsonObject): JsonArray? = root.get("nodes")?.takeIf { it.isJsonArray }?.asJsonArray
+
+    fun ensureTree(root: JsonObject): JsonArray {
+        nodes(root)?.let { return it }
+        val created = JsonArray()
+        val legacy = root.get("emitters")?.takeIf { it.isJsonArray }?.asJsonArray
+        if (legacy != null) {
+            for (item in legacy) {
+                val emitter = item.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                emitter.addProperty("type", VfxObjectKind.EMITTER.id)
+                created.add(emitter)
+            }
+        }
+        root.remove("emitters")
+        root.add("nodes", created)
+        return created
+    }
+
+    fun rows(root: JsonObject): List<VfxObjectRow> {
+        val out = ArrayList<VfxObjectRow>()
+        val tree = nodes(root)
+        if (tree != null) {
+            collect(tree, "node", 0, out)
+            return out
+        }
+        val legacy = root.get("emitters")?.takeIf { it.isJsonArray }?.asJsonArray ?: return out
+        for (index in 0 until legacy.size()) {
+            val emitter = legacy.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val name = VfxTree.name(emitter)
+            out += VfxObjectRow("node/$index:$name", name, VfxObjectKind.EMITTER, 0, emitter, legacy, index)
+        }
+        return out
+    }
+
+    private fun collect(array: JsonArray, parentPath: String, depth: Int, out: MutableList<VfxObjectRow>) {
+        for (index in 0 until array.size()) {
+            val node = array.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val kind = VfxObjectKind.of(node.get("type")?.takeIf { it.isJsonPrimitive }?.asString ?: "group")
+                ?: VfxObjectKind.GROUP
+            val name = node.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: kind.title
+            val path = "$parentPath/$index:$name"
+            out += VfxObjectRow(path, name, kind, depth, node, array, index)
+            val children = node.get("children")?.takeIf { it.isJsonArray }?.asJsonArray
+            if (children != null) collect(children, path, depth + 1, out)
+        }
+    }
+
+    fun childrenOf(node: JsonObject): JsonArray {
+        node.get("children")?.takeIf { it.isJsonArray }?.let { return it.asJsonArray }
+        val created = JsonArray()
+        node.add("children", created)
+        return created
+    }
+
+    fun uniqueName(root: JsonObject, base: String): String {
+        val taken = rows(root).map { it.name }.toHashSet()
+        if (base !in taken) return base
+        var index = 2
+        while ("$base $index" in taken) index++
+        return "$base $index"
+    }
+
+    fun add(root: JsonObject, parent: VfxObjectRow?, kind: VfxObjectKind): String {
+        val tree = ensureTree(root)
+        val target = if (parent != null && parent.kind == VfxObjectKind.GROUP) childrenOf(parent.json) else tree
+        val node = template(kind, uniqueName(root, kind.title))
+        target.add(node)
+        return node.get("name").asString
+    }
+
+    fun remove(row: VfxObjectRow) {
+        VfxTree.removeAt(row.owner, row.index)
+    }
+
+    fun rename(row: VfxObjectRow, name: String) {
+        row.json.addProperty("name", name)
+    }
+
+    private fun template(kind: VfxObjectKind, name: String): JsonObject {
+        val node = JsonObject()
+        node.addProperty("type", kind.id)
+        node.addProperty("name", name)
+        when (kind) {
+            VfxObjectKind.GROUP -> node.add("children", JsonArray())
+            VfxObjectKind.EMITTER -> {
+                node.addProperty("duration", 1.0)
+                node.addProperty("max", 200)
+                val spawn = JsonObject()
+                spawn.addProperty("rate", 60)
+                node.add("spawn", spawn)
+                val shape = JsonObject()
+                shape.addProperty("type", "point")
+                node.add("shape", shape)
+                val init = JsonObject()
+                init.addProperty("lifetime", 1.2)
+                init.addProperty("size", 0.3)
+                node.add("init", init)
+                val renderer = JsonObject()
+                renderer.addProperty("type", "sprite")
+                renderer.addProperty("texture", "storymodengine:vfx/soft_glow")
+                renderer.addProperty("blend", "additive")
+                renderer.addProperty("emissive", true)
+                node.add("renderer", renderer)
+            }
+            VfxObjectKind.PLANE -> {
+                node.add("size", vec(2f, 2f, 0f))
+                node.add("material", material())
+            }
+            VfxObjectKind.CUBE -> {
+                node.add("size", vec(1f, 1f, 1f))
+                node.add("material", material())
+            }
+            VfxObjectKind.SPHERE -> {
+                node.addProperty("radius", 1.0)
+                node.addProperty("segments", 24)
+                node.addProperty("rings", 12)
+                node.add("material", material())
+            }
+            VfxObjectKind.CYLINDER -> {
+                node.addProperty("radius", 1.0)
+                node.addProperty("height", 2.0)
+                node.addProperty("segments", 24)
+                node.addProperty("caps", true)
+                node.add("material", material())
+            }
+            VfxObjectKind.MODEL -> {
+                node.addProperty("model", "")
+                node.add("material", material())
+            }
+            VfxObjectKind.TRAIL -> {
+                node.addProperty("length", 24)
+                node.addProperty("width", 0.4)
+                node.add("material", material())
+            }
+            VfxObjectKind.BEAM -> {
+                node.add("target", vec(0f, 4f, 0f))
+                node.addProperty("width", 0.5)
+                node.add("material", material())
+            }
+            VfxObjectKind.SCREEN -> {
+                node.addProperty("effect", "vignette")
+                node.addProperty("strength", 0.6)
+                node.addProperty("radius", 12.0)
+                node.addProperty("fade", 0.35)
+                val params = JsonObject()
+                params.addProperty("color", "#FF000000")
+                params.addProperty("softness", 0.45)
+                params.addProperty("roundness", 1.0)
+                node.add("params", params)
+            }
+            VfxObjectKind.SHAKE -> {
+                node.addProperty("amplitude", 1.5)
+                node.addProperty("frequency", 14.0)
+                node.addProperty("radius", 16.0)
+            }
+        }
+        return node
+    }
+
+    private fun material(): JsonObject {
+        val material = JsonObject()
+        material.addProperty("texture", "storymodengine:vfx/soft_glow")
+        material.addProperty("blend", "additive")
+        material.addProperty("color", "#FFFFFF")
+        material.addProperty("alpha", 1.0)
+        material.addProperty("emissive", true)
+        return material
+    }
+
+    private fun vec(x: Float, y: Float, z: Float): JsonArray {
+        val array = JsonArray()
+        array.add(x)
+        array.add(y)
+        array.add(z)
+        return array
+    }
 }

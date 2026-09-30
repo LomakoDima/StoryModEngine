@@ -120,6 +120,43 @@ object VfxShapes {
                 d[0] = p[0] / len; d[1] = p[1] / len; d[2] = p[2] / len
             }
         })
+        register(
+            ShapeType("points", { def ->
+                var extent = 0f
+                var index = 0
+                while (index + 2 < def.points.size) {
+                    val x = def.points[index]
+                    val y = def.points[index + 1]
+                    val z = def.points[index + 2]
+                    extent = maxOf(extent, sqrt(x * x + y * y + z * z))
+                    index += 3
+                }
+                extent * def.radius.const().coerceAtLeast(1f)
+            }) { def, ctx ->
+                val data = def.points
+                val count = data.size / 3
+                val scale = ctx.scalar(def.radius)
+                val jitter = def.innerRadius
+                SpawnShape { rng, eval, p, d ->
+                    if (count == 0) {
+                        p[0] = 0f; p[1] = 0f; p[2] = 0f
+                        d[0] = 0f; d[1] = 1f; d[2] = 0f
+                    } else {
+                        val base = rng.nextInt(count) * 3
+                        val factor = scale.eval(eval, rng).let { if (it == 0f) 1f else it }
+                        p[0] = data[base] * factor + ((rng.nextDouble() * 2.0 - 1.0).toFloat()) * jitter
+                        p[1] = data[base + 1] * factor + ((rng.nextDouble() * 2.0 - 1.0).toFloat()) * jitter
+                        p[2] = data[base + 2] * factor + ((rng.nextDouble() * 2.0 - 1.0).toFloat()) * jitter
+                        val len = sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
+                        if (len > 1e-4f) {
+                            d[0] = p[0] / len; d[1] = p[1] / len; d[2] = p[2] / len
+                        } else {
+                            d[0] = 0f; d[1] = 1f; d[2] = 0f
+                        }
+                    }
+                }
+            },
+        )
         register(ShapeType("lightning", { it.length }) { def, ctx -> LightningShape(def, ctx) })
         MeshShape.register()
         register(ShapeType("sphere", { it.radius.const() }) { def, ctx ->

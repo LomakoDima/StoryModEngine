@@ -110,10 +110,12 @@ object ContentCreation {
         textureDialogOpen = false
         val folderKey = "ns:$textureFolder"
         EngineLog.channel("Editor").success("Создана текстура {}", id)
-        ProjectPack.reload {
-            AssetIndex.ensureBuilt()
-            EditorDocuments.openEditor(AssetEntry(id, AssetKind.TEXTURE, AssetSource.RESOURCE_PACK, ProjectPack.ID, "$name.png", folderKey))
-        }
+        com.dimalab.storymodengine.client.runtime.SmeRuntimeClient.notifyChanged(
+            com.dimalab.storymodengine.common.runtime.SmeChange(id, net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ProjectPack.fileFor(id)),
+        )
+        AssetIndex.invalidate()
+        AssetIndex.ensureBuilt()
+        EditorDocuments.openEditor(AssetEntry(id, AssetKind.TEXTURE, AssetSource.RESOURCE_PACK, ProjectPack.ID, "$name.png", folderKey))
     }
 
     fun createSound() {
@@ -140,10 +142,12 @@ object ContentCreation {
         soundDialogOpen = false
         val eventId = ResourceLocation(SOUNDS_NAMESPACE, event)
         EngineLog.channel("Editor").success("Создано звуковое событие {}", eventId)
-        ProjectPack.reload {
-            AssetIndex.ensureBuilt()
-            EditorDocuments.openEditor(AssetEntry(eventId, AssetKind.SOUND_EVENT, AssetSource.SME, ProjectPack.ID, event, "sound_events/$SOUNDS_NAMESPACE"))
-        }
+        com.dimalab.storymodengine.client.runtime.SmeRuntimeClient.notifyChanged(
+            com.dimalab.storymodengine.common.runtime.SmeChange(id, net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ProjectPack.fileFor(id)),
+        )
+        AssetIndex.invalidate()
+        AssetIndex.ensureBuilt()
+        EditorDocuments.openEditor(AssetEntry(eventId, AssetKind.SOUND_EVENT, AssetSource.SME, ProjectPack.ID, event, "sound_events/$SOUNDS_NAMESPACE"))
     }
 
     private fun readShipped(id: ResourceLocation): JsonObject? = try {
@@ -176,6 +180,8 @@ fun UiMenuBuilder.contentAddEntries(folderKey: String, selected: AssetEntry?) {
     separator()
     item("Новая папка", image = "folder", enabled = ContentCreation.canCreateFolder(folderKey)) { ContentCreation.openFolder(folderKey) }
     item("VFX-эффект…", image = "star_filled") { VfxCreation.open() }
+    item("Катсцена…", image = "sequencer") { com.dimalab.storymodengine.client.editor.cutscene.CutsceneCreation.open() }
+    item("Рецепт…", image = "grid") { com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCreation.open() }
     item("Текстура…", image = "texture") { ContentCreation.openTexture(folderKey) }
     item("Звуковое событие…", image = "sound_event") { ContentCreation.openSound(selected) }
     item("Префаб из выделения…", image = "objects", enabled = EditorWorldOps.selectedEntities().isNotEmpty()) {

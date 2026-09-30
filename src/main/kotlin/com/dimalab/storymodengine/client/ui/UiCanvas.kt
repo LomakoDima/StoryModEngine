@@ -96,6 +96,25 @@ class UiCanvas internal constructor() {
         UiPainter.polyline(graphics, points.map { UiPoint(originX + it.x, originY + it.y) }, width, fade(color), closed)
     }
 
+    fun curve(
+        points: List<UiPoint>,
+        width: Float,
+        color: Int,
+        closed: Boolean = false,
+        samples: Int = 12,
+        tension: Float = 0.5f,
+    ) {
+        UiPainter.curve(
+            graphics,
+            points.map { UiPoint(originX + it.x, originY + it.y) },
+            width,
+            fade(color),
+            closed,
+            samples,
+            tension,
+        )
+    }
+
     fun polygon(points: List<UiPoint>, color: Int) {
         UiPainter.polygon(graphics, points.map { UiPoint(originX + it.x, originY + it.y) }, fade(color))
     }

@@ -1,0 +1,23 @@
+{
+  "title": "Глитч",
+  "duration": 0.7,
+  "layers": [
+    {
+      "effect": "glitch",
+      "strength": 1.0,
+      "curve": "pulse",
+      "params": {
+        "amount": 1.4,
+        "blocks": 28
+      }
+    },
+    {
+      "effect": "chromatic",
+      "strength": 0.7,
+      "curve": "pulse",
+      "params": {
+        "amount": 3.0
+      }
+    }
+  ]
+}

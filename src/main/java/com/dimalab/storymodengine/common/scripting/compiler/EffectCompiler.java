@@ -63,10 +63,15 @@ public final class EffectCompiler {
         }
         if (stmt instanceof PlayCinematicStmtNode s) {
             String id = s.cutsceneId();
+            var anchor = switch (s.placement()) {
+                case RECORDED -> com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor.RECORDED;
+                case HERE -> com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor.player(true, s.follow());
+                case AT -> com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor.position(s.x(), s.y(), s.z(), s.yaw(), s.hasYaw());
+            };
             return fc -> {
                 var def = CutsceneRegistry.get(ScriptingRegistryFacade.storyId(id));
                 if (def != null) {
-                    CinematicManager.play(fc.player(), def, java.util.Map.of());
+                    CinematicManager.play(fc.player(), def, java.util.Map.of(), anchor);
                 }
             };
         }

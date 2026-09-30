@@ -24,6 +24,7 @@ import com.dimalab.storymodengine.client.ui.Tooltip
 import com.dimalab.storymodengine.client.ui.UiAlign
 import com.dimalab.storymodengine.client.ui.UiButtonVariant
 import com.dimalab.storymodengine.client.ui.UiLength
+import com.dimalab.storymodengine.client.ui.UiScrub
 import com.dimalab.storymodengine.client.ui.UiTextFilter
 import com.dimalab.storymodengine.client.ui.UiTextOverflow
 import com.dimalab.storymodengine.client.ui.alignItems
@@ -118,10 +119,10 @@ private fun PropertyRow(property: AssetProperty, enabled: Boolean, labelWidth: F
         }
         Box(modifier = Modifier.grow(1f)) {
             when (property.type) {
-                AssetPropertyType.INT -> NumberInput((property.get() as? Number)?.toDouble() ?: 0.0, 0, editable) { value ->
+                AssetPropertyType.INT -> NumberInput((property.get() as? Number)?.toDouble() ?: 0.0, 0, editable, min = property.min, max = property.max) { value ->
                     property.set?.invoke(value.coerceIn(property.min, property.max).toInt())
                 }
-                AssetPropertyType.FLOAT -> NumberInput((property.get() as? Number)?.toDouble() ?: 0.0, 3, editable) { value ->
+                AssetPropertyType.FLOAT -> NumberInput((property.get() as? Number)?.toDouble() ?: 0.0, 3, editable, min = property.min, max = property.max) { value ->
                     property.set?.invoke(value.coerceIn(property.min, property.max).toFloat())
                 }
                 AssetPropertyType.CHOICE -> Dropdown(
@@ -143,7 +144,15 @@ fun formatNumber(value: Double, decimals: Int): String =
     else String.format(Locale.ROOT, "%.${decimals}f", value).trimEnd('0').trimEnd('.').ifEmpty { "0" }
 
 @Composable
-fun NumberInput(value: Double, decimals: Int, enabled: Boolean, modifier: Modifier = Modifier.width(UiLength.Percent(100f)), onCommit: (Double) -> Unit) {
+fun NumberInput(
+    value: Double,
+    decimals: Int,
+    enabled: Boolean,
+    modifier: Modifier = Modifier.width(UiLength.Percent(100f)),
+    min: Double = Double.NEGATIVE_INFINITY,
+    max: Double = Double.POSITIVE_INFINITY,
+    onCommit: (Double) -> Unit,
+) {
     var editing by remember { mutableStateOf(false) }
     var buffer by remember { mutableStateOf("") }
     fun commit() {
@@ -159,6 +168,14 @@ fun NumberInput(value: Double, decimals: Int, enabled: Boolean, modifier: Modifi
             if (focused) buffer = formatNumber(value, decimals) else if (editing) commit()
             editing = focused
         },
+        scrub = UiScrub(
+            value = { value },
+            perPixel = UiScrub.perPixelFor(decimals, min, max),
+            min = min,
+            max = max,
+            decimals = decimals,
+            onScrub = onCommit,
+        ),
         modifier = modifier,
     )
 }

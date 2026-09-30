@@ -23,6 +23,7 @@ class GizmoDrag internal constructor(
     internal var referenceAngle = 0.0
     internal var currentAngle = 0.0
     internal var referenceDistance = 0f
+    internal var scalarStart = 0.0
     internal var valid = false
 
     val startAngle: Double get() = referenceAngle
@@ -32,19 +33,21 @@ class GizmoDrag internal constructor(
         internal set
 }
 
-object GizmoSnap {
+open class GizmoSnapSettings {
     var enabled = false
     var translation = 0.5
     var rotation = 15.0
     var scale = 0.1
 }
 
-object GizmoManipulator {
+object GizmoSnap : GizmoSnapSettings()
+
+class GizmoManipulator(private val projector: GizmoProjector, private val snapping: GizmoSnapSettings = GizmoSnap) {
 
     fun begin(handle: GizmoHandle, values: GizmoTransformValues, pointerX: Float, pointerY: Float): GizmoDrag {
         val axis = handle.worldAxis?.normalize()
         val drag = GizmoDrag(handle.id, handle.worldOrigin, axis, values)
-        val ray = WorldToScreenProjector.screenRay(pointerX, pointerY)
+        val ray = projector.screenRay(pointerX, pointerY)
         when (handle.id) {
             GizmoHandleId.AXIS_X, GizmoHandleId.AXIS_Y, GizmoHandleId.AXIS_Z,
             GizmoHandleId.SCALE_X, GizmoHandleId.SCALE_Y, GizmoHandleId.SCALE_Z -> {
@@ -76,7 +79,7 @@ object GizmoManipulator {
             }
 
             GizmoHandleId.CENTER -> {
-                val toCamera = WorldToScreenProjector.cameraPosition.subtract(handle.worldOrigin)
+                val toCamera = projector.cameraPosition.subtract(handle.worldOrigin)
                 val length = toCamera.length()
                 if (ray != null && length > 1e-6) {
                     val normal = toCamera.scale(1.0 / length)
@@ -89,14 +92,49 @@ object GizmoManipulator {
             }
 
             GizmoHandleId.SCALE_UNIFORM -> {
-                val originScreen = WorldToScreenProjector.project(handle.worldOrigin)
+                val originScreen = projector.project(handle.worldOrigin)
                 if (originScreen.onScreen) {
                     drag.referenceDistance = distance(originScreen.x, originScreen.y, pointerX, pointerY)
                     drag.valid = drag.referenceDistance > 1e-3f
                 }
             }
+
+            GizmoHandleId.DISTANCE_X, GizmoHandleId.DISTANCE_Y, GizmoHandleId.DISTANCE_Z -> {
+                if (ray != null && axis != null) {
+                    closestParamOnAxis(ray, handle.worldOrigin, axis)?.let {
+                        drag.referenceParam = it
+                        drag.valid = true
+                    }
+                }
+            }
         }
         return drag
+    }
+
+    fun beginScalar(handle: GizmoHandle, startValue: Double, pointerX: Float, pointerY: Float): GizmoDrag {
+        val drag = begin(handle, GizmoTransformValues(handle.worldOrigin, Quaternionf(), Vector3f(1f)), pointerX, pointerY)
+        drag.scalarStart = startValue
+        drag.labelValue = startValue
+        return drag
+    }
+
+    fun updateScalar(drag: GizmoDrag, pointerX: Float, pointerY: Float, modifiers: Int): Double? {
+        if (!drag.valid) {
+            return null
+        }
+        val axis = drag.axis ?: return null
+        val fine = (modifiers and GLFW.GLFW_MOD_SHIFT) != 0
+        val snap = (modifiers and GLFW.GLFW_MOD_CONTROL) != 0 || snapping.enabled
+        val speed = if (fine) 0.1 else 1.0
+        val ray = projector.screenRay(pointerX, pointerY) ?: return null
+        val t = closestParamOnAxis(ray, drag.origin, axis) ?: return null
+        var value = drag.scalarStart + (t - drag.referenceParam) * speed
+        if (snap) {
+            val tick = translationTick(fine)
+            value = round(value / tick) * tick
+        }
+        drag.labelValue = value
+        return value
     }
 
     fun update(drag: GizmoDrag, pointerX: Float, pointerY: Float, modifiers: Int): GizmoTransformValues? {
@@ -104,7 +142,7 @@ object GizmoManipulator {
             return null
         }
         val fine = (modifiers and GLFW.GLFW_MOD_SHIFT) != 0
-        val snap = (modifiers and GLFW.GLFW_MOD_CONTROL) != 0 || GizmoSnap.enabled
+        val snap = (modifiers and GLFW.GLFW_MOD_CONTROL) != 0 || snapping.enabled
         val speed = if (fine) 0.1 else 1.0
         return when (drag.handleId) {
             GizmoHandleId.AXIS_X, GizmoHandleId.AXIS_Y, GizmoHandleId.AXIS_Z -> updateAxis(drag, pointerX, pointerY, speed, snap, fine)
@@ -113,12 +151,13 @@ object GizmoManipulator {
             GizmoHandleId.ROTATE_X, GizmoHandleId.ROTATE_Y, GizmoHandleId.ROTATE_Z -> updateRotate(drag, pointerX, pointerY, speed, snap, fine)
             GizmoHandleId.SCALE_X, GizmoHandleId.SCALE_Y, GizmoHandleId.SCALE_Z -> updateScaleAxis(drag, pointerX, pointerY, speed, snap, fine)
             GizmoHandleId.SCALE_UNIFORM -> updateScale(drag, pointerX, pointerY, speed, snap, fine)
+            GizmoHandleId.DISTANCE_X, GizmoHandleId.DISTANCE_Y, GizmoHandleId.DISTANCE_Z -> null
         }
     }
 
     private fun updateAxis(drag: GizmoDrag, x: Float, y: Float, speed: Double, snap: Boolean, fine: Boolean): GizmoTransformValues? {
         val axis = drag.axis ?: return null
-        val ray = WorldToScreenProjector.screenRay(x, y) ?: return null
+        val ray = projector.screenRay(x, y) ?: return null
         val t = closestParamOnAxis(ray, drag.origin, axis) ?: return null
         var delta = (t - drag.referenceParam) * speed
         if (snap) {
@@ -131,7 +170,7 @@ object GizmoManipulator {
     private fun updatePlane(drag: GizmoDrag, normal: Vec3?, x: Float, y: Float, speed: Double, snap: Boolean, fine: Boolean): GizmoTransformValues? {
         normal ?: return null
         val reference = drag.referenceHit ?: return null
-        val ray = WorldToScreenProjector.screenRay(x, y) ?: return null
+        val ray = projector.screenRay(x, y) ?: return null
         val hit = rayPlane(ray, drag.origin, normal) ?: return null
         var dx = (hit.x - reference.x) * speed
         var dy = (hit.y - reference.y) * speed
@@ -148,7 +187,7 @@ object GizmoManipulator {
 
     private fun updateRotate(drag: GizmoDrag, x: Float, y: Float, speed: Double, snap: Boolean, fine: Boolean): GizmoTransformValues? {
         val axis = drag.axis ?: return null
-        val ray = WorldToScreenProjector.screenRay(x, y) ?: return null
+        val ray = projector.screenRay(x, y) ?: return null
         val angle = anglePlane(ray, drag.origin, axis) ?: return null
         val turn = shortestAngle(angle - drag.referenceAngle)
         drag.currentAngle = drag.referenceAngle + turn
@@ -162,7 +201,7 @@ object GizmoManipulator {
     }
 
     private fun updateScale(drag: GizmoDrag, x: Float, y: Float, speed: Double, snap: Boolean, fine: Boolean): GizmoTransformValues? {
-        val originScreen = WorldToScreenProjector.project(drag.origin)
+        val originScreen = projector.project(drag.origin)
         if (!originScreen.onScreen || drag.referenceDistance <= 1e-3f) {
             return null
         }
@@ -181,7 +220,7 @@ object GizmoManipulator {
         if (abs(drag.referenceParam) < 1e-4) {
             return null
         }
-        val ray = WorldToScreenProjector.screenRay(x, y) ?: return null
+        val ray = projector.screenRay(x, y) ?: return null
         val t = closestParamOnAxis(ray, drag.origin, axis) ?: return null
         var factor = t / drag.referenceParam
         factor = 1.0 + (factor - 1.0) * speed
@@ -247,7 +286,11 @@ object GizmoManipulator {
         return sqrt(dx * dx + dy * dy)
     }
 
-    private fun translationTick(fine: Boolean) = (if (GizmoSnap.enabled) GizmoSnap.translation else 1.0) * (if (fine) 0.1 else 1.0)
-    private fun rotationTick(fine: Boolean) = if (GizmoSnap.enabled) GizmoSnap.rotation * (if (fine) 0.2 else 1.0) else if (fine) 1.0 else 5.0
-    private fun scaleTick(fine: Boolean) = (if (GizmoSnap.enabled) GizmoSnap.scale else 0.1) * (if (fine) 0.1 else 1.0)
+    companion object {
+        val World = GizmoManipulator(WorldToScreenProjector)
+    }
+
+    private fun translationTick(fine: Boolean) = (if (snapping.enabled) snapping.translation else 1.0) * (if (fine) 0.1 else 1.0)
+    private fun rotationTick(fine: Boolean) = if (snapping.enabled) snapping.rotation * (if (fine) 0.2 else 1.0) else if (fine) 1.0 else 5.0
+    private fun scaleTick(fine: Boolean) = (if (snapping.enabled) snapping.scale else 0.1) * (if (fine) 0.1 else 1.0)
 }

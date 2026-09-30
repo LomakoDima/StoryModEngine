@@ -1,0 +1,523 @@
+package com.dimalab.storymodengine.client.editor.cutscene
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.dimalab.storymodengine.client.ui.timeline.AnimProperty
+import com.dimalab.storymodengine.client.ui.timeline.ChannelCurve
+import com.dimalab.storymodengine.client.ui.timeline.FloatPropertyType
+import com.dimalab.storymodengine.client.ui.timeline.HandleMode
+import com.dimalab.storymodengine.client.ui.timeline.KeyInterpolation
+import com.dimalab.storymodengine.client.ui.timeline.KeyTangent
+import com.dimalab.storymodengine.client.ui.timeline.Keyframe
+import com.dimalab.storymodengine.client.ui.timeline.PropertyType
+import com.dimalab.storymodengine.client.ui.timeline.RotationPropertyType
+import com.dimalab.storymodengine.client.ui.timeline.TimelineController
+import com.dimalab.storymodengine.client.ui.timeline.TrackGroup
+import com.dimalab.storymodengine.client.ui.timeline.TrackSpan
+import com.dimalab.storymodengine.client.ui.timeline.VectorPropertyType
+import com.dimalab.storymodengine.common.cinematic.curve.CurveHandles
+import com.dimalab.storymodengine.common.cinematic.curve.CurveInterp
+import com.dimalab.storymodengine.common.cinematic.curve.CurveJson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import net.minecraft.client.Minecraft
+import org.joml.Vector3f
+import org.lwjgl.glfw.GLFW
+import java.util.Locale
+
+class CameraPose(val position: Vector3f, val yaw: Float, val pitch: Float, val roll: Float, val fov: Float)
+
+enum class ShotTransition(val id: String, val title: String) {
+    CUT("cut", "Склейка"),
+    CROSSFADE("crossfade", "Наплыв"),
+    FADE("fade", "Затемнение");
+
+    companion object {
+        fun of(id: String?): ShotTransition = entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: CUT
+    }
+}
+
+private val SHOT_PALETTE = intArrayOf(
+    0xFF5B9BF0.toInt(), 0xFFF0A63A.toInt(), 0xFF6BD68A.toInt(), 0xFFE08FD6.toInt(), 0xFF6BD6D6.toInt(), 0xFFD6A06B.toInt(),
+)
+
+private class ChannelSlot(val property: String, val channel: Int, val section: String?, val key: String)
+
+private val SLOTS = listOf(
+    ChannelSlot(CutsceneSession.POSITION, 0, "translation", "x"),
+    ChannelSlot(CutsceneSession.POSITION, 1, "translation", "y"),
+    ChannelSlot(CutsceneSession.POSITION, 2, "translation", "z"),
+    ChannelSlot(CutsceneSession.ROTATION, 0, "rotation", "pitch"),
+    ChannelSlot(CutsceneSession.ROTATION, 1, "rotation", "yaw"),
+    ChannelSlot(CutsceneSession.ROTATION, 2, "rotation", "roll"),
+    ChannelSlot(CutsceneSession.FOV, 0, null, "fov"),
+)
+
+class CutsceneSession(val document: CutsceneDocument) {
+
+    val timeline = TimelineController()
+
+    var selectedShot by mutableStateOf(0)
+
+    private var suppress = false
+    private var builtFor = -1
+    private val expanded = HashSet<String>()
+    private val collapsed = HashSet<String>()
+    private var gesture = 0
+    private var mouseWasDown = false
+
+    init {
+        timeline.snap = 0.05f
+        timeline.loop = false
+        timeline.onChanged = { commit() }
+        timeline.onHideProperty = { property -> property.listed = true }
+        timeline.onHideGroup = { group -> group.listed = true }
+        timeline.onClipChanged = { _, clip ->
+            if (!suppress && document.editable) {
+                CutsceneClips.write(document.root, clip)
+                document.edited(mergeKey())
+                builtFor = document.revision
+            }
+        }
+        timeline.onClipAdd = { lane, time ->
+            val kind = ClipKind.of(lane.id)
+            if (kind != null && document.editable) {
+                val id = CutsceneClips.add(document.root, kind, time)
+                document.edited()
+                timeline.selectedClipId = id
+            }
+        }
+        timeline.onClipRemove = { _, clip ->
+            if (document.editable) {
+                CutsceneClips.remove(document.root, clip.id)
+                timeline.selectedClipId = null
+                document.edited()
+            }
+        }
+        timeline.onClipDuplicate = { _, clip ->
+            if (document.editable) {
+                val id = CutsceneClips.duplicate(document.root, clip.id)
+                document.edited()
+                timeline.selectedClipId = id
+            }
+        }
+    }
+
+    fun sync() {
+        if (builtFor == document.revision) return
+        load()
+    }
+
+    fun load() {
+        for (group in timeline.groups) {
+            if (group.collapsed) collapsed += group.id else collapsed -= group.id
+            for (property in group.properties) {
+                if (property.expanded) expanded += property.id else expanded -= property.id
+            }
+        }
+        val time = timeline.currentTime
+        suppress = true
+        timeline.clear()
+        val root = document.root
+        timeline.workAreaEnd = CutsceneJson.duration(root).coerceAtLeast(0.1f)
+        timeline.groups.add(CutsceneClips.group(root, CutsceneClips.GROUP in collapsed))
+        timeline.groups.add(environmentGroup(root))
+        val shots = CutsceneJson.shots(root)
+        for ((index, shot) in shots.withIndex()) {
+            timeline.groups.add(buildGroup(index, shot))
+        }
+        selectedShot = selectedShot.coerceIn(0, (shots.size - 1).coerceAtLeast(0))
+        timeline.followPlayhead(time)
+        builtFor = document.revision
+        suppress = false
+    }
+
+    private fun buildGroup(index: Int, shot: JsonObject): TrackGroup {
+        val start = CutsceneJson.number(shot, "start", 0f)
+        val duration = CutsceneJson.number(shot, "duration", 1f)
+        val transition = ShotTransition.of(CutsceneJson.string(shot, "transition", "cut"))
+        val group = TrackGroup(groupId(index), "Кадр ${index + 1}", SHOT_PALETTE[index % SHOT_PALETTE.size])
+        group.structural = true
+        group.listed = true
+        group.collapsed = group.id in collapsed
+        group.span = TrackSpan(start, start + duration, false)
+        group.caption = buildString {
+            append(fmt(start)).append("–").append(fmt(start + duration)).append(" с · ").append(transition.title.lowercase(Locale.ROOT))
+            cameraBinding(index)?.let { append(" · ").append(it) }
+        }
+        val camera = CutsceneJson.camera(shot)
+        group.properties.add(property(index, POSITION, "Положение", VectorPropertyType(), floatArrayOf(0f, 0f, 0f)))
+        group.properties.add(property(index, ROTATION, "Поворот", RotationPropertyType(), floatArrayOf(0f, 0f, 0f)))
+        group.properties.add(property(index, FOV, "Угол обзора", FloatPropertyType("FOV", 1f, 170f), floatArrayOf(DEFAULT_FOV)))
+        for (slot in SLOTS) {
+            val property = group.properties.first { it.id == propertyId(index, slot.property) }
+            val curve = property.curves[slot.channel]
+            val owner = if (slot.section == null) camera else camera.get(slot.section)?.takeIf { it.isJsonObject }?.asJsonObject
+            fill(curve, owner?.get(slot.key))
+        }
+        return group
+    }
+
+    private fun environmentGroup(root: JsonObject): TrackGroup {
+        val group = TrackGroup(ENVIRONMENT, "Окружение", 0xFF6BD6D6.toInt())
+        group.structural = true
+        group.listed = true
+        group.collapsed = ENVIRONMENT in collapsed
+        group.caption = "время суток и погода"
+        val environment = root.get("environment")?.takeIf { it.isJsonObject }?.asJsonObject
+        val time = AnimProperty(TIME_OF_DAY, "Время суток", DayTimeType, floatArrayOf(6000f))
+        val weather = AnimProperty(WEATHER, "Погода", WeatherType, floatArrayOf(0f))
+        for (property in listOf(time, weather)) {
+            property.curves.forEach { it.shared = true }
+            property.listed = true
+            property.expanded = property.id in expanded
+            group.properties.add(property)
+        }
+        fill(time.curves[0], environment?.get("time"))
+        fill(weather.curves[0], environment?.get("weather"))
+        return group
+    }
+
+    private fun property(index: Int, kind: String, name: String, type: PropertyType, defaults: FloatArray): AnimProperty {
+        val property = AnimProperty(propertyId(index, kind), name, type, defaults)
+        property.curves.forEach { it.shared = true }
+        property.listed = true
+        property.expanded = property.id in expanded
+        return property
+    }
+
+    private fun fill(curve: ChannelCurve, element: com.google.gson.JsonElement?) {
+        val channel = CurveJson.channel(element, false)
+        for (key in channel.keys) {
+            curve.keyframes.add(
+                Keyframe(
+                    key.time,
+                    key.value,
+                    when (key.interp) {
+                        CurveInterp.CONSTANT -> KeyInterpolation.CONSTANT
+                        CurveInterp.LINEAR -> KeyInterpolation.LINEAR
+                        CurveInterp.BEZIER -> KeyInterpolation.BEZIER
+                    },
+                    when (key.handles) {
+                        CurveHandles.AUTO -> HandleMode.AUTO
+                        CurveHandles.FREE -> HandleMode.FREE
+                        CurveHandles.MIRRORED -> HandleMode.MIRRORED
+                        CurveHandles.ALIGNED -> HandleMode.ALIGNED
+                    },
+                    KeyTangent(key.inTime, key.inValue),
+                    KeyTangent(key.outTime, key.outValue),
+                ),
+            )
+        }
+        curve.sort()
+    }
+
+    fun commit() {
+        if (suppress || !document.editable) return
+        val root = document.root
+        root.addProperty("duration", round(timeline.workAreaEnd, 1000f))
+        val shots = CutsceneJson.shots(root)
+        for ((index, shot) in shots.withIndex()) {
+            val group = timeline.groups.firstOrNull { it.id == groupId(index) } ?: continue
+            val camera = CutsceneJson.camera(shot)
+            for (slot in SLOTS) {
+                val property = group.properties.firstOrNull { it.id == propertyId(index, slot.property) } ?: continue
+                val keys = write(property.curves[slot.channel])
+                if (slot.section == null) camera.add(slot.key, keys) else CutsceneJson.child(camera, slot.section).add(slot.key, keys)
+            }
+        }
+        val environmentGroup = timeline.groups.firstOrNull { it.id == ENVIRONMENT }
+        if (environmentGroup != null) {
+            val environment = JsonObject()
+            environmentGroup.properties.firstOrNull { it.id == TIME_OF_DAY }?.curves?.get(0)?.takeIf { it.keyframes.isNotEmpty() }
+                ?.let { environment.add("time", write(it)) }
+            environmentGroup.properties.firstOrNull { it.id == WEATHER }?.curves?.get(0)?.takeIf { it.keyframes.isNotEmpty() }
+                ?.let { environment.add("weather", write(it)) }
+            if (environment.size() == 0) root.remove("environment") else root.add("environment", environment)
+        }
+        document.edited(mergeKey())
+        builtFor = document.revision
+    }
+
+    fun setClipField(id: String, key: String, value: Any?, merge: Boolean = true) {
+        if (!document.editable) return
+        val json = CutsceneClips.element(document.root, id) ?: return
+        when (value) {
+            null -> json.remove(key)
+            is Number -> json.addProperty(key, value)
+            is Boolean -> json.addProperty(key, value)
+            is String -> json.addProperty(key, value)
+            is com.google.gson.JsonElement -> json.add(key, value)
+            else -> json.addProperty(key, value.toString())
+        }
+        document.edited(if (merge) "clip:$id:$key" else null)
+    }
+
+    fun commitDuration() {
+        val stored = CutsceneJson.duration(document.root)
+        if (kotlin.math.abs(stored - timeline.workAreaEnd) < 1e-4f) return
+        commit()
+    }
+
+    private fun write(curve: ChannelCurve): JsonArray {
+        val array = JsonArray()
+        for (key in curve.keyframes) {
+            val json = JsonObject()
+            json.addProperty("t", round(key.time, 1000f))
+            json.addProperty("v", round(key.value, 10000f))
+            when (key.interpolation) {
+                KeyInterpolation.CONSTANT -> json.addProperty("i", CurveInterp.CONSTANT.id)
+                KeyInterpolation.LINEAR -> json.addProperty("i", CurveInterp.LINEAR.id)
+                KeyInterpolation.BEZIER -> Unit
+            }
+            if (key.handleMode != HandleMode.AUTO) {
+                json.addProperty(
+                    "h",
+                    when (key.handleMode) {
+                        HandleMode.FREE -> CurveHandles.FREE.id
+                        HandleMode.MIRRORED -> CurveHandles.MIRRORED.id
+                        else -> CurveHandles.ALIGNED.id
+                    },
+                )
+                json.add("in", pair(key.incoming))
+                json.add("out", pair(key.outgoing))
+            }
+            array.add(json)
+        }
+        return array
+    }
+
+    private fun pair(tangent: KeyTangent): JsonArray {
+        val array = JsonArray()
+        array.add(round(tangent.time, 10000f))
+        array.add(round(tangent.value, 10000f))
+        return array
+    }
+
+    private fun mergeKey(): String? {
+        val window = Minecraft.getInstance().window.window
+        val down = GLFW.glfwGetMouseButton(window, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS
+        if (down && !mouseWasDown) gesture++
+        mouseWasDown = down
+        return if (down) "sequencer:$gesture" else null
+    }
+
+    fun shotCount(): Int = CutsceneJson.shots(document.root).size
+
+    fun shotAt(time: Float): Int? {
+        var found: Int? = null
+        for ((index, shot) in CutsceneJson.shots(document.root).withIndex()) {
+            val start = CutsceneJson.number(shot, "start", 0f)
+            val duration = CutsceneJson.number(shot, "duration", 0f)
+            if (time >= start - 1e-4f && time < start + duration - 1e-4f) found = index
+        }
+        return found
+    }
+
+    fun shotJson(index: Int): JsonObject? = CutsceneJson.shots(document.root).getOrNull(index)
+
+    fun addShot() {
+        if (!document.editable) return
+        val shots = CutsceneJson.shots(document.root)
+        val last = shots.lastOrNull()
+        val start = if (last == null) 0f else CutsceneJson.number(last, "start", 0f) + CutsceneJson.number(last, "duration", 0f)
+        val shot = CutsceneJson.shot(start, NEW_SHOT_DURATION)
+        val pose = CutsceneEditing.stateAt(start - 0.05f)
+        CutsceneJson.shotsArray(document.root).add(shot)
+        val end = start + NEW_SHOT_DURATION
+        if (CutsceneJson.duration(document.root) < end) document.root.addProperty("duration", round(end, 1000f))
+        if (pose != null) {
+            val frame = document.frame()
+            val local = frame.toLocal(pose.position())
+            val yawPitch = com.dimalab.storymodengine.api.math.Angles.toYawPitch(pose.rotation())
+            val camera = CutsceneJson.camera(shot)
+            val values = floatArrayOf(local.x, local.y, local.z, yawPitch[1], yawPitch[0] - frame.yaw(), pose.roll(), pose.fov())
+            for ((slotIndex, slot) in SLOTS.withIndex()) {
+                val keys = JsonArray()
+                val key = JsonObject()
+                key.addProperty("t", round(start, 1000f))
+                key.addProperty("v", round(values[slotIndex], 10000f))
+                keys.add(key)
+                if (slot.section == null) camera.add(slot.key, keys) else CutsceneJson.child(camera, slot.section).add(slot.key, keys)
+            }
+        }
+        selectedShot = shots.size
+        document.edited()
+    }
+
+    fun removeShot(index: Int) {
+        if (!document.editable) return
+        val array = CutsceneJson.shotsArray(document.root)
+        if (array.size() <= 1 || index !in 0 until array.size()) return
+        array.remove(index)
+        selectedShot = selectedShot.coerceAtMost(array.size() - 1)
+        document.edited()
+    }
+
+    fun setShotTiming(index: Int, start: Float?, duration: Float?) {
+        val shot = shotJson(index) ?: return
+        if (!document.editable) return
+        start?.let { shot.addProperty("start", round(it.coerceAtLeast(0f), 1000f)) }
+        duration?.let { shot.addProperty("duration", round(it.coerceAtLeast(0.05f), 1000f)) }
+        val end = CutsceneJson.number(shot, "start", 0f) + CutsceneJson.number(shot, "duration", 0f)
+        if (CutsceneJson.duration(document.root) < end) document.root.addProperty("duration", round(end, 1000f))
+        document.edited("shot:$index:timing")
+    }
+
+    fun setTransition(index: Int, transition: ShotTransition) {
+        val shot = shotJson(index) ?: return
+        if (!document.editable) return
+        shot.addProperty("transition", transition.id)
+        if (transition != ShotTransition.CUT && !shot.has("transitionDuration")) shot.addProperty("transitionDuration", 0.5f)
+        document.edited()
+    }
+
+    fun setTransitionDuration(index: Int, seconds: Float) {
+        val shot = shotJson(index) ?: return
+        if (!document.editable) return
+        shot.addProperty("transitionDuration", round(seconds.coerceAtLeast(0f), 1000f))
+        document.edited("shot:$index:transition")
+    }
+
+    fun cameraBinding(index: Int): String? =
+        shotJson(index)?.get("editor")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?.get("camera")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+
+    fun bindCamera(index: Int, name: String?) {
+        val shot = shotJson(index) ?: return
+        if (!document.editable) return
+        if (name.isNullOrBlank()) {
+            shot.get("editor")?.takeIf { it.isJsonObject }?.asJsonObject?.remove("camera")
+        } else {
+            CutsceneJson.child(shot, "editor").addProperty("camera", name)
+        }
+        document.edited()
+    }
+
+    fun captureKey(pose: CameraPose): Boolean {
+        if (!document.editable) return false
+        val time = timeline.currentTime
+        val shotIndex = shotAt(time) ?: selectedShot
+        val group = timeline.groups.firstOrNull { it.id == groupId(shotIndex) } ?: return false
+        val frame = document.frame()
+        val local = frame.toLocal(Vector3f(pose.position))
+        val values = floatArrayOf(local.x, local.y, local.z, pose.pitch, pose.yaw - frame.yaw(), pose.roll, pose.fov)
+        for ((slotIndex, slot) in SLOTS.withIndex()) {
+            val property = group.properties.firstOrNull { it.id == propertyId(shotIndex, slot.property) } ?: continue
+            val curve = property.curves[slot.channel]
+            var value = values[slotIndex]
+            if (curve.keyframes.isNotEmpty()) value = curve.spec.unwrap(value, curve.valueAt(time, property.defaultOf(slot.channel)))
+            value = curve.spec.normalize(value)
+            val existing = curve.keyAt(time)
+            if (existing != null) {
+                existing.value = value
+            } else {
+                curve.keyframes.add(Keyframe(time, value))
+                curve.sort()
+            }
+        }
+        selectedShot = shotIndex
+        commit()
+        return true
+    }
+
+    fun setOrigin(x: Float, y: Float, z: Float, yaw: Float, keepWorld: Boolean) {
+        if (!document.editable) return
+        val root = document.root
+        val old = CutsceneJson.origin(root)
+        if (keepWorld) {
+            val oldFrame = old.frame()
+            val next = com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin(x, y, z, old.yaw()).frame()
+            val shift = next.toLocal(oldFrame.toWorld(Vector3f()))
+            for (shot in CutsceneJson.shots(root)) {
+                val camera = CutsceneJson.camera(shot)
+                camera.get("lookAt")?.takeIf { it.isJsonObject }?.asJsonObject?.let { target ->
+                    if (CutsceneJson.string(target, "type", "") == "position") {
+                        target.addProperty("x", round(CutsceneJson.number(target, "x", 0f) + shift.x, 10000f))
+                        target.addProperty("y", round(CutsceneJson.number(target, "y", 0f) + shift.y, 10000f))
+                        target.addProperty("z", round(CutsceneJson.number(target, "z", 0f) + shift.z, 10000f))
+                    }
+                }
+                val translation = camera.get("translation")?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                shiftKeys(translation, "x", shift.x)
+                shiftKeys(translation, "y", shift.y)
+                shiftKeys(translation, "z", shift.z)
+            }
+            root.add("origin", CutsceneJson.originJson(com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin(x, y, z, old.yaw())))
+        } else {
+            root.add("origin", CutsceneJson.originJson(com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin(x, y, z, yaw)))
+        }
+        document.edited("origin")
+    }
+
+    private fun shiftKeys(owner: JsonObject, name: String, delta: Float) {
+        val keys = owner.get(name)?.takeIf { it.isJsonArray }?.asJsonArray ?: return
+        for (element in keys) {
+            val key = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            key.addProperty("v", round(CutsceneJson.number(key, "v", 0f) + delta, 10000f))
+        }
+    }
+
+    fun keyTimes(index: Int): List<Float> {
+        val group = timeline.groups.firstOrNull { it.id == groupId(index) } ?: return emptyList()
+        val position = group.properties.firstOrNull { it.id == propertyId(index, POSITION) } ?: return emptyList()
+        return position.curves.flatMap { curve -> curve.keyframes.map { it.time } }.distinct().sorted()
+    }
+
+    companion object {
+        const val ENVIRONMENT = "environment"
+        const val TIME_OF_DAY = "env|time"
+        const val WEATHER = "env|weather"
+        const val POSITION = "position"
+        const val ROTATION = "rotation"
+        const val FOV = "fov"
+        const val DEFAULT_FOV = 70f
+        const val NEW_SHOT_DURATION = 3f
+
+        fun groupId(index: Int) = "shot$index"
+
+        fun propertyId(index: Int, kind: String) = "shot$index|$kind"
+
+        fun round(value: Float, scale: Float): Float = (Math.round(value.toDouble() * scale) / scale.toDouble()).toFloat()
+
+        fun fmt(value: Float): String = String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
+    }
+}
+
+object DayTimeType : PropertyType {
+    override val id = "daytime"
+    override val channels = listOf(
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec(
+            "Время",
+            com.dimalab.storymodengine.client.ui.timeline.ChannelColors.SCALAR,
+            formatter = ::clock,
+        ),
+    )
+
+    fun clock(ticks: Float): String {
+        val day = ((ticks % 24000f) + 24000f) % 24000f
+        val hours = ((day / 1000f + 6f) % 24f)
+        val hour = hours.toInt()
+        val minute = ((hours - hour) * 60f).toInt().coerceIn(0, 59)
+        return String.format(Locale.ROOT, "%02d:%02d", hour, minute)
+    }
+}
+
+object WeatherType : PropertyType {
+    override val id = "weather"
+    override val channels = listOf(
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec(
+            "Погода",
+            com.dimalab.storymodengine.client.ui.timeline.ChannelColors.Z,
+            sampling = com.dimalab.storymodengine.client.ui.timeline.ChannelSampling.DISCRETE,
+            valueOptions = listOf(
+                com.dimalab.storymodengine.client.ui.timeline.ChannelValueOption(0f, "ясно"),
+                com.dimalab.storymodengine.client.ui.timeline.ChannelValueOption(1f, "дождь"),
+                com.dimalab.storymodengine.client.ui.timeline.ChannelValueOption(2f, "гроза"),
+            ),
+            min = 0f,
+            max = 2f,
+        ),
+    )
+}

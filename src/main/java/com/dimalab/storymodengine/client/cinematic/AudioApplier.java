@@ -5,17 +5,17 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
 import org.joml.Vector3f;
 
-final class AudioApplier {
+public final class AudioApplier {
 
     private AudioApplier() {
     }
 
-    static void play(AudioCue cue) {
+    public static void play(AudioCue cue, com.dimalab.storymodengine.common.cinematic.anchor.CutsceneFrame frame) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) {
             return;
         }
-        Vector3f position = cue.position();
+        Vector3f position = frame == null ? cue.position() : frame.toWorld(cue.position());
         if (position == null) {
             minecraft.player.playSound(cue.sound(), cue.volume(), cue.pitch());
         } else if (minecraft.level != null) {

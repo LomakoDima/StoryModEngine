@@ -63,6 +63,7 @@ class DockSplit(vertical: Boolean) : DockNode() {
 }
 
 class DockGroup : DockNode() {
+    var bounds: com.dimalab.storymodengine.client.ui.UiRect? = null
     val tabs = mutableStateListOf<String>()
     val pinned = mutableStateListOf<String>()
     var active by mutableStateOf<String?>(null)

@@ -193,11 +193,12 @@ private fun ChipRow(items: List<String>, enabled: Boolean, onPick: (Int) -> Unit
 private fun CommitNumber(value: Double, decimals: Int, enabled: Boolean, onCommit: (Double) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var buffer by remember { mutableStateOf("") }
+    var dragged by remember { mutableStateOf<Double?>(null) }
     fun commit() {
         buffer.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }?.let(onCommit)
     }
     TextField(
-        value = if (editing) buffer else formatNumber(value, decimals),
+        value = if (editing) buffer else formatNumber(dragged ?: value, decimals),
         onValueChange = { buffer = it },
         enabled = enabled,
         filter = if (decimals == 0) UiTextFilter.INTEGER else UiTextFilter.DECIMAL,
@@ -206,6 +207,16 @@ private fun CommitNumber(value: Double, decimals: Int, enabled: Boolean, onCommi
             if (focused) buffer = formatNumber(value, decimals) else if (editing) commit()
             editing = focused
         },
+        scrub = com.dimalab.storymodengine.client.ui.UiScrub(
+            value = { value },
+            perPixel = com.dimalab.storymodengine.client.ui.UiScrub.perPixelFor(decimals, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY),
+            decimals = decimals,
+            onScrub = { dragged = it },
+            onScrubEnd = { next ->
+                dragged = null
+                if (next != value) onCommit(next)
+            },
+        ),
         modifier = Modifier.width(UiLength.Percent(100f)),
     )
 }

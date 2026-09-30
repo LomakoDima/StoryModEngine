@@ -36,6 +36,14 @@ public final class ModelRegistry {
         return knownIds;
     }
 
+    public static void forget(ResourceLocation id) {
+        Runnable callback = onReset;
+        if (callback != null) {
+            callback.run();
+        }
+        MODELS.remove(id);
+    }
+
     public static void register(ModelDefinition definition) {
         MODELS.put(definition.id(), definition);
     }

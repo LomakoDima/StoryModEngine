@@ -99,6 +99,11 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
             onClose()
             return true
         }
+        if (!frame.input.editsText() && !popupsOpen() &&
+            com.dimalab.storymodengine.client.ui.SequencerInput.handle(keyCode, modifiers)
+        ) {
+            return true
+        }
         val textChord = frame.input.editsText() && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0 && keyCode in TEXT_CHORDS
         if (chord && !textChord && EditorActions.dispatchShortcut(keyCode, modifiers)) {
             return true
@@ -109,11 +114,14 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             when {
                 EditorSession.dialog != null -> EditorSession.dialog = null
+                com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreen.active ->
+                    com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreen.close()
                 EditorSession.paletteOpen -> EditorSession.paletteOpen = false
                 com.dimalab.storymodengine.client.editor.settings.EditorSettingsPage.open -> com.dimalab.storymodengine.client.editor.settings.EditorSettingsPage.close()
                 com.dimalab.storymodengine.client.editor.assets.EditorDrawer.open -> com.dimalab.storymodengine.client.editor.assets.EditorDrawer.close()
+                com.dimalab.storymodengine.client.editor.viewport.PlaceActorsPopup.open ->
+                    com.dimalab.storymodengine.client.editor.viewport.PlaceActorsPopup.close()
                 PropPlacement.active -> PropPlacement.cancel()
-                EditorViewport.pickerOpen -> EditorViewport.pickerOpen = false
                 else -> onClose()
             }
             return true

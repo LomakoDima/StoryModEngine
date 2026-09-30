@@ -4,7 +4,9 @@ import com.dimalab.storymodengine.client.editor.ui.SmeEditorScreen;
 import com.dimalab.storymodengine.common.StoryModEngine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import com.dimalab.storymodengine.client.uidesigner.designer.UiDesigner;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
@@ -54,6 +56,30 @@ public final class EditorEntry {
                     .bounds(6, 6, 90, 20)
                     .build());
         }
+        if (event.getScreen() instanceof TitleScreen title) {
+            event.addListener(Button.builder(Component.literal("SME UI Designer"), button -> UiDesigner.open(title, false))
+                    .bounds(6, 6, 110, 20)
+                    .build());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onScreenshot(net.minecraftforge.client.event.ScreenshotEvent event) {
+        java.io.File file = event.getScreenshotFile();
+        String name = file == null ? "" : file.getName();
+        com.dimalab.storymodengine.client.editor.ui.EditorNotifications.INSTANCE.action(
+                com.dimalab.storymodengine.client.editor.ui.NoticeKind.SUCCESS,
+                "Скриншот сохранён",
+                name,
+                "Открыть папку",
+                6000L,
+                () -> {
+                    java.io.File folder = file == null ? null : file.getParentFile();
+                    if (folder != null) {
+                        net.minecraft.Util.getPlatform().openFile(folder);
+                    }
+                    return kotlin.Unit.INSTANCE;
+                });
     }
 
     @SubscribeEvent

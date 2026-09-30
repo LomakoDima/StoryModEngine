@@ -33,6 +33,8 @@ import net.minecraft.world.entity.Entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor;
+
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,13 +48,19 @@ public final class CinematicManager {
     }
 
     public static void play(ServerPlayer player, CutsceneDefinition definition, Map<String, Integer> actorEntityIds) {
+        play(player, definition, actorEntityIds, CutsceneAnchor.RECORDED);
+    }
+
+    public static void play(ServerPlayer player, CutsceneDefinition definition, Map<String, Integer> actorEntityIds,
+                            CutsceneAnchor anchor) {
+        CutsceneAnchor placed = anchor == null ? CutsceneAnchor.RECORDED : anchor;
         if (ACTIVE.containsKey(player.getUUID())) {
             stop(player);
         }
-        ACTIVE.put(player.getUUID(), new ActiveCutscene(player, definition, actorEntityIds));
-        Network.sendToPlayer(player, new PlayCutscenePacket(definition.id(), actorEntityIds, 0));
+        ACTIVE.put(player.getUUID(), new ActiveCutscene(player, definition, actorEntityIds, placed));
+        Network.sendToPlayer(player, new PlayCutscenePacket(definition.id(), actorEntityIds, 0, placed));
         Events.post(new CutsceneStartedEvent(player, definition.id()));
-        persist(player, definition.id(), 0, actorEntityIds);
+        persist(player, definition.id(), 0, actorEntityIds, placed);
         EngineLog.channel("Cinematic").info("Cutscene '{}' started for {}", definition.id(), player.getGameProfile().getName());
     }
 
@@ -97,22 +105,24 @@ public final class CinematicManager {
             data.activeCutscene = Optional.empty();
             return;
         }
-        ActiveCutscene active = new ActiveCutscene(player, definition, persisted.actorEntityIds());
+        CutsceneAnchor anchor = persisted.anchor() == null ? CutsceneAnchor.RECORDED : persisted.anchor();
+        ActiveCutscene active = new ActiveCutscene(player, definition, persisted.actorEntityIds(), anchor);
         active.elapsedTicks = persisted.tick();
         active.cinematicTime = persisted.tick();
         active.lastFiredTick = persisted.tick();
         ACTIVE.put(player.getUUID(), active);
-        Network.sendToPlayer(player, new PlayCutscenePacket(definition.id(), persisted.actorEntityIds(), persisted.tick()));
+        Network.sendToPlayer(player, new PlayCutscenePacket(definition.id(), persisted.actorEntityIds(), persisted.tick(), anchor));
         EngineLog.channel("Cinematic").info(
                 "Resumed cutscene '{}' for {} at tick {}", definition.id(), player.getGameProfile().getName(), persisted.tick());
     }
 
-    private static void persist(ServerPlayer player, ResourceLocation definitionId, int tick, Map<String, Integer> actorEntityIds) {
+    private static void persist(ServerPlayer player, ResourceLocation definitionId, int tick, Map<String, Integer> actorEntityIds,
+                                CutsceneAnchor anchor) {
         CutscenePlaybackData data = Capabilities.get(player, ModCinematicCapabilities.PLAYBACK_DATA);
         if (data == null) {
             return;
         }
-        data.activeCutscene = Optional.of(new PersistedCutscene(definitionId, tick, actorEntityIds));
+        data.activeCutscene = Optional.of(new PersistedCutscene(definitionId, tick, actorEntityIds, anchor));
         Capabilities.markDirty(player, ModCinematicCapabilities.PLAYBACK_DATA);
     }
 
@@ -313,7 +323,7 @@ public final class CinematicManager {
             EngineLog.channel("Cinematic").info(
                     "Cutscene '{}' completed for {}", active.definition.id(), active.player.getGameProfile().getName());
         } else if (active.elapsedTicks / PERSIST_INTERVAL_TICKS != previousTick / PERSIST_INTERVAL_TICKS) {
-            persist(active.player, active.definition.id(), active.elapsedTicks, active.actorEntityIds);
+            persist(active.player, active.definition.id(), active.elapsedTicks, active.actorEntityIds, active.anchor);
         }
     }
 
@@ -323,16 +333,19 @@ public final class CinematicManager {
         final ServerPlayer player;
         final CutsceneDefinition definition;
         final Map<String, Integer> actorEntityIds;
+        final CutsceneAnchor anchor;
         int elapsedTicks;
         float cinematicTime;
         int lastFiredTick;
         boolean paused;
         float speed = 1f;
 
-        ActiveCutscene(ServerPlayer player, CutsceneDefinition definition, Map<String, Integer> actorEntityIds) {
+        ActiveCutscene(ServerPlayer player, CutsceneDefinition definition, Map<String, Integer> actorEntityIds,
+                       CutsceneAnchor anchor) {
             this.player = player;
             this.definition = definition;
             this.actorEntityIds = actorEntityIds;
+            this.anchor = anchor;
         }
     }
 

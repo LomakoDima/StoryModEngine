@@ -25,14 +25,6 @@ import com.dimalab.storymodengine.client.ui.Modifier
 import com.dimalab.storymodengine.client.ui.Row
 import com.dimalab.storymodengine.client.ui.SegmentedControl
 import com.dimalab.storymodengine.client.ui.Slider
-import com.dimalab.storymodengine.client.ui.SeqGroup
-import com.dimalab.storymodengine.client.ui.SeqInterp
-import com.dimalab.storymodengine.client.ui.SeqKeyframe
-import com.dimalab.storymodengine.client.ui.SequencerPlayback
-import com.dimalab.storymodengine.client.ui.SeqSpan
-import com.dimalab.storymodengine.client.ui.SeqTrack
-import com.dimalab.storymodengine.client.ui.Sequencer
-import com.dimalab.storymodengine.client.ui.rememberSequencerState
 import com.dimalab.storymodengine.client.ui.Text
 import com.dimalab.storymodengine.client.ui.UiAlign
 import com.dimalab.storymodengine.client.ui.UiCanvas
@@ -302,14 +294,25 @@ private fun Timeline(document: TextureDocument, playing: Boolean, position: Int,
                 if (playing) setPosition(livePosition)
                 setPlaying(!playing)
             }
-            ToolbarButton("undo", null, "Предыдущий кадр") {
+            ToolbarButton("step_back", null, "Предыдущий кадр") {
                 setPlaying(false)
                 setPosition((current - 1 + sequence.size) % sequence.size)
             }
-            ToolbarButton("redo", null, "Следующий кадр") {
+            ToolbarButton("step_forward", null, "Следующий кадр") {
                 setPlaying(false)
                 setPosition((current + 1) % sequence.size)
             }
+            Slider(
+                value = current.toFloat(),
+                min = 0f,
+                max = sequence.lastIndex.coerceAtLeast(1).toFloat(),
+                step = 1f,
+                onValueChange = {
+                    setPlaying(false)
+                    setPosition(it.toInt())
+                },
+                modifier = Modifier.grow(1f),
+            )
             Box(modifier = Modifier.grow(1f))
             Text("${current + 1}/${sequence.size} · ${String.format(java.util.Locale.ROOT, "%.2f с", sequence.sumOf { it.second } / 20f)}", modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
             if (editable) {
@@ -325,47 +328,6 @@ private fun Timeline(document: TextureDocument, playing: Boolean, position: Int,
                 ToolbarButton("delete", null, "Удалить из последовательности", enabled = sequence.size > 1) { document.removeFrame(current) }
                 ToolbarButton("refresh", null, "Все кадры по порядку") { document.resetFrames() }
             }
-        }
-        val sequencer = rememberSequencerState()
-        val starts = ArrayList<Float>(sequence.size)
-        var cursor = 0f
-        for ((_, ticks) in sequence) {
-            starts += cursor
-            cursor += ticks.coerceAtLeast(1) / 20f
-        }
-        val total = cursor.coerceAtLeast(0.05f)
-        val track = SeqTrack(
-            id = "frames",
-            label = "Кадры",
-            color = 0xFF8FB8FF.toInt(),
-            spans = sequence.mapIndexed { index, (frameIndex, ticks) ->
-                SeqSpan(starts[index], starts[index] + ticks.coerceAtLeast(1) / 20f, frameIndex.toString())
-            },
-            keys = starts.map { SeqKeyframe(it, 0f, SeqInterp.CONSTANT) },
-        )
-        Box(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Px(74f))) {
-            Sequencer(
-                groups = listOf(SeqGroup("frames", "Кадры", listOf(track), 0xFF8FB8FF.toInt())),
-                duration = total,
-                time = starts.getOrElse(current) { 0f },
-                state = sequencer,
-                headerWidth = 72f,
-                playback = SequencerPlayback(
-                    playing = playing,
-                    onPlayPause = {
-                        if (playing) setPosition(livePosition)
-                        setPlaying(!playing)
-                    },
-                    onStep = { direction ->
-                        setPlaying(false)
-                        setPosition((current + direction + sequence.size) % sequence.size)
-                    },
-                ),
-                onSeek = { value ->
-                    setPlaying(false)
-                    setPosition(starts.indexOfLast { it <= value }.coerceAtLeast(0))
-                },
-            )
         }
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).padding(0f, 0f, 0f, 3f).scrollable(vertical = false, horizontal = true)) {
             sequence.forEachIndexed { index, (frameIndex, time) ->
@@ -398,7 +360,7 @@ private fun Timeline(document: TextureDocument, playing: Boolean, position: Int,
                     }
                     Text("#$frameIndex", modifier = Modifier.textStyle(UiTextRole.CAPTION).textWrap(false).foreground(colors.textMuted))
                     if (editable) {
-                        NumberInput(time.toDouble(), 0, true, Modifier.width(UiLength.Percent(100f))) { value ->
+                        NumberInput(time.toDouble(), 0, true, Modifier.width(UiLength.Percent(100f)), min = 1.0) { value ->
                             document.setFrameTimeAt(index, value.toInt().takeIf { it != document.frameTime })
                         }
                     } else {

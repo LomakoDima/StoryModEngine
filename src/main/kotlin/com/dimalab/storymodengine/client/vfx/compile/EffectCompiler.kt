@@ -5,6 +5,10 @@ import com.dimalab.storymodengine.client.vfx.definition.ColorDef
 import com.dimalab.storymodengine.client.vfx.definition.CurveKey
 import com.dimalab.storymodengine.client.vfx.definition.DirectionMode
 import com.dimalab.storymodengine.client.vfx.definition.EffectDefinition
+import com.dimalab.storymodengine.client.vfx.definition.NodeDef
+import com.dimalab.storymodengine.client.vfx.definition.TransformDef
+import com.dimalab.storymodengine.client.vfx.ir.CompiledNode
+import com.dimalab.storymodengine.client.vfx.ir.CompiledTransform
 import com.dimalab.storymodengine.client.vfx.definition.EmitterDef
 import com.dimalab.storymodengine.client.vfx.definition.EventTrigger
 import com.dimalab.storymodengine.client.vfx.definition.GradientKey
@@ -42,11 +46,17 @@ class EmitterCompileContext(private val params: ParamTable, private val path: St
     var speedOverLife: FloatLut? = null
     var collision = false
         private set
+    var shaded = false
+        private set
     var trailLength = 0
     var trailEvery = 1
 
     fun markCollision() {
         collision = true
+    }
+
+    fun markShaded() {
+        shaded = true
     }
 
     fun fail(key: String?, message: String): Nothing =
@@ -178,7 +188,13 @@ object EffectCompiler {
             emitter.onCollide = own.filter { it.trigger == EventTrigger.COLLIDE }
         }
         val lod = def.lod.sortedBy { it.distance }
-        val bounds = def.emitters.zip(emitters).maxOf { (source, compiled) -> VfxShapes.extent(source.shape) + compiled.maxSize } + 1f
+        val emitterBounds = def.emitters.zip(emitters)
+            .maxOfOrNull { (source, compiled) -> VfxShapes.extent(source.shape) + compiled.maxSize } ?: 0f
+        val bounds = maxOf(emitterBounds, treeExtent(def.nodes)) + 1f
+        val nodes = compileNodes(def.nodes, params)
+        for (node in nodes) {
+            if (node.emitterIndex in emitters.indices) emitters[node.emitterIndex].nodeIndex = node.index
+        }
         return CompiledEffect(
             id = def.id,
             params = params,
@@ -190,6 +206,330 @@ object EffectCompiler {
             simulate = def.simulate,
             maxParticles = def.maxParticles.coerceIn(1, HARD_MAX),
             boundsHint = bounds,
+            timeline = com.dimalab.storymodengine.client.vfx.ir.CompiledTimeline.compile(def.timeline),
+            nodes = nodes,
+        )
+    }
+
+    fun transformOf(json: com.google.gson.JsonObject, params: ParamTable): CompiledTransform {
+        val def = com.dimalab.storymodengine.client.vfx.definition.VfxJson.transformOf(json)
+        if (def == TransformDef.IDENTITY) return CompiledTransform.IDENTITY
+        val ctx = EmitterCompileContext(params, "transform")
+        return CompiledTransform(ctx.vector(def.position), ctx.vector(def.rotation), ctx.vector(def.scale))
+    }
+
+    private fun compileNodes(roots: List<NodeDef>, params: ParamTable): List<CompiledNode> {
+        if (roots.isEmpty()) return emptyList()
+        val out = ArrayList<CompiledNode>()
+        fun walk(node: NodeDef, parent: Int) {
+            val ctx = EmitterCompileContext(params, "node ${node.name}")
+            val identity = node.transform == TransformDef.IDENTITY
+            val compiled = CompiledNode(
+                index = out.size,
+                parent = parent,
+                kind = node.kind,
+                name = node.name,
+                path = node.path,
+                enabled = node.enabled,
+                transform = if (identity) CompiledTransform.IDENTITY else CompiledTransform(
+                    ctx.vector(node.transform.position),
+                    ctx.vector(node.transform.rotation),
+                    ctx.vector(node.transform.scale),
+                ),
+                emitterIndex = node.emitterIndex,
+                identity = identity && parent < 0,
+                primitive = compilePrimitive(node),
+                beam = compileBeam(node),
+                trail = compileTrailObject(node),
+                model = compileModelObject(node),
+                screen = compileScreen(node),
+                shake = compileShake(node),
+            )
+            out += compiled
+            val self = compiled.index
+            for (child in node.children) walk(child, self)
+        }
+        for (node in roots) walk(node, -1)
+        return out
+    }
+
+    private fun constant(def: com.dimalab.storymodengine.client.vfx.definition.ScalarDef): Float = when (def) {
+        is com.dimalab.storymodengine.client.vfx.definition.ScalarDef.Constant -> def.value
+        is com.dimalab.storymodengine.client.vfx.definition.ScalarDef.Range -> maxOf(kotlin.math.abs(def.min), kotlin.math.abs(def.max))
+        else -> 0f
+    }
+
+    private fun treeExtent(roots: List<NodeDef>): Float {
+        var best = 0f
+        fun walk(node: NodeDef, offset: Float) {
+            val px = constant(node.transform.position.x)
+            val py = constant(node.transform.position.y)
+            val pz = constant(node.transform.position.z)
+            val here = offset + kotlin.math.sqrt(px * px + py * py + pz * pz)
+            val total = here + nodeExtent(node)
+            if (total > best) best = total
+            for (child in node.children) walk(child, here)
+        }
+        for (node in roots) walk(node, 0f)
+        return best
+    }
+
+    private fun nodeExtent(node: NodeDef): Float {
+        val source = node.source ?: return 0f
+        val reader = com.dimalab.storymodengine.client.vfx.definition.VfxReader(source, "node ${node.name}")
+        return when (node.kind) {
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.PLANE,
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.CUBE -> {
+                val size = reader.floats("size")
+                if (size.isEmpty()) 1f else (size.maxOrNull() ?: 1f) * 0.5f
+            }
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SPHERE -> reader.float("radius", 1f)
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.CYLINDER ->
+                maxOf(reader.float("radius", 1f), reader.float("height", 2f) * 0.5f)
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.BEAM -> {
+                val target = reader.floats("target")
+                val length = if (target.size >= 3) {
+                    kotlin.math.sqrt(target[0] * target[0] + target[1] * target[1] + target[2] * target[2])
+                } else 4f
+                length + reader.float("width", 0.5f)
+            }
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.TRAIL -> reader.float("width", 0.4f) + 1f
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.MODEL -> reader.float("scale", 1f) * 2f
+            else -> 0f
+        }
+    }
+
+    private fun compilePrimitive(node: NodeDef): com.dimalab.storymodengine.client.vfx.render.prim.CompiledPrimitive? {
+        val kind = node.kind
+        if (kind != com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.PLANE &&
+            kind != com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.CUBE &&
+            kind != com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SPHERE &&
+            kind != com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.CYLINDER
+        ) return null
+        val source = node.source ?: return null
+        val reader = com.dimalab.storymodengine.client.vfx.definition.VfxReader(source, "node ${node.name}")
+        var sx: Float
+        var sy: Float
+        var sz: Float
+        when (kind) {
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SPHERE -> {
+                sx = reader.float("radius", 1f)
+                sy = sx
+                sz = sx
+            }
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.CYLINDER -> {
+                sx = reader.float("radius", 1f)
+                sy = reader.float("height", 2f)
+                sz = sx
+            }
+            else -> {
+                sx = 1f
+                sy = 1f
+                sz = if (kind == com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.PLANE) 0f else 1f
+            }
+        }
+        if (reader.has("size")) {
+            val floats = reader.floats("size")
+            if (floats.size >= 2) {
+                sx = floats[0]
+                sy = floats[1]
+                sz = if (floats.size >= 3) floats[2] else 0f
+            }
+        }
+        val materialReader = reader.obj("material")
+        val flipPrim = flipbookOf(materialReader)
+        val texture = materialReader?.stringOrNull("texture")
+            ?.let { net.minecraft.resources.ResourceLocation.tryParse(it) }
+            ?: com.dimalab.storymodengine.client.vfx.render.VfxAtlas.MISSING
+        val argb = materialReader?.stringOrNull("color")
+            ?.let { com.dimalab.storymodengine.client.vfx.definition.VfxReader.parseHex(it) } ?: -1
+        val material = com.dimalab.storymodengine.client.vfx.render.prim.PrimitiveMaterial(
+            texture = texture,
+            linear = (materialReader?.string("filter", "linear") ?: "linear") != "nearest",
+            blend = materialReader?.enum("blend", com.dimalab.storymodengine.client.vfx.render.VfxBlend.ALPHA)
+                ?: com.dimalab.storymodengine.client.vfx.render.VfxBlend.ALPHA,
+            red = (argb shr 16 and 0xFF) / 255f,
+            green = (argb shr 8 and 0xFF) / 255f,
+            blue = (argb and 0xFF) / 255f,
+            alpha = materialReader?.float("alpha", 1f) ?: 1f,
+            emissive = materialReader?.bool("emissive", true) ?: true,
+            soft = materialReader?.float("soft", 0f) ?: 0f,
+            glow = materialReader?.float("glow", 0f) ?: 0f,
+            tileU = materialReader?.float("tile_u", 1f) ?: 1f,
+            tileV = materialReader?.float("tile_v", 1f) ?: 1f,
+            scrollU = materialReader?.float("scroll_u", 0f) ?: 0f,
+            scrollV = materialReader?.float("scroll_v", 0f) ?: 0f,
+            columns = flipPrim.first,
+            rows = flipPrim.second,
+            frame = materialReader?.int("frame", 0) ?: 0,
+            fps = materialReader?.float("fps", 0f) ?: 0f,
+        )
+        return com.dimalab.storymodengine.client.vfx.render.prim.CompiledPrimitive(
+            kind = kind,
+            sizeX = sx,
+            sizeY = sy,
+            sizeZ = sz,
+            segments = reader.int("segments", 24),
+            rings = reader.int("rings", 12),
+            caps = reader.bool("caps", true),
+            material = material,
+        )
+    }
+
+
+    private fun nodeReader(node: NodeDef, kind: com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind): com.dimalab.storymodengine.client.vfx.definition.VfxReader? {
+        if (node.kind != kind) return null
+        val source = node.source ?: return null
+        return com.dimalab.storymodengine.client.vfx.definition.VfxReader(source, "node ${node.name}")
+    }
+
+    private fun flipbookOf(material: com.dimalab.storymodengine.client.vfx.definition.VfxReader?): Pair<Int, Int> {
+        if (material == null || !material.has("flipbook")) return 1 to 1
+        val parts = material.floats("flipbook")
+        if (parts.size < 2) return 1 to 1
+        return parts[0].toInt().coerceAtLeast(1) to parts[1].toInt().coerceAtLeast(1)
+    }
+
+    private fun materialOf(reader: com.dimalab.storymodengine.client.vfx.definition.VfxReader): com.dimalab.storymodengine.client.vfx.render.prim.PrimitiveMaterial {
+        val material = reader.obj("material")
+        val flip = flipbookOf(material)
+        val texture = material?.stringOrNull("texture")
+            ?.let { net.minecraft.resources.ResourceLocation.tryParse(it) }
+            ?: com.dimalab.storymodengine.client.vfx.render.VfxAtlas.MISSING
+        val argb = material?.stringOrNull("color")
+            ?.let { com.dimalab.storymodengine.client.vfx.definition.VfxReader.parseHex(it) } ?: -1
+        return com.dimalab.storymodengine.client.vfx.render.prim.PrimitiveMaterial(
+            texture = texture,
+            linear = (material?.string("filter", "linear") ?: "linear") != "nearest",
+            blend = material?.enum("blend", com.dimalab.storymodengine.client.vfx.render.VfxBlend.ALPHA)
+                ?: com.dimalab.storymodengine.client.vfx.render.VfxBlend.ALPHA,
+            red = (argb shr 16 and 0xFF) / 255f,
+            green = (argb shr 8 and 0xFF) / 255f,
+            blue = (argb and 0xFF) / 255f,
+            alpha = material?.float("alpha", 1f) ?: 1f,
+            emissive = material?.bool("emissive", true) ?: true,
+            soft = material?.float("soft", 0f) ?: 0f,
+            glow = material?.float("glow", 0f) ?: 0f,
+            tileU = material?.float("tile_u", 1f) ?: 1f,
+            tileV = material?.float("tile_v", 1f) ?: 1f,
+            scrollU = material?.float("scroll_u", 0f) ?: 0f,
+            scrollV = material?.float("scroll_v", 0f) ?: 0f,
+            columns = flip.first,
+            rows = flip.second,
+            frame = material?.int("frame", 0) ?: 0,
+            fps = material?.float("fps", 0f) ?: 0f,
+        )
+    }
+
+    private fun compileBeam(node: NodeDef): com.dimalab.storymodengine.client.vfx.render.prim.CompiledBeam? {
+        val reader = nodeReader(node, com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.BEAM) ?: return null
+        val target = reader.floats("target")
+        return com.dimalab.storymodengine.client.vfx.render.prim.CompiledBeam(
+            targetX = if (target.size >= 3) target[0] else 0f,
+            targetY = if (target.size >= 3) target[1] else 4f,
+            targetZ = if (target.size >= 3) target[2] else 0f,
+            width = reader.float("width", 0.5f),
+            segments = reader.int("segments", 8).coerceIn(1, 64),
+            material = materialOf(reader),
+        )
+    }
+
+    private fun compileTrailObject(node: NodeDef): com.dimalab.storymodengine.client.vfx.render.prim.CompiledTrailObject? {
+        val reader = nodeReader(node, com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.TRAIL) ?: return null
+        return com.dimalab.storymodengine.client.vfx.render.prim.CompiledTrailObject(
+            length = reader.int("length", 24).coerceIn(2, 256),
+            width = reader.float("width", 0.4f),
+            every = reader.int("sample_every", 1).coerceIn(1, 10),
+            material = materialOf(reader),
+        )
+    }
+
+    private fun compileModelObject(node: NodeDef): com.dimalab.storymodengine.client.vfx.render.prim.CompiledModelObject? {
+        val reader = nodeReader(node, com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.MODEL) ?: return null
+        val raw = reader.string("model", "")
+        if (raw.isEmpty()) return null
+        return com.dimalab.storymodengine.client.vfx.render.prim.CompiledModelObject(
+            model = raw,
+            scale = reader.float("scale", 1f),
+            animation = reader.string("animation", ""),
+            emissive = reader.bool("emissive", false),
+        )
+    }
+
+    private fun compileScreen(node: NodeDef): com.dimalab.storymodengine.client.vfx.render.prim.CompiledScreen? {
+        val reader = nodeReader(node, com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SCREEN) ?: return null
+        val argb = reader.stringOrNull("color")
+            ?.let { com.dimalab.storymodengine.client.vfx.definition.VfxReader.parseHex(it) } ?: -16777216
+        val effect = reader.stringOrNull("effect")
+            ?: com.dimalab.storymodengine.client.postfx.PostFxRegistry.legacyMode(reader.stringOrNull("mode")).id
+        return com.dimalab.storymodengine.client.vfx.render.prim.CompiledScreen(
+            effect = effect,
+            argb = argb,
+            params = screenParams(effect, reader, argb),
+            strength = reader.float("strength", 0.6f).coerceIn(0f, 1f),
+            radius = reader.float("radius", 12f).coerceAtLeast(0.5f),
+            fade = reader.float("fade", 0.35f).coerceIn(0f, 1f),
+        )
+    }
+
+    private fun screenParams(
+        effect: String,
+        reader: com.dimalab.storymodengine.client.vfx.definition.VfxReader,
+        argb: Int,
+    ): Map<String, FloatArray> {
+        val definition = com.dimalab.storymodengine.client.postfx.PostFxRegistry.of(effect) ?: return emptyMap()
+        val block = reader.obj("params")
+        val values = HashMap<String, FloatArray>()
+        for (param in definition.params) {
+            val read = block?.let { screenParam(it, param) }
+            if (read != null) {
+                values[param.key] = read
+                continue
+            }
+            if (param.type == com.dimalab.storymodengine.client.postfx.PostFxParamType.COLOR && param.key == "color") {
+                values[param.key] = rgbaOf(argb)
+            }
+        }
+        return values
+    }
+
+    private fun screenParam(
+        block: com.dimalab.storymodengine.client.vfx.definition.VfxReader,
+        param: com.dimalab.storymodengine.client.postfx.PostFxParam,
+    ): FloatArray? {
+        if (!block.has(param.key)) return null
+        return when (param.type) {
+            com.dimalab.storymodengine.client.postfx.PostFxParamType.FLOAT ->
+                floatArrayOf(block.float(param.key, param.default[0]))
+            com.dimalab.storymodengine.client.postfx.PostFxParamType.COLOR -> {
+                val text = runCatching { block.stringOrNull(param.key) }.getOrNull()
+                if (text != null) {
+                    com.dimalab.storymodengine.client.vfx.definition.VfxReader.parseHex(text)?.let { rgbaOf(it) }
+                } else {
+                    block.floats(param.key).takeIf { it.size >= 4 }
+                }
+            }
+            com.dimalab.storymodengine.client.postfx.PostFxParamType.VEC2 ->
+                block.floats(param.key).takeIf { it.size >= 2 }
+        }
+    }
+
+    private fun rgbaOf(argb: Int): FloatArray = floatArrayOf(
+        (argb shr 16 and 0xFF) / 255f,
+        (argb shr 8 and 0xFF) / 255f,
+        (argb and 0xFF) / 255f,
+        (argb ushr 24 and 0xFF) / 255f,
+    )
+
+    private fun compileShake(node: NodeDef): com.dimalab.storymodengine.client.vfx.render.prim.CompiledShake? {
+        val reader = nodeReader(node, com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SHAKE) ?: return null
+        return com.dimalab.storymodengine.client.vfx.render.prim.CompiledShake(
+            amplitude = reader.float("amplitude", 1.5f),
+            frequency = reader.float("frequency", 14f),
+            radius = reader.float("radius", 16f).coerceAtLeast(0.5f),
+            yaw = reader.bool("yaw", true),
+            pitch = reader.bool("pitch", true),
+            roll = reader.bool("roll", true),
         )
     }
 
@@ -282,6 +622,7 @@ object EffectCompiler {
             maxSize = maxOf(sizeMax, renderer.extent * 0.5f).coerceAtLeast(0.05f),
             trailLength = ctx.trailLength,
             trailEvery = ctx.trailEvery.coerceAtLeast(1),
+            shaded = ctx.shaded,
         )
     }
 

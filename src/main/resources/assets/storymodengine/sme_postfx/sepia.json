@@ -1,0 +1,22 @@
+{
+  "title": "Сепия",
+  "duration": 0,
+  "layers": [
+    {
+      "effect": "tint",
+      "strength": 0.9,
+      "params": {
+        "color": "#FFFFDEA0",
+        "saturation": 0.05
+      }
+    },
+    {
+      "effect": "vignette",
+      "strength": 0.35,
+      "params": {
+        "color": "#FF2A1C0C",
+        "softness": 0.6
+      }
+    }
+  ]
+}

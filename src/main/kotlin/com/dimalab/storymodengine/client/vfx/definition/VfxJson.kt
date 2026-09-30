@@ -62,6 +62,23 @@ class VfxReader(val obj: JsonObject, val path: String) {
         }
     }
 
+    fun floats(key: String): FloatArray {
+        val e = element(key) ?: return FloatArray(0)
+        if (e !is JsonArray) fail(key, "expected an array of numbers")
+        val values = ArrayList<Float>(e.size() * 3)
+        for (item in e) {
+            when {
+                item is JsonPrimitive && item.isNumber -> values += item.asFloat
+                item is JsonArray -> for (part in item) {
+                    if (part !is JsonPrimitive || !part.isNumber) fail(key, "expected numbers")
+                    values += part.asFloat
+                }
+                else -> fail(key, "expected numbers or arrays of numbers")
+            }
+        }
+        return FloatArray(values.size) { values[it] }
+    }
+
     fun obj(key: String): VfxReader? {
         val e = element(key) ?: return null
         if (e is JsonObject) return VfxReader(e, "$path.$key")
@@ -221,8 +238,18 @@ object VfxJson {
                 }
             }
         } ?: emptyList()
-        val emitters = reader.objects("emitters").map { parseEmitter(it) }
-        if (emitters.isEmpty()) reader.fail("emitters", "an effect needs at least one emitter")
+        val collected = ArrayList<EmitterDef>()
+        val nodes = if (reader.has("nodes")) {
+            reader.objects("nodes").mapIndexed { index, node -> parseNode(node, collected, "node", index) }
+        } else {
+            emptyList()
+        }
+        val emitters = if (nodes.isEmpty()) reader.objects("emitters").map { parseEmitter(it) } else collected
+        val drawable = VfxObjects.flatten(nodes).any { it.kind != VfxObjectKind.EMITTER && it.kind != VfxObjectKind.GROUP }
+        if (emitters.isEmpty() && !drawable) {
+            reader.fail(if (nodes.isEmpty()) "emitters" else "nodes", "an effect needs at least one emitter or a drawable node")
+        }
+        val tree = nodes.ifEmpty { VfxObjects.legacy(emitters) }
         val cull = reader.obj("cull")
         val lod = if (reader.has("lod")) {
             val array = root.getAsJsonArray("lod")
@@ -241,11 +268,96 @@ object VfxJson {
             priority = reader.enum("priority", VfxPriority.NORMAL),
             simulate = cull?.enum("simulate", SimulateMode.NEAR) ?: SimulateMode.NEAR,
             maxParticles = reader.int("max", 4000),
+            timeline = parseTimeline(root),
+            nodes = tree,
         )
     }
 
-    private fun parseEmitter(reader: VfxReader): EmitterDef {
-        val name = reader.stringOrNull("name") ?: reader.fail("name", "every emitter needs a name")
+    private fun parseNode(reader: VfxReader, collected: MutableList<EmitterDef>, parentPath: String, index: Int): NodeDef {
+        val typeId = reader.string("type", "group")
+        val kind = VfxObjectKind.of(typeId)
+            ?: reader.fail("type", "unknown node type '$typeId', known: ${VfxObjectKind.names()}")
+        val name = reader.string("name", kind.title)
+        val path = "$parentPath/$index:$name"
+        var emitterIndex = -1
+        if (kind == VfxObjectKind.EMITTER) {
+            emitterIndex = collected.size
+            collected += parseEmitter(reader, name)
+        }
+        val children = reader.objects("children").mapIndexed { child, node -> parseNode(node, collected, path, child) }
+        return NodeDef(
+            kind = kind,
+            name = name,
+            path = path,
+            enabled = reader.bool("enabled", true),
+            transform = reader.obj("transform")?.let { parseTransform(it) } ?: TransformDef.IDENTITY,
+            emitterIndex = emitterIndex,
+            children = children,
+            source = reader.obj,
+        )
+    }
+
+    fun transformOf(json: JsonObject): TransformDef = parseTransform(VfxReader(json, "transform"))
+
+    private fun parseTransform(reader: VfxReader) = TransformDef(
+        position = reader.vector("position", VectorDef.ZERO),
+        rotation = reader.vector("rotation", VectorDef.ZERO),
+        scale = reader.vector("scale", VectorDef.of(1f, 1f, 1f)),
+    )
+
+    private fun parseTimeline(root: JsonObject): TimelineDef {
+        val block = root.get("timeline")?.takeIf { it.isJsonObject }?.asJsonObject ?: return TimelineDef.EMPTY
+        val tracks = ArrayList<VfxTrackDef>()
+        val array = block.get("tracks")?.takeIf { it.isJsonArray }?.asJsonArray
+        if (array != null) {
+            for (index in 0 until array.size()) {
+                val entry = array.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                val node = entry.get("node")?.takeIf { it.isJsonPrimitive }?.asString ?: continue
+                val property = entry.get("property")?.takeIf { it.isJsonPrimitive }?.asString ?: continue
+                val curves = ArrayList<VfxChannelDef>()
+                val curveArray = entry.get("curves")?.takeIf { it.isJsonArray }?.asJsonArray
+                if (curveArray != null) {
+                    for (curveIndex in 0 until curveArray.size()) {
+                        val curve = curveArray.get(curveIndex).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                        val keys = ArrayList<VfxKeyDef>()
+                        val keyArray = curve.get("keys")?.takeIf { it.isJsonArray }?.asJsonArray
+                        if (keyArray != null) {
+                            for (keyIndex in 0 until keyArray.size()) {
+                                val key = keyArray.get(keyIndex).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                                keys += VfxKeyDef(
+                                    time = key.get("t")?.asFloat ?: 0f,
+                                    value = key.get("v")?.asFloat ?: 0f,
+                                    interp = when (key.get("i")?.takeIf { it.isJsonPrimitive }?.asString) {
+                                        "constant" -> VfxKeyInterp.CONSTANT
+                                        "linear" -> VfxKeyInterp.LINEAR
+                                        else -> VfxKeyInterp.BEZIER
+                                    },
+                                    inTime = key.get("it")?.asFloat ?: -0.1f,
+                                    inValue = key.get("iv")?.asFloat ?: 0f,
+                                    outTime = key.get("ot")?.asFloat ?: 0.1f,
+                                    outValue = key.get("ov")?.asFloat ?: 0f,
+                                )
+                            }
+                        }
+                        curves += VfxChannelDef(
+                            channel = curve.get("channel")?.asInt ?: 0,
+                            visible = curve.get("visible")?.asBoolean ?: true,
+                            keys = keys.sortedBy { it.time },
+                        )
+                    }
+                }
+                if (curves.isNotEmpty()) tracks += VfxTrackDef(node, property, curves)
+            }
+        }
+        return TimelineDef(
+            duration = block.get("duration")?.asFloat ?: 0f,
+            loop = block.get("loop")?.asBoolean ?: true,
+            tracks = tracks,
+        )
+    }
+
+    private fun parseEmitter(reader: VfxReader, override: String? = null): EmitterDef {
+        val name = override ?: reader.stringOrNull("name") ?: reader.fail("name", "every emitter needs a name")
         val spawn = reader.obj("spawn")?.let { spawn ->
             SpawnDef(
                 rate = spawn.scalarOrNull("rate"),
@@ -293,6 +405,7 @@ object VfxJson {
         pitch = reader.scalar("pitch", ScalarDef.Constant(0f)),
         yaw = reader.scalar("yaw", ScalarDef.Constant(0f)),
         edges = reader.string("edges", "all"),
+        points = reader.floats("points"),
         seed = reader.scalar("seed", ScalarDef.Constant(0f)),
         segments = reader.int("segments", 24),
         branches = reader.int("branches", 0),

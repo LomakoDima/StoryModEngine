@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dimalab.storymodengine.client.editor.assetedit.docs.ItemBlockDocument
 import com.dimalab.storymodengine.client.editor.assetedit.docs.ModelDocument
+import com.dimalab.storymodengine.client.editor.assetedit.docs.RecipeDocument
 import com.dimalab.storymodengine.client.editor.assetedit.docs.SoundEventDocument
 import com.dimalab.storymodengine.client.editor.assetedit.docs.SoundFileDocument
 import com.dimalab.storymodengine.client.editor.assetedit.docs.TextDocument
@@ -50,6 +51,7 @@ abstract class AssetDocument(val entry: AssetEntry) {
     open val editable: Boolean get() = false
     open val saveHint: String? get() = null
     open val reloadOnSave: Boolean get() = true
+    open val packType: net.minecraft.server.packs.PackType get() = net.minecraft.server.packs.PackType.CLIENT_RESOURCES
 
     abstract fun properties(): List<AssetProperty>
 
@@ -68,24 +70,42 @@ abstract class AssetDocument(val entry: AssetEntry) {
             error = e.message ?: e.toString()
             EngineLog.channel("Editor").warn("Не удалось открыть {}: {}", entry.id, e.toString())
         }
-        dirty = false
+        dirty = startsDirty
         revision++
+        com.dimalab.storymodengine.common.runtime.SmeLiveSession.release(entry.id)
     }
+
+    protected open val startsDirty: Boolean get() = false
+
+    open fun blockSave(): String? = null
 
     fun save() {
         if (!editable || !dirty || saving) return
+        blockSave()?.let { reason ->
+            com.dimalab.storymodengine.client.editor.ui.EditorNotifications.error("Не сохранено", reason)
+            return
+        }
         try {
             write()
             dirty = false
             revision++
+            com.dimalab.storymodengine.common.runtime.SmeLiveSession.release(entry.id)
             EngineLog.channel("Editor").success("Сохранено: {} → «{}»", entry.id, ProjectPack.NAME)
+            com.dimalab.storymodengine.client.editor.ui.EditorNotifications.success("Сохранено", "$title → ${ProjectPack.NAME}")
             if (reloadOnSave) {
-                saving = true
-                ProjectPack.reload { saving = false }
+                val file = if (packType == net.minecraft.server.packs.PackType.SERVER_DATA) {
+                    ProjectPack.dataFileFor(entry.id)
+                } else {
+                    ProjectPack.fileFor(entry.id)
+                }
+                com.dimalab.storymodengine.client.runtime.SmeRuntimeClient.notifyChanged(
+                    com.dimalab.storymodengine.common.runtime.SmeChange(entry.id, packType, file),
+                )
             }
         } catch (e: Exception) {
             saving = false
             EngineLog.channel("Editor").error("Не удалось сохранить ${entry.id}", e)
+            com.dimalab.storymodengine.client.editor.ui.EditorNotifications.error("Не удалось сохранить", e.message ?: entry.id.toString())
         }
     }
 
@@ -151,6 +171,8 @@ object AssetDocuments {
         AssetKind.SOUND_FILE -> SoundFileDocument(entry)
         AssetKind.MODEL -> ModelDocument(entry)
         AssetKind.VFX -> VfxDocument(entry)
+        AssetKind.RECIPE -> RecipeDocument(entry)
+        AssetKind.CUTSCENE -> com.dimalab.storymodengine.client.editor.cutscene.CutsceneDocument(entry)
         AssetKind.ITEM, AssetKind.BLOCK -> ItemBlockDocument(entry)
         else -> TextDocument(entry)
     }

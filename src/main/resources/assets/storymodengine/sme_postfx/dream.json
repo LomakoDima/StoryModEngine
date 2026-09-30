@@ -1,0 +1,30 @@
+{
+  "title": "Сон",
+  "duration": 0,
+  "layers": [
+    {
+      "effect": "blur",
+      "strength": 0.55,
+      "params": {
+        "radius": 5
+      }
+    },
+    {
+      "effect": "color_grade",
+      "strength": 0.7,
+      "params": {
+        "exposure": 1.2,
+        "saturation": 1.25,
+        "contrast": 0.9
+      }
+    },
+    {
+      "effect": "vignette",
+      "strength": 0.45,
+      "params": {
+        "color": "#FF1A2A4A",
+        "softness": 0.7
+      }
+    }
+  ]
+}

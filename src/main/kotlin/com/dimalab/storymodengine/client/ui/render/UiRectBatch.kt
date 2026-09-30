@@ -179,6 +179,9 @@ object UiRectBatch {
         if (UiTexturedBatch.pendingBounds.overlaps(quadMinX, quadMinY, quadMaxX, quadMaxY)) {
             UiTexturedBatch.draw()
         }
+        if (UiStrokeBatch.pendingBounds.overlaps(quadMinX, quadMinY, quadMaxX, quadMaxY)) {
+            UiStrokeBatch.draw()
+        }
         pendingBounds.add(quadMinX, quadMinY, quadMaxX, quadMaxY)
     }
 

@@ -48,11 +48,17 @@ public final class ClientCutscenePlayer {
     private static Shot enteringFromShot;
     private static int lastAppliedAudioTick = -1;
     private static int lastAppliedVfxTick = -1;
+    private static boolean editorView;
 
     private ClientCutscenePlayer() {
     }
 
     public static void play(ResourceLocation cutsceneId, Map<String, Integer> actorEntityIds, int startTick) {
+        play(cutsceneId, actorEntityIds, startTick, com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor.RECORDED);
+    }
+
+    public static void play(ResourceLocation cutsceneId, Map<String, Integer> actorEntityIds, int startTick,
+                            com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor anchor) {
         CutsceneDefinition definition = CutsceneRegistry.get(cutsceneId);
         if (definition == null) {
             EngineLog.channel("Cinematic").warn("Received PlayCutscenePacket for unknown '{}', ignoring", cutsceneId);
@@ -63,11 +69,13 @@ public final class ClientCutscenePlayer {
             EngineLog.channel("Cinematic").warn("Cannot play '{}' — no local player/level yet", cutsceneId);
             return;
         }
+        editorViewEnd();
         if (runtime != null && runtime.isPlaying()) {
             stopInternal();
         }
 
-        CutsceneContext context = new CutsceneContext(minecraft.level, minecraft.player, actorEntityIds);
+        CutsceneContext context = new CutsceneContext(minecraft.level, minecraft.player, actorEntityIds,
+                definition.origin(), anchor);
         runtime = new CutsceneRuntime(definition, context);
         CAMERA.start(minecraft.level);
         currentShot = null;
@@ -95,6 +103,7 @@ public final class ClientCutscenePlayer {
         ClientCinematicHud.clearSubtitle();
         ClientCinematicHud.clearFade();
         VfxCueApplier.clear(false);
+        CutsceneClipApplier.restore();
         lastSubtitle = null;
         currentShot = null;
         enteringFromShot = null;
@@ -103,6 +112,36 @@ public final class ClientCutscenePlayer {
 
     public static boolean isActive() {
         return runtime != null;
+    }
+
+    public static void editorView(CameraState state) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (state == null || minecraft.level == null) {
+            editorViewEnd();
+            return;
+        }
+        if (!editorView) {
+            if (runtime != null) {
+                stopInternal();
+            }
+            CAMERA.start(minecraft.level);
+            editorView = true;
+        }
+        CAMERA.snap(state);
+        lastFov = CAMERA.renderFrame(0f);
+        lastRoll = CAMERA.roll(0f);
+    }
+
+    public static void editorViewEnd() {
+        if (!editorView) {
+            return;
+        }
+        editorView = false;
+        CAMERA.stop();
+    }
+
+    public static boolean editorViewActive() {
+        return editorView;
     }
 
     public static ResourceLocation activeCutsceneId() {
@@ -132,6 +171,7 @@ public final class ClientCutscenePlayer {
             return;
         }
         runtime.seek(tick);
+        CutsceneClipApplier.clearPostFx();
         lastAppliedAudioTick = runtime.instance().currentTick();
         lastAppliedVfxTick = lastAppliedAudioTick;
     }
@@ -184,6 +224,8 @@ public final class ClientCutscenePlayer {
         int tick = runtime.instance().currentTick();
         CutsceneContext context = runtime.instance().context();
         Timeline timeline = runtime.instance().definition().timeline();
+        context.refreshFrame();
+        CutsceneClipApplier.apply(timeline, tick, 0f, false);
 
         boolean transitionFadeActive = applyCamera(timeline, context, tick);
 
@@ -212,7 +254,7 @@ public final class ClientCutscenePlayer {
         }
 
         for (int t = lastAppliedAudioTick + 1; t <= tick; t++) {
-            timeline.audio().evaluate(t, 0f).ifPresent(AudioApplier::play);
+            timeline.audio().evaluate(t, 0f).ifPresent(cue -> AudioApplier.play(cue, context.frame()));
         }
         lastAppliedAudioTick = tick;
         if (!timeline.vfx().isEmpty()) {
@@ -242,12 +284,12 @@ public final class ClientCutscenePlayer {
             return false;
         }
 
-        CameraState state = shot.camera().evaluate(tick, 0f);
+        CameraState state = context.frame().apply(shot.camera().evaluate(tick, 0f));
         int sinceStart = tick - shot.startTick();
         boolean inTransition = enteringFromShot != null && shot.transitionTicks() > 0 && sinceStart < shot.transitionTicks();
 
         if (inTransition && shot.transition() == Shot.Transition.CROSSFADE) {
-            CameraState fromState = enteringFromShot.camera().evaluate(tick, 0f);
+            CameraState fromState = context.frame().apply(enteringFromShot.camera().evaluate(tick, 0f));
             float t = Mth.clamp((sinceStart + 1f) / shot.transitionTicks(), 0f, 1f);
             state = blend(fromState, state, t);
         }

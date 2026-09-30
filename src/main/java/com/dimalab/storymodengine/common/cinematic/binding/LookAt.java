@@ -16,7 +16,7 @@ public final class LookAt implements Binding<Vector3f> {
     }
 
     public static LookAt position(Vector3f position) {
-        return new LookAt(context -> position);
+        return new LookAt(context -> context.frame().toWorld(position));
     }
 
     public static LookAt entity(String bindingName) {

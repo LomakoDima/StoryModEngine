@@ -400,6 +400,26 @@ fun ContentBrowserPanel() {
                     item("Открыть в отдельном окне") { EditorDocuments.openEditorInWindow(entry) }
                     separator()
                 }
+                if (entry.kind == AssetKind.RECIPE && entry.packId != com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID) {
+                    item("Скопировать в проект") {
+                        com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCatalog.copyToProject(
+                            com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCatalog.recipeIdOf(entry.id),
+                        )
+                    }
+                    separator()
+                }
+                if (entry.kind == AssetKind.RECIPE && entry.packId == com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID) {
+                    item("Дублировать рецепт") {
+                        com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCatalog.duplicateFile(entry.id)
+                    }
+                    item("Переименовать…") {
+                        com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeRename.open(entry.id)
+                    }
+                    item("Удалить рецепт") {
+                        com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeRename.confirmDelete(entry.id)
+                    }
+                    separator()
+                }
                 item("Копировать ID") { copyId(entry) }
                 item(if (AssetIndex.isFavorite(entry)) "Убрать из избранного" else "В избранное") { AssetIndex.toggleFavorite(entry) }
                 if (entry.kind == AssetKind.MODEL || entry.kind == AssetKind.PREFAB || WorldContent.kindOf(entry) != null) {
@@ -675,6 +695,17 @@ private fun modelDragSource(entry: AssetEntry?): Modifier {
             UiDragOffer(com.dimalab.storymodengine.client.editor.viewport.PlaceDrag(item)) {
                 Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, item.color, 3f)) {
                     Text("▣ ${item.title}", modifier = Modifier.textWrap(false).foreground(item.color))
+                }
+            }
+        }
+    }
+    if (entry != null && (entry.kind == AssetKind.ITEM || entry.kind == AssetKind.BLOCK)) {
+        val id = entry.id.toString()
+        return Modifier.dragSource { start ->
+            if (start.button != 0) return@dragSource null
+            UiDragOffer(com.dimalab.storymodengine.client.editor.assetedit.recipe.ItemDrag(id)) {
+                Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, 0xFF7FB2FF.toInt(), 3f)) {
+                    Text("◆ $id", modifier = Modifier.textWrap(false).foreground(0xFFBBD4FF.toInt()))
                 }
             }
         }

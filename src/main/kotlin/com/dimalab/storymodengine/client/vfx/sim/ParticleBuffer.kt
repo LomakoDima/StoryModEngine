@@ -26,6 +26,12 @@ class ParticleBuffer(val capacity: Int) {
     val seed = FloatArray(capacity)
     val light = IntArray(capacity)
     val lightAge = FloatArray(capacity)
+    val soft = FloatArray(capacity)
+    val softAge = FloatArray(capacity)
+    val shade = FloatArray(capacity)
+    val nx = FloatArray(capacity)
+    val ny = FloatArray(capacity)
+    val nz = FloatArray(capacity)
     val flags = IntArray(capacity)
     var trail: TrailHistory? = null
     val anchor = IntArray(capacity)
@@ -51,6 +57,8 @@ class ParticleBuffer(val capacity: Int) {
             r[i] = r[last]; g[i] = g[last]; b[i] = b[last]; a[i] = a[last]
             age[i] = age[last]; life[i] = life[last]; seed[i] = seed[last]
             light[i] = light[last]; lightAge[i] = lightAge[last]; flags[i] = flags[last]
+            soft[i] = soft[last]; softAge[i] = softAge[last]; shade[i] = shade[last]
+            nx[i] = nx[last]; ny[i] = ny[last]; nz[i] = nz[last]
             anchor[i] = anchor[last]; ax[i] = ax[last]; ay[i] = ay[last]; az[i] = az[last]
             trail?.move(last, i)
         }

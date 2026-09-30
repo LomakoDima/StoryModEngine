@@ -44,6 +44,19 @@ object VfxModules {
     fun names(): Collection<String> = types.keys
 
     init {
+        register(ModuleType("sub_emitter", {
+            SubEmitterDef(
+                it.stringOrNull("emitter") ?: it.fail("emitter", "a sub emitter needs the name of the target emitter"),
+                it.scalar("rate", ScalarDef.Constant(0f)),
+                it.float("inherit", 0f),
+                it.int("burst", 0),
+                it.int("max_per_step", 4).coerceIn(1, 64),
+                it.float("spacing", 0f).coerceAtLeast(0f),
+            )
+        }) { def, ctx ->
+            def as SubEmitterDef
+            SubEmitterModule(def.target, ctx.scalar(def.rate), def.inherit, def.burst, def.maxPerStep, def.spacing)
+        })
         register(ModuleType("gravity", { GravityDef(it.scalar("strength", ScalarDef.Constant(9.8f))) }) { def, ctx ->
             GravityModule(ctx.scalar((def as GravityDef).strength))
         })
@@ -64,6 +77,40 @@ object VfxModules {
         }) { def, ctx ->
             def as NoiseDef
             NoiseModule(ctx.scalar(def.strength), def.frequency, def.speed)
+        })
+        register(ModuleType("curl_noise", {
+            CurlNoiseDef(
+                it.scalar("strength", ScalarDef.Constant(1f)),
+                it.float("frequency", 0.4f),
+                it.float("speed", 0.3f),
+                it.int("octaves", 2).coerceIn(1, 4),
+            )
+        }) { def, ctx ->
+            def as CurlNoiseDef
+            CurlNoiseModule(ctx.scalar(def.strength), def.frequency, def.speed, def.octaves)
+        })
+        register(ModuleType("smoke_shading", {
+            SmokeShadingDef(
+                it.float("ambient", 0.35f),
+                it.float("rim", 0.5f),
+                it.float("sun", 0.45f),
+                it.scalarOrNull("radius"),
+                it.float("response", 6f),
+                it.floats("light"),
+                it.float("normal_strength", 0.5f).coerceIn(0f, 1f),
+            )
+        }) { def, ctx ->
+            def as SmokeShadingDef
+            ctx.markShaded()
+            val hasLight = def.light.size >= 3
+            SmokeShadingModule(
+                def.ambient, def.rim, def.sun, def.radius?.let { ctx.scalar(it) }, def.response,
+                if (hasLight) def.light[0] else 0f,
+                if (hasLight) def.light[1] else 1f,
+                if (hasLight) def.light[2] else 0f,
+                !hasLight,
+                def.normalStrength,
+            )
         })
         register(ModuleType("rotation", {
             RotationDef(it.scalarOrNull("angle"), it.scalarOrNull("speed"), it.bool("random_direction", false))
@@ -116,6 +163,18 @@ data class AccelerationDef(val value: VectorDef) : ModuleDef { override val type
 data class DragDef(val amount: ScalarDef) : ModuleDef { override val type = "drag" }
 data class OrbitDef(val speed: ScalarDef, val radius: ScalarDef, val pull: Float) : ModuleDef { override val type = "orbit" }
 data class NoiseDef(val strength: ScalarDef, val frequency: Float, val speed: Float) : ModuleDef { override val type = "noise" }
+data class CurlNoiseDef(val strength: ScalarDef, val frequency: Float, val speed: Float, val octaves: Int) : ModuleDef { override val type = "curl_noise" }
+data class SmokeShadingDef(
+    val ambient: Float,
+    val rim: Float,
+    val sun: Float,
+    val radius: ScalarDef?,
+    val response: Float,
+    val light: FloatArray,
+    val normalStrength: Float,
+) : ModuleDef {
+    override val type = "smoke_shading"
+}
 data class RotationDef(val angle: ScalarDef?, val speed: ScalarDef?, val randomDirection: Boolean) : ModuleDef { override val type = "rotation" }
 enum class CollisionMode { BOUNCE, STOP, KILL }
 data class CollisionDef(val mode: CollisionMode, val bounce: Float, val friction: Float, val every: Int) : ModuleDef { override val type = "collision" }

@@ -53,7 +53,6 @@ object EditorViewport {
         private set
     var snapRotation by mutableStateOf(GizmoSnap.rotation)
         private set
-    var pickerOpen by mutableStateOf(false)
 
     var localSpace by mutableStateOf(false)
     var pivotCenter by mutableStateOf(true)
@@ -84,7 +83,6 @@ object EditorViewport {
         isOpen = false
         leftDown = false
         marquee = false
-        pickerOpen = false
         PropGizmo.hostRelease()
         PropGizmo.hostMode = false
         PropPlacement.cancel()
@@ -378,14 +376,13 @@ object EditorViewport {
             UiPainter.polygon(graphics, corners, MARQUEE_FILL)
             UiPainter.polyline(graphics, corners, 1f, MARQUEE_STROKE, true)
         }
+        com.dimalab.storymodengine.client.editor.cutscene.CutsceneViewportOverlay.draw(graphics)
         UiPainter.flush(graphics)
         PropPlacement.drawOutline(graphics)
     }
 
     private fun drawBox(graphics: GuiGraphics, box: AABB, color: Int, width: Float) {
-        for (edge in GizmoGeometry.buildBoundsEdges(box)) {
-            if (visible(edge)) UiPainter.polyline(graphics, edge, width, color)
-        }
+        UiPainter.strokes(graphics, GizmoGeometry.World.buildBoundsEdges(box).filter { visible(it) }, width, color)
     }
 
     private fun visible(points: List<UiPoint>): Boolean =

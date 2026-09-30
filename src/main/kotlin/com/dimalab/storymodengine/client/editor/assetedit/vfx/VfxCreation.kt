@@ -33,7 +33,7 @@ object VfxCreation {
         return cleaned.trim('_', '/').ifEmpty { "effect" }
     }
 
-    fun fileId(effectName: String): ResourceLocation = ResourceLocation(StoryModEngine.MODID, "sme_vfx/$effectName.json")
+    fun fileId(effectName: String): ResourceLocation = ResourceLocation(StoryModEngine.MODID, "sme_vfx/$effectName.${com.dimalab.storymodengine.client.vfx.format.SmeVfx.EXTENSION}")
 
     fun create() {
         val effectName = sanitize(name)
@@ -50,12 +50,10 @@ object VfxCreation {
             return
         }
         dialogOpen = false
-        ProjectPack.reload {
-            AssetIndex.invalidate()
-            AssetIndex.ensureBuilt()
-            EditorDocuments.openEditor(
-                AssetEntry(id, AssetKind.VFX, AssetSource.SME, ProjectPack.NAME, effectName, "vfx/${StoryModEngine.MODID}"),
-            )
-        }
+        AssetIndex.invalidate()
+        AssetIndex.ensureBuilt()
+        EditorDocuments.openEditor(
+            AssetEntry(id, AssetKind.VFX, AssetSource.SME, ProjectPack.NAME, effectName, "vfx/${StoryModEngine.MODID}"),
+        )
     }
 }

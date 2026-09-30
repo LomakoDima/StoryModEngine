@@ -122,7 +122,6 @@ fun ConsolePanel() {
         LazyColumn(state = listState, modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).background(withAlpha(0xFF000000.toInt(), 0x40)).borderRadius(3f)) {
             items(filtered) { record -> ConsoleRow(record) }
         }
-        ConsoleCommandBar()
     }
 }
 

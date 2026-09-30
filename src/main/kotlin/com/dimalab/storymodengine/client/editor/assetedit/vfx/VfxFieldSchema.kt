@@ -13,6 +13,7 @@ class VfxField(
     val text: String = "",
     val choices: List<String> = emptyList(),
     val choiceTitles: Map<String, String> = emptyMap(),
+    val illustrated: Boolean = false,
     val vector: FloatArray = floatArrayOf(0f, 0f, 0f),
     val hint: String? = null,
 ) {
@@ -48,16 +49,35 @@ object VfxFieldSchema {
     private fun choice(key: String, label: String, value: String, titles: Map<String, String>) =
         VfxField(key, label, VfxFieldType.CHOICE, text = value, choices = titles.keys.toList(), choiceTitles = titles)
 
+    private fun blend(value: String) =
+        VfxField(
+            "blend",
+            "Наложение",
+            VfxFieldType.CHOICE,
+            text = value,
+            choices = BLEND.keys.toList(),
+            choiceTitles = BLEND,
+            illustrated = true,
+        )
+
     private fun text(key: String, label: String, value: String = "") = VfxField(key, label, VfxFieldType.TEXT, text = value)
 
     private fun texture(key: String, label: String, value: String = "") = VfxField(key, label, VfxFieldType.TEXTURE, text = value)
 
-    private val BLEND = mapOf("alpha" to "Прозрачность", "additive" to "Аддитивный", "cutout" to "Обрезка")
+    private val BLEND = mapOf("alpha" to "Прозрачность", "additive" to "Свечение", "cutout" to "Обрезка")
     private val ALIGN = mapOf("camera" to "К камере", "velocity" to "По скорости", "horizontal" to "Горизонтально", "axis" to "По оси Y")
     private val FILTER = mapOf("linear" to "Сглаженный", "nearest" to "Пиксельный")
     private val SPACE = mapOf("world" to "Мировое", "local" to "Локальное")
 
     val modules: List<VfxTypeSchema> = listOf(
+        VfxTypeSchema(
+            "sub_emitter", "Саб-эмиттер", "Движение",
+            listOf(
+                text("emitter", "Эмиттер-приёмник"), scalar("rate", "Частиц/с с каждой", 0.0, 0.0),
+                int("burst", "Залп при рождении", 0.0, 0.0, 64.0), float("inherit", "Наследовать скорость", 0.0, -2.0, 2.0),
+                float("spacing", "Шаг по пути", 0.0, 0.0), int("max_per_step", "Макс. за шаг", 4.0, 1.0, 64.0),
+            ),
+        ),
         VfxTypeSchema("gravity", "Гравитация", "Движение", listOf(scalar("strength", "Сила", 9.8))),
         VfxTypeSchema("acceleration", "Ускорение", "Движение", listOf(vec("value", "Вектор", 0f, 1f, 0f))),
         VfxTypeSchema("drag", "Сопротивление", "Движение", listOf(scalar("amount", "Коэффициент", 1.0, 0.0))),
@@ -68,6 +88,22 @@ object VfxFieldSchema {
         VfxTypeSchema(
             "noise", "Шум", "Движение",
             listOf(scalar("strength", "Сила", 1.0), float("frequency", "Частота", 0.8, 0.0), float("speed", "Скорость", 0.6, 0.0)),
+        ),
+        VfxTypeSchema(
+            "curl_noise", "Curl-шум", "Движение",
+            listOf(
+                scalar("strength", "Сила", 1.0), float("frequency", "Частота", 0.4, 0.0),
+                float("speed", "Скорость", 0.3, 0.0), int("octaves", "Октав", 2.0, 1.0, 4.0),
+            ),
+        ),
+        VfxTypeSchema(
+            "smoke_shading", "Объёмное затенение", "Движение",
+            listOf(
+                float("ambient", "Общий свет", 0.35, 0.0, 2.0), float("rim", "Подсветка края", 0.5, 0.0, 2.0),
+                float("sun", "Направленный свет", 0.45, 0.0, 2.0), scalar("radius", "Радиус облака", 0.0, 0.0),
+                float("response", "Плавность", 6.0, 0.1, 40.0), vec("light", "Направление света", 0f, 1f, 0f),
+                float("normal_strength", "Кривизна нормали", 0.5, 0.0, 1.0),
+            ),
         ),
         VfxTypeSchema(
             "vortex", "Вихрь", "Движение",
@@ -178,6 +214,10 @@ object VfxFieldSchema {
             "box_edges", "Рёбра куба", "",
             listOf(vec("size", "Размер", 1f, 1f, 1f), choice("edges", "Рёбра", "all", mapOf("all" to "Все", "horizontal" to "Горизонтальные", "vertical" to "Вертикальные", "top" to "Верх", "bottom" to "Низ")), vec("offset", "Смещение")),
         ),
+        VfxTypeSchema(
+            "points", "Точки из файла", "",
+            listOf(scalar("radius", "Масштаб", 1.0, 0.0), float("inner_radius", "Разброс", 0.0, 0.0), vec("offset", "Смещение")),
+        ),
         VfxTypeSchema("box_corners", "Углы куба", "", listOf(vec("size", "Размер", 1f, 1f, 1f), vec("offset", "Смещение"))),
         VfxTypeSchema(
             "lightning", "Молния", "",
@@ -203,9 +243,12 @@ object VfxFieldSchema {
         VfxTypeSchema(
             "sprite", "Спрайт", "",
             listOf(
-                texture("texture", "Текстура"), choice("blend", "Смешивание", "alpha", BLEND), choice("align", "Ориентация", "camera", ALIGN),
+                texture("texture", "Текстура"), blend("alpha"), choice("align", "Ориентация", "camera", ALIGN),
+                float("soft", "Мягкие края, бл.", 0.0, 0.0), float("glow", "Свечение", 0.0, 0.0, 4.0),
                 bool("emissive", "Светится"), float("stretch", "Растяжение", 0.1, 0.0), float("length", "Длина квада", 0.0, 0.0),
                 int("frames", "Кадров", 1.0, 1.0, 256.0), float("fps", "Кадров/с", 0.0, 0.0), bool("random_start", "Случайный кадр"),
+                bool("frame_blend", "Перетекание кадров"), float("frame_blend_distance", "Дальность перетекания", 48.0, 0.0),
+                bool("cast_shadow", "Отбрасывает тень", true),
                 choice("filter", "Фильтр", "linear", FILTER),
             ),
         ),
@@ -214,7 +257,8 @@ object VfxFieldSchema {
             listOf(
                 texture("texture", "Текстура"), int("length", "Точек", 16.0, 2.0, 96.0), int("sample_every", "Запись каждые N шагов", 1.0, 1.0, 10.0),
                 float("width", "Ширина", 0.2, 0.0), curve("width_over_trail", "Ширина по длине"), curve("alpha_over_trail", "Прозрачность по длине"),
-                gradient("color_over_trail", "Цвет по длине"), choice("blend", "Смешивание", "alpha", BLEND), bool("emissive", "Светится"),
+                gradient("color_over_trail", "Цвет по длине"), blend("alpha"), bool("emissive", "Светится"),
+                float("soft", "Мягкие края, бл.", 0.0, 0.0), float("glow", "Свечение", 0.0, 0.0, 4.0),
                 float("tile", "Тайлинг", 0.0, 0.0), bool("use_size", "Учитывать размер частицы", true), float("min_distance", "Мин. шаг", 0.01, 0.0),
                 choice("filter", "Фильтр", "linear", FILTER),
             ),
@@ -227,7 +271,8 @@ object VfxFieldSchema {
                 float("length", "Длина", 16.0, 0.0), int("segments", "Сегментов", 12.0, 1.0, 128.0), float("width", "Ширина", 0.4, 0.0),
                 curve("width_over_beam", "Ширина по лучу"), curve("alpha_over_beam", "Прозрачность по лучу"), gradient("color_over_beam", "Цвет по лучу"),
                 float("jitter", "Дрожание", 0.0, 0.0), float("jitter_speed", "Скорость дрожания", 6.0, 0.0), float("jitter_frequency", "Частота дрожания", 1.3, 0.0),
-                float("arc", "Провис", 0.0), choice("blend", "Смешивание", "additive", BLEND), bool("emissive", "Светится", true),
+                float("arc", "Провис", 0.0), blend("additive"), bool("emissive", "Светится", true),
+                float("soft", "Мягкие края, бл.", 0.0, 0.0), float("glow", "Свечение", 0.0, 0.0, 4.0),
                 float("tile", "Тайлинг", 0.0, 0.0), float("scroll", "Прокрутка", 0.0),
             ),
         ),
@@ -287,6 +332,46 @@ object VfxFieldSchema {
         float("distance", "Дистанция отсечения", 96.0, 4.0, 512.0),
         choice("simulate", "Симуляция вдали", "near", mapOf("near" to "Только вблизи", "always" to "Всегда")),
     )
+
+    val screenNodeFields: List<VfxField> = listOf(
+        float("strength", "Сила", 0.6, 0.0, 1.0),
+        float("radius", "Радиус, бл.", 12.0, 0.5, 256.0),
+        float("fade", "Затухание", 0.35, 0.0, 1.0),
+    )
+
+    fun screenEffectField(selected: String): VfxField {
+        val titles = com.dimalab.storymodengine.client.postfx.PostFxRegistry.all().associate { it.id to it.title }
+        return VfxField(
+            "effect", "Эффект", VfxFieldType.CHOICE,
+            text = selected, choices = titles.keys.toList(), choiceTitles = titles,
+        )
+    }
+
+    fun screenParamFields(effect: String): List<VfxField> {
+        val definition = com.dimalab.storymodengine.client.postfx.PostFxRegistry.of(effect) ?: return emptyList()
+        return definition.params.map { param ->
+            when (param.type) {
+                com.dimalab.storymodengine.client.postfx.PostFxParamType.FLOAT ->
+                    VfxField(
+                        param.key, param.label, VfxFieldType.FLOAT,
+                        number = param.default[0].toDouble(), min = param.min.toDouble(), max = param.max.toDouble(),
+                    )
+                com.dimalab.storymodengine.client.postfx.PostFxParamType.COLOR ->
+                    VfxField(param.key, param.label, VfxFieldType.COLOR, text = hexOf(param.default))
+                com.dimalab.storymodengine.client.postfx.PostFxParamType.VEC2 ->
+                    VfxField(
+                        param.key, param.label, VfxFieldType.VEC3,
+                        vector = floatArrayOf(param.default[0], param.default[1], 0f),
+                    )
+            }
+        }
+    }
+
+    private fun hexOf(rgba: FloatArray): String {
+        fun byte(value: Float) = (value.coerceIn(0f, 1f) * 255f).toInt()
+        val a = if (rgba.size > 3) byte(rgba[3]) else 255
+        return "#%02X%02X%02X%02X".format(a, byte(rgba[0]), byte(rgba[1]), byte(rgba[2]))
+    }
 
     fun module(type: String): VfxTypeSchema? = modules.firstOrNull { it.id == type }
 

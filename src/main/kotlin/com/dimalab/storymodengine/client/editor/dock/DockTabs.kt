@@ -62,6 +62,12 @@ object DockTabs {
         }
         val key = documentKey(tabId) ?: return null
         val document = EditorDocuments.document(key) ?: return null
-        return DockTabInfo(document.title, document.icon, dirty = document.dirty) { AssetEditorHost(document) }
+        return DockTabInfo(document.title, document.icon, dirty = document.dirty) {
+            if (com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreen.hosts(document)) {
+                com.dimalab.storymodengine.client.editor.assetedit.FullscreenPlaceholder(document)
+            } else {
+                AssetEditorHost(document)
+            }
+        }
     }
 }

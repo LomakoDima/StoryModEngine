@@ -51,6 +51,49 @@ object VfxSimulator {
 
     fun effects(): List<EffectInstance> = effects
 
+    fun rebind(id: net.minecraft.resources.ResourceLocation, compiled: com.dimalab.storymodengine.client.vfx.ir.CompiledEffect): Int {
+        var count = 0
+        count += rebindList(effects, id, compiled)
+        count += rebindList(incoming, id, compiled)
+        return count
+    }
+
+    fun discard(id: net.minecraft.resources.ResourceLocation): Int {
+        var count = 0
+        for (list in listOf(effects, incoming)) {
+            var i = list.size - 1
+            while (i >= 0) {
+                val instance = list[i]
+                if (instance.effect.id == id) {
+                    instance.kill()
+                    VfxEngine.onEffectRemoved(instance)
+                    list.removeAt(i)
+                    count++
+                }
+                i--
+            }
+        }
+        return count
+    }
+
+    private fun rebindList(
+        list: MutableList<EffectInstance>,
+        id: net.minecraft.resources.ResourceLocation,
+        compiled: com.dimalab.storymodengine.client.vfx.ir.CompiledEffect,
+    ): Int {
+        var count = 0
+        for (i in list.indices) {
+            val old = list[i]
+            if (old.effect.id != id) continue
+            val next = EffectInstance(compiled, old.seed, old.originX, old.originY, old.originZ, old.attach, old.depth)
+            old.kill()
+            VfxEngine.onEffectRemoved(old)
+            list[i] = next
+            count++
+        }
+        return count
+    }
+
     fun add(instance: EffectInstance) {
         val sink = captureSink
         if (sink != null) sink(instance) else incoming += instance
