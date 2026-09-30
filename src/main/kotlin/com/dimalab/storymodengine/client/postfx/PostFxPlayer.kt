@@ -100,7 +100,7 @@ object PostFxPlayer {
                 val strength = layer.strength * curve * envelope * play.scale
                 if (strength <= 0.002f) continue
                 PostFxStack.request(
-                    PostFxRequest(layer.effect, strength, layer.params, layer.priority),
+                    PostFxRequest(layer.effect, strength, layer.params, layer.priority, hideHud = play.preset.hideHud),
                 )
             }
         }

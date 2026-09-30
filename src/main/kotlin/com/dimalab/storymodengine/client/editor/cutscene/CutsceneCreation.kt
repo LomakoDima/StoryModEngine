@@ -36,9 +36,26 @@ object CutsceneCreation {
     var name by mutableStateOf("")
     var namespace by mutableStateOf(StoryModEngine.MODID)
 
+    var renaming by mutableStateOf<String?>(null)
+    var renameText by mutableStateOf("")
+
     fun open() {
         name = ""
         dialogOpen = true
+    }
+
+    fun openRename(target: String) {
+        renaming = target
+        renameText = target
+    }
+
+    fun applyRename() {
+        val from = renaming ?: return
+        if (CutsceneEditing.renameCutscene(from, renameText)) {
+            renaming = null
+        } else {
+            EditorNotifications.error("Не переименовано", "Имя пустое или уже занято в этом файле")
+        }
     }
 
     fun sanitize(raw: String): String {
@@ -58,7 +75,13 @@ object CutsceneCreation {
             return
         }
         val file = CutsceneCatalog.fileId(id)
-        CutsceneDrafts.put(file, CutsceneJson.template(CutsceneJson.defaultOrigin()))
+        CutsceneDrafts.put(
+            file,
+            com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.wrap(
+                com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.MAIN,
+                CutsceneJson.template(CutsceneJson.defaultOrigin()),
+            ),
+        )
         dialogOpen = false
         EngineLog.channel("Editor").success("Создана катсцена {} (не сохранена)", id)
         CutsceneEditing.open(CutsceneCatalog.entry(file))
@@ -95,8 +118,29 @@ fun CutsceneDialogs() {
             )
             Text(
                 "Файл: data/${creation.sanitizeNamespace(creation.namespace)}/${CutsceneCatalog.FOLDER}/" +
-                    "${creation.sanitize(creation.name.ifBlank { "cutscene" })}.json в SME Project. " +
+                    "${creation.sanitize(creation.name.ifBlank { "cutscene" })}.${com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.EXTENSION} в SME Project. " +
                     "Начало координат — блок под игроком.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    Dialog(
+        open = creation.renaming != null,
+        onDismiss = { creation.renaming = null },
+        onConfirm = { creation.applyRename() },
+        title = "Переименовать катсцену",
+        confirmText = "Переименовать",
+        size = UiDialogSize.SMALL,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                creation.renameText,
+                { creation.renameText = it },
+                onSubmit = { creation.applyRename() },
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            Text(
+                "«${com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.MAIN}» вызывается по имени файла, остальные — как <файл>/<имя>.",
                 modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
             )
         }

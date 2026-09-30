@@ -104,10 +104,49 @@ private fun Header(document: CutsceneDocument) {
             document.title + if (document.dirty) " •" else "",
             modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY_STRONG),
         )
+        if (document.container) {
+            Dropdown(
+                options = document.names,
+                selected = document.current,
+                onSelect = { CutsceneEditing.selectCutscene(it) },
+                modifier = Modifier.width(UiLength.Px(96f)),
+            )
+            IconButton("add", { CutsceneEditing.addCutscene() }, enabled = document.editable, tooltip = "Новая катсцена в этом файле")
+            IconButton("rename", { CutsceneCreation.openRename(document.current) }, enabled = document.editable, tooltip = "Переименовать катсцену")
+            IconButton(
+                "delete",
+                { CutsceneEditing.removeCutscene(document.current) },
+                enabled = document.editable && document.names.size > 1,
+                tooltip = "Удалить катсцену из файла (Ctrl+Z вернёт)",
+            )
+        }
         Text(
             "${document.cutsceneId} · v${document.version}" + if (document.inProject) "" else " · из мода",
             modifier = Modifier.grow(1f).textOverflow(UiTextOverflow.ELLIPSIS).textStyle(UiTextRole.CAPTION, colors.textMuted),
         )
+        val missing = CutsceneDependencies.missing(document.file)
+        if (missing.isNotEmpty()) {
+            com.dimalab.storymodengine.client.ui.Tooltip(missing.joinToString("\n") { CutsceneDependencies.describe(it) }, delayMillis = 200L) {
+                Text(
+                    "⚠ не найдено: ${missing.size}",
+                    modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION, colors.warning),
+                )
+            }
+        }
+        if (!document.container) {
+            IconButton(
+                "export",
+                { CutsceneEditing.convertToContainer() },
+                enabled = document.editable,
+                tooltip = "Преобразовать в .${com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.EXTENSION}",
+            )
+        } else {
+            IconButton(
+                "camera_preview",
+                { CutsceneEditing.captureThumbnail() },
+                tooltip = "Снять превью для «Контента» из вьюпорта (включите «Смотреть через камеру» для кадра катсцены)",
+            )
+        }
         IconButton("undo", { CutsceneEditing.undo() }, enabled = document.history.canUndo, tooltip = "Отменить (Ctrl+Z)")
         IconButton("redo", { CutsceneEditing.redo() }, enabled = document.history.canRedo, tooltip = "Повторить (Ctrl+Y)")
         IconButton("save", { document.save() }, enabled = document.editable && document.dirty, tooltip = document.saveHint)

@@ -119,6 +119,7 @@ object AssetIndex {
         WorldContent.invalidate()
         com.dimalab.storymodengine.client.editor.assetedit.audio.OggWaveform.invalidate()
         com.dimalab.storymodengine.client.editor.prefab.Prefabs.invalidate()
+        com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.invalidateAll()
     }
 
     fun rebuild() {

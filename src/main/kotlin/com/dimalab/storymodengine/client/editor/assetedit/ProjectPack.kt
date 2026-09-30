@@ -84,7 +84,25 @@ object ProjectPack {
         Files.deleteIfExists(directory().resolve("data").resolve(id.namespace).resolve(id.path))
     }
 
-    fun listData(folder: String): List<ResourceLocation> {
+    fun writeDataBytes(id: ResourceLocation, bytes: ByteArray) {
+        val file = dataFileFor(id)
+        Files.createDirectories(file.parent)
+        Files.write(file, bytes)
+    }
+
+    fun readDataBytes(id: ResourceLocation): ByteArray? {
+        val file = directory().resolve("data").resolve(id.namespace).resolve(id.path)
+        if (!Files.exists(file)) return null
+        return try {
+            Files.readAllBytes(file)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun listData(folder: String): List<ResourceLocation> = listData(folder, listOf(".json"))
+
+    fun listData(folder: String, extensions: List<String>): List<ResourceLocation> {
         val root = directory().resolve("data")
         if (!Files.exists(root)) return emptyList()
         val out = ArrayList<ResourceLocation>()
@@ -95,7 +113,7 @@ object ProjectPack {
                     val base = namespace.resolve(folder)
                     if (!Files.exists(base)) continue
                     Files.walk(base).use { stream ->
-                        stream.filter { Files.isRegularFile(it) && it.toString().endsWith(".json") }.forEach { file ->
+                        stream.filter { path -> Files.isRegularFile(path) && extensions.any { path.toString().endsWith(it) } }.forEach { file ->
                             val relative = namespace.relativize(file).joinToString("/") { part -> part.toString() }
                             ResourceLocation.tryParse(namespace.fileName.toString() + ":" + relative)?.let { out += it }
                         }

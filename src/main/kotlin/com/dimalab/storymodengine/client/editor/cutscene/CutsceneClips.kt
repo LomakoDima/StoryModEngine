@@ -30,6 +30,7 @@ enum class ClipKind(
 object CutsceneClips {
 
     const val GROUP = "clips"
+    private const val BROKEN_COLOR = 0xFFE05252.toInt()
 
     fun clipId(kind: ClipKind, index: Int) = "${kind.id}:$index"
 
@@ -49,7 +50,12 @@ object CutsceneClips {
             val lane = ClipLane(kind.id, kind.title, kind.icon, kind.color, kind.instant)
             for ((index, element) in existing(root, kind).withIndex()) {
                 val json = element.takeIf { it.isJsonObject }?.asJsonObject ?: continue
-                lane.clips += TrackClip(clipId(kind, index), start(kind, json), duration(kind, json), label(kind, json), kind.color)
+                val broken = CutsceneDependencies.clipBroken(kind, json)
+                lane.clips += TrackClip(
+                    clipId(kind, index), start(kind, json), duration(kind, json),
+                    if (broken) "⚠ ${label(kind, json)}" else label(kind, json),
+                    if (broken) BROKEN_COLOR else kind.color,
+                )
                 total++
             }
             group.lanes += lane

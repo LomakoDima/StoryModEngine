@@ -18,9 +18,12 @@ class CurveCameraTrack(
     @JvmField val roll: CurveChannel,
     @JvmField val fov: CurveChannel,
     private val target: LookAt?,
+    @JvmField val focus: CurveFocus? = null,
 ) : CameraSource {
 
     override fun evaluate(tick: Int, partialTick: Float): CameraState = at((tick + partialTick) / TICKS_PER_SECOND)
+
+    fun focusAt(seconds: Float): FocusState? = focus?.at(seconds)
 
     fun at(seconds: Float): CameraState = CameraState(
         Vector3f(x.sample(seconds, 0f), y.sample(seconds, 0f), z.sample(seconds, 0f)),
@@ -34,6 +37,47 @@ class CurveCameraTrack(
     companion object {
         const val TICKS_PER_SECOND = 20f
         const val DEFAULT_FOV = 70f
+    }
+}
+
+class FocusState(
+    @JvmField val distance: Float,
+    @JvmField val strength: Float,
+    @JvmField val range: Float,
+    @JvmField val auto: Boolean,
+)
+
+class CurveFocus(
+    @JvmField val distance: CurveChannel,
+    @JvmField val strength: CurveChannel,
+    @JvmField val range: CurveChannel,
+    @JvmField val auto: CurveChannel,
+) {
+
+    fun at(seconds: Float): FocusState = FocusState(
+        distance.sample(seconds, DEFAULT_DISTANCE).coerceAtLeast(MIN_DISTANCE),
+        strength.sample(seconds, DEFAULT_STRENGTH).coerceIn(0f, 1f),
+        range.sample(seconds, DEFAULT_RANGE).coerceAtLeast(0f),
+        auto.sample(seconds, 0f) >= 0.5f,
+    )
+
+    companion object {
+        const val DEFAULT_DISTANCE = 8f
+        const val DEFAULT_STRENGTH = 0.5f
+        const val DEFAULT_RANGE = 1.5f
+        const val MIN_DISTANCE = 0.1f
+
+        @JvmStatic
+        fun parse(element: JsonElement?): CurveFocus? {
+            val owner = element?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+            val focus = CurveFocus(
+                CurveJson.channel(owner, "distance"),
+                CurveJson.channel(owner, "strength"),
+                CurveJson.channel(owner, "range"),
+                CurveJson.channel(owner.get("auto"), true),
+            )
+            return if (focus.distance.isEmpty && focus.strength.isEmpty && focus.range.isEmpty && focus.auto.isEmpty) null else focus
+        }
     }
 }
 

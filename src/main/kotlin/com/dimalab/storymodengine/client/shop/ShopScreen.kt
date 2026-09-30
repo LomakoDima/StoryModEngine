@@ -204,7 +204,7 @@ fun defineShopScreen(): UiScreenDefinition = UiScreenDefinition(
                             PriceRow("Цена", selected.price, currencyStack, colors.text)
                             Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)) {
                                 Text("Количество", modifier = Modifier.textWrap(false))
-                                NumberField(value = quantity, onValueChange = { quantity = it }, min = 1.0, max = MAX_UNITS.toDouble())
+                                NumberField(value = quantity, onValueChange = { quantity = it }, min = 1.0, max = MAX_UNITS.toDouble(), steppers = true)
                             }
                             PriceRow("Итого", total, currencyStack, if (affordable) colors.text else colors.danger)
                             if (!affordable) {

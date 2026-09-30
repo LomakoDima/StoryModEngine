@@ -34,4 +34,5 @@ class PostFxRequest(
     val params: Map<String, FloatArray>,
     val priority: Int = 0,
     val color: Int = -16777216,
+    val hideHud: Boolean? = null,
 )

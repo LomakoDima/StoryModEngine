@@ -1,0 +1,13 @@
+{
+  "title": "Размытие",
+  "duration": 0,
+  "layers": [
+    {
+      "effect": "blur",
+      "strength": 1.0,
+      "params": {
+        "radius": 8
+      }
+    }
+  ]
+}

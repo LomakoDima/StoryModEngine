@@ -27,6 +27,24 @@ public final class PostFxHooks {
         apply(partialTick);
     }
 
+    @SubscribeEvent
+    public static void onRenderTick(net.minecraftforge.event.TickEvent.RenderTickEvent event) {
+        if (event.phase == net.minecraftforge.event.TickEvent.Phase.START) {
+            DepthCapture.INSTANCE.beginFrame();
+        } else {
+            PostFxStack.INSTANCE.probeAfterGui("конец кадра");
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRenderLevelStage(net.minecraftforge.client.event.RenderLevelStageEvent event) {
+        if (event.getStage() != net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_LEVEL
+                || com.dimalab.storymodengine.client.editor.viewport.CameraPreview.getRendering()) {
+            return;
+        }
+        DepthCapture.INSTANCE.capture(event.getProjectionMatrix());
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
         if (PostFxCapabilities.INSTANCE.mode() != PostFxMode.AFTER_COMPOSITE) {
@@ -42,6 +60,7 @@ public final class PostFxHooks {
             return;
         }
         PostFxFallback.INSTANCE.draw(event.getGuiGraphics());
+        PostFxStack.INSTANCE.probeAfterGui("после интерфейса");
     }
 
     @Mod.EventBusSubscriber(modid = StoryModEngine.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -57,6 +76,7 @@ public final class PostFxHooks {
                 PostFxDiscovery.INSTANCE.rescan();
                 PostFxPresets.INSTANCE.rescan();
                 PostFxPlayer.INSTANCE.install();
+                LensFocus.INSTANCE.install();
             });
         }
     }

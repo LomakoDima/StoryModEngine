@@ -16,6 +16,7 @@ import com.dimalab.storymodengine.client.ui.timeline.TimelineController
 import com.dimalab.storymodengine.client.ui.timeline.TrackGroup
 import com.dimalab.storymodengine.client.ui.timeline.TrackSpan
 import com.dimalab.storymodengine.client.ui.timeline.VectorPropertyType
+import com.dimalab.storymodengine.common.cinematic.curve.CurveFocus
 import com.dimalab.storymodengine.common.cinematic.curve.CurveHandles
 import com.dimalab.storymodengine.common.cinematic.curve.CurveInterp
 import com.dimalab.storymodengine.common.cinematic.curve.CurveJson
@@ -44,7 +45,7 @@ private val SHOT_PALETTE = intArrayOf(
 
 private class ChannelSlot(val property: String, val channel: Int, val section: String?, val key: String)
 
-private val SLOTS = listOf(
+private val CAMERA_SLOTS = listOf(
     ChannelSlot(CutsceneSession.POSITION, 0, "translation", "x"),
     ChannelSlot(CutsceneSession.POSITION, 1, "translation", "y"),
     ChannelSlot(CutsceneSession.POSITION, 2, "translation", "z"),
@@ -53,6 +54,15 @@ private val SLOTS = listOf(
     ChannelSlot(CutsceneSession.ROTATION, 2, "rotation", "roll"),
     ChannelSlot(CutsceneSession.FOV, 0, null, "fov"),
 )
+
+private val FOCUS_SLOTS = listOf(
+    ChannelSlot(CutsceneSession.FOCUS, 0, CutsceneSession.FOCUS_SECTION, "distance"),
+    ChannelSlot(CutsceneSession.FOCUS, 1, CutsceneSession.FOCUS_SECTION, "strength"),
+    ChannelSlot(CutsceneSession.FOCUS, 2, CutsceneSession.FOCUS_SECTION, "range"),
+    ChannelSlot(CutsceneSession.FOCUS, 3, CutsceneSession.FOCUS_SECTION, "auto"),
+)
+
+private val SLOTS = CAMERA_SLOTS + FOCUS_SLOTS
 
 class CutsceneSession(val document: CutsceneDocument) {
 
@@ -109,14 +119,61 @@ class CutsceneSession(val document: CutsceneDocument) {
         load()
     }
 
-    fun load() {
+    private var stateFor: String? = null
+
+    fun exportState() {
+        val name = stateFor ?: return
+        harvestLayout()
+        val state = document.cutsceneState(name)
+        state.addProperty("pixelsPerSecond", timeline.pixelsPerSecond)
+        state.addProperty("scroll", timeline.scroll)
+        state.addProperty("view", timeline.view.name)
+        state.addProperty("snap", timeline.snap)
+        state.addProperty("loop", timeline.loop)
+        state.addProperty("time", timeline.currentTime)
+        state.addProperty("shot", selectedShot)
+        state.addProperty("graphLower", timeline.graphLower)
+        state.addProperty("graphUpper", timeline.graphUpper)
+        state.add("collapsed", JsonArray().also { array -> collapsed.forEach { array.add(it) } })
+        state.add("expanded", JsonArray().also { array -> expanded.forEach { array.add(it) } })
+    }
+
+    private fun applyState(): Float? {
+        val state = document.cutsceneState()
+        stateFor = document.current
+        collapsed.clear()
+        expanded.clear()
+        state.get("collapsed")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { collapsed += it.asString }
+        state.get("expanded")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { expanded += it.asString }
+        if (!state.has("pixelsPerSecond")) return null
+        timeline.pixelsPerSecond = CutsceneJson.number(state, "pixelsPerSecond", timeline.pixelsPerSecond)
+        timeline.scroll = CutsceneJson.number(state, "scroll", 0f)
+        timeline.view = runCatching { com.dimalab.storymodengine.client.ui.timeline.SequencerView.valueOf(CutsceneJson.string(state, "view", "KEYS")) }
+            .getOrDefault(com.dimalab.storymodengine.client.ui.timeline.SequencerView.KEYS)
+        timeline.snap = CutsceneJson.number(state, "snap", timeline.snap)
+        timeline.loop = state.get("loop")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: timeline.loop
+        timeline.graphLower = CutsceneJson.number(state, "graphLower", timeline.graphLower)
+        timeline.graphUpper = CutsceneJson.number(state, "graphUpper", timeline.graphUpper)
+        selectedShot = state.get("shot")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+        return CutsceneJson.number(state, "time", 0f)
+    }
+
+    private fun harvestLayout() {
         for (group in timeline.groups) {
             if (group.collapsed) collapsed += group.id else collapsed -= group.id
             for (property in group.properties) {
                 if (property.expanded) expanded += property.id else expanded -= property.id
             }
         }
-        val time = timeline.currentTime
+    }
+
+    fun load() {
+        var time = timeline.currentTime
+        if (stateFor != document.current) {
+            applyState()?.let { time = it }
+        } else {
+            harvestLayout()
+        }
         suppress = true
         timeline.clear()
         val root = document.root
@@ -150,6 +207,12 @@ class CutsceneSession(val document: CutsceneDocument) {
         group.properties.add(property(index, POSITION, "Положение", VectorPropertyType(), floatArrayOf(0f, 0f, 0f)))
         group.properties.add(property(index, ROTATION, "Поворот", RotationPropertyType(), floatArrayOf(0f, 0f, 0f)))
         group.properties.add(property(index, FOV, "Угол обзора", FloatPropertyType("FOV", 1f, 170f), floatArrayOf(DEFAULT_FOV)))
+        group.properties.add(
+            property(
+                index, FOCUS, "Фокус", FocusPropertyType,
+                floatArrayOf(CurveFocus.DEFAULT_DISTANCE, CurveFocus.DEFAULT_STRENGTH, CurveFocus.DEFAULT_RANGE, 0f),
+            ),
+        )
         for (slot in SLOTS) {
             val property = group.properties.first { it.id == propertyId(index, slot.property) }
             val curve = property.curves[slot.channel]
@@ -221,11 +284,18 @@ class CutsceneSession(val document: CutsceneDocument) {
         for ((index, shot) in shots.withIndex()) {
             val group = timeline.groups.firstOrNull { it.id == groupId(index) } ?: continue
             val camera = CutsceneJson.camera(shot)
-            for (slot in SLOTS) {
+            for (slot in CAMERA_SLOTS) {
                 val property = group.properties.firstOrNull { it.id == propertyId(index, slot.property) } ?: continue
                 val keys = write(property.curves[slot.channel])
                 if (slot.section == null) camera.add(slot.key, keys) else CutsceneJson.child(camera, slot.section).add(slot.key, keys)
             }
+            val focus = JsonObject()
+            for (slot in FOCUS_SLOTS) {
+                val property = group.properties.firstOrNull { it.id == propertyId(index, slot.property) } ?: continue
+                val curve = property.curves[slot.channel]
+                if (curve.keyframes.isNotEmpty()) focus.add(slot.key, write(curve))
+            }
+            if (focus.size() == 0) camera.remove(FOCUS_SECTION) else camera.add(FOCUS_SECTION, focus)
         }
         val environmentGroup = timeline.groups.firstOrNull { it.id == ENVIRONMENT }
         if (environmentGroup != null) {
@@ -333,7 +403,7 @@ class CutsceneSession(val document: CutsceneDocument) {
             val yawPitch = com.dimalab.storymodengine.api.math.Angles.toYawPitch(pose.rotation())
             val camera = CutsceneJson.camera(shot)
             val values = floatArrayOf(local.x, local.y, local.z, yawPitch[1], yawPitch[0] - frame.yaw(), pose.roll(), pose.fov())
-            for ((slotIndex, slot) in SLOTS.withIndex()) {
+            for ((slotIndex, slot) in CAMERA_SLOTS.withIndex()) {
                 val keys = JsonArray()
                 val key = JsonObject()
                 key.addProperty("t", round(start, 1000f))
@@ -351,6 +421,7 @@ class CutsceneSession(val document: CutsceneDocument) {
         val array = CutsceneJson.shotsArray(document.root)
         if (array.size() <= 1 || index !in 0 until array.size()) return
         array.remove(index)
+        shiftCameraBindings(index)
         selectedShot = selectedShot.coerceAtMost(array.size() - 1)
         document.edited()
     }
@@ -380,19 +451,26 @@ class CutsceneSession(val document: CutsceneDocument) {
         document.edited("shot:$index:transition")
     }
 
+    private fun cameras(): JsonObject = CutsceneJson.child(document.cutsceneState(), "cameras")
+
     fun cameraBinding(index: Int): String? =
-        shotJson(index)?.get("editor")?.takeIf { it.isJsonObject }?.asJsonObject
-            ?.get("camera")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+        cameras().get(index.toString())?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
 
     fun bindCamera(index: Int, name: String?) {
-        val shot = shotJson(index) ?: return
-        if (!document.editable) return
-        if (name.isNullOrBlank()) {
-            shot.get("editor")?.takeIf { it.isJsonObject }?.asJsonObject?.remove("camera")
-        } else {
-            CutsceneJson.child(shot, "editor").addProperty("camera", name)
+        if (shotJson(index) == null || !document.editable) return
+        if (name.isNullOrBlank()) cameras().remove(index.toString()) else cameras().addProperty(index.toString(), name)
+        document.stateChanged()
+    }
+
+    private fun shiftCameraBindings(removed: Int) {
+        val bindings = cameras()
+        val shifted = JsonObject()
+        for (key in bindings.keySet()) {
+            val index = key.toIntOrNull() ?: continue
+            if (index == removed) continue
+            shifted.add((if (index > removed) index - 1 else index).toString(), bindings.get(key))
         }
-        document.edited()
+        document.cutsceneState().add("cameras", shifted)
     }
 
     fun captureKey(pose: CameraPose): Boolean {
@@ -403,7 +481,7 @@ class CutsceneSession(val document: CutsceneDocument) {
         val frame = document.frame()
         val local = frame.toLocal(Vector3f(pose.position))
         val values = floatArrayOf(local.x, local.y, local.z, pose.pitch, pose.yaw - frame.yaw(), pose.roll, pose.fov)
-        for ((slotIndex, slot) in SLOTS.withIndex()) {
+        for ((slotIndex, slot) in CAMERA_SLOTS.withIndex()) {
             val property = group.properties.firstOrNull { it.id == propertyId(shotIndex, slot.property) } ?: continue
             val curve = property.curves[slot.channel]
             var value = values[slotIndex]
@@ -472,6 +550,8 @@ class CutsceneSession(val document: CutsceneDocument) {
         const val POSITION = "position"
         const val ROTATION = "rotation"
         const val FOV = "fov"
+        const val FOCUS = "focus"
+        const val FOCUS_SECTION = "focus"
         const val DEFAULT_FOV = 70f
         const val NEW_SHOT_DURATION = 3f
 
@@ -483,6 +563,41 @@ class CutsceneSession(val document: CutsceneDocument) {
 
         fun fmt(value: Float): String = String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
     }
+}
+
+object FocusPropertyType : PropertyType {
+    override val id = "focus"
+    override val channels = listOf(
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec(
+            "Дистанция",
+            com.dimalab.storymodengine.client.ui.timeline.ChannelColors.X,
+            min = CurveFocus.MIN_DISTANCE,
+            max = 256f,
+        ),
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec(
+            "Интенсивность",
+            com.dimalab.storymodengine.client.ui.timeline.ChannelColors.SCALAR,
+            min = 0f,
+            max = 1f,
+        ),
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec(
+            "Зона резкости",
+            com.dimalab.storymodengine.client.ui.timeline.ChannelColors.Y,
+            min = 0f,
+            max = 64f,
+        ),
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec(
+            "Автофокус",
+            com.dimalab.storymodengine.client.ui.timeline.ChannelColors.Z,
+            sampling = com.dimalab.storymodengine.client.ui.timeline.ChannelSampling.DISCRETE,
+            valueOptions = listOf(
+                com.dimalab.storymodengine.client.ui.timeline.ChannelValueOption(0f, "выкл"),
+                com.dimalab.storymodengine.client.ui.timeline.ChannelValueOption(1f, "вкл"),
+            ),
+            min = 0f,
+            max = 1f,
+        ),
+    )
 }
 
 object DayTimeType : PropertyType {

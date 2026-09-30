@@ -45,6 +45,7 @@ class PostFxPreset(
     val duration: Float,
     val loop: Boolean,
     val layers: List<PostFxLayer>,
+    val hideHud: Boolean? = null,
 ) {
     val endless: Boolean get() = duration <= 0f
 }
@@ -123,6 +124,7 @@ object PostFxPresets {
             number(json, "duration", 0.0).toFloat(),
             json.get("loop")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false,
             layers,
+            json.get("hideHud")?.takeIf { it.isJsonPrimitive }?.asBoolean,
         )
     }
 

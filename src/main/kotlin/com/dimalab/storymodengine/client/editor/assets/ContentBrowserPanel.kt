@@ -761,6 +761,19 @@ private fun AssetThumbnail(entry: AssetEntry, size: Float, hovered: Boolean) {
                 Icon(if (playing) "stop" else "play", 7f)
             }
         }
+        AssetKind.CUTSCENE -> {
+            val png = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.forFile(entry.id)
+            if (png != null) {
+                Canvas(modifier = Modifier.size(UiLength.Px(size), UiLength.Px(size))) {
+                    val textureId = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.textureId(entry.key, png)
+                    val imageHeight = (width - 2f) * 9f / 16f
+                    texture(textureId, 1f, (height - imageHeight) / 2f, width - 2f, imageHeight)
+                }
+                Icon(entry.kind.icon, 7f, 0xFF8FB8FF.toInt(), modifier = Modifier.align(UiAlign.START, UiAlign.END).position(2f, -2f))
+            } else {
+                Icon(entry.kind.icon, size * 0.5f, colors.textMuted, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER))
+            }
+        }
         else -> Icon(entry.kind.icon, size * 0.5f, colors.textMuted, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER))
     }
 }
@@ -931,6 +944,18 @@ private fun DetailsPreview(entry: AssetEntry) {
                 AssetPreviews.drawTexture(this, entry, 4f, 4f, width - 8f, height - 8f, if (paused) frame.toInt() else null)
             }
             AssetKind.MODEL -> modelNameOf(entry)?.let { SpinningModel(it, Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) }
+            AssetKind.CUTSCENE -> com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.forFile(entry.id)?.let { png ->
+                Canvas(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+                    val textureId = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.textureId(entry.key, png)
+                    var imageWidth = width - 8f
+                    var imageHeight = imageWidth * 9f / 16f
+                    if (imageHeight > height - 8f) {
+                        imageHeight = height - 8f
+                        imageWidth = imageHeight * 16f / 9f
+                    }
+                    texture(textureId, (width - imageWidth) / 2f, (height - imageHeight) / 2f, imageWidth, imageHeight)
+                }
+            }
             AssetKind.ITEM, AssetKind.BLOCK -> Item(entry.id.toString(), tooltip = true, decorations = false, modifier = Modifier.size(UiLength.Px(48f), UiLength.Px(48f)).align(UiAlign.CENTER, UiAlign.CENTER))
             AssetKind.SOUND_EVENT, AssetKind.SOUND_FILE -> {
                 val playing = AssetPreviews.playingKey == entry.key

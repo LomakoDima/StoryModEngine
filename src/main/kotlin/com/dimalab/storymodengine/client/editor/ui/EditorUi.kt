@@ -99,6 +99,7 @@ private fun EditorShell() {
             Divider()
             Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).onPlaced { com.dimalab.storymodengine.client.editor.dock.EditorWindows.screen = it }) {
                 com.dimalab.storymodengine.client.editor.dock.DockRootView(com.dimalab.storymodengine.client.editor.dock.EditorLayout.root)
+                com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreenLayer()
                 com.dimalab.storymodengine.client.editor.dock.FloatDropLayer()
                 com.dimalab.storymodengine.client.editor.assets.EditorDrawerLayer()
                 com.dimalab.storymodengine.client.editor.settings.EditorSettingsPageLayer()
@@ -108,7 +109,6 @@ private fun EditorShell() {
         }
         com.dimalab.storymodengine.client.editor.dock.EditorWindowsLayer()
         com.dimalab.storymodengine.client.editor.dock.DockDropZonesLayer()
-        com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreenLayer()
         EditorNotificationLayer()
         if (EditorSession.paletteOpen) {
             CommandPalette()

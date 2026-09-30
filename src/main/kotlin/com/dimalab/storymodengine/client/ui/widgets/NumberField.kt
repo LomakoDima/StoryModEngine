@@ -20,6 +20,7 @@ fun NumberField(
     step: Double = 1.0,
     decimals: Int = 0,
     enabled: Boolean = true,
+    steppers: Boolean = false,
     id: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -54,7 +55,8 @@ fun NumberField(
         buffer = format(next)
     }
 
-    Row(id = id, modifier = Modifier.gap(2f).alignItems(UiAlign.START, UiAlign.CENTER) then modifier) {
+    val defaultWidth = if (steppers) 96f else 64f
+    Row(id = id, modifier = Modifier.width(UiLength.Px(defaultWidth)).gap(2f).alignItems(UiAlign.START, UiAlign.CENTER) then modifier) {
         TextField(
             value = if (editing) buffer else format(value),
             onValueChange = { typed ->
@@ -89,7 +91,8 @@ fun NumberField(
                 }
             },
             modifier = Modifier
-                .width(UiLength.Px(64f))
+                .width(UiLength.Px(16f))
+                .grow(1f)
                 .onKeyInput { event ->
                     when (event.key) {
                         GLFW.GLFW_KEY_UP -> {
@@ -112,8 +115,10 @@ fun NumberField(
                     }
                 },
         )
-        StepButton("-", enabled) { bump(-1) }
-        StepButton("+", enabled) { bump(1) }
+        if (steppers) {
+            StepButton("-", enabled) { bump(-1) }
+            StepButton("+", enabled) { bump(1) }
+        }
     }
 }
 

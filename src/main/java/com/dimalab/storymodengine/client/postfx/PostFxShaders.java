@@ -18,7 +18,7 @@ public final class PostFxShaders {
 
     private static final List<String> KEYS = List.of(
             "fill", "flash", "vignette", "grade", "chromatic", "distort", "radial", "blur", "blur_mix",
-            "glitch", "tint", "grain", "scanlines", "pixelate", "invert", "letterbox");
+            "glitch", "tint", "grain", "scanlines", "pixelate", "invert", "letterbox", "dof", "depth");
 
     private static final Map<String, ShaderInstance> LOADED = new HashMap<>();
 

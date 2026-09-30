@@ -21,6 +21,7 @@ object CutsceneViewportOverlay {
     private const val KEY_COLOR = 0xFFFFFFFF.toInt()
     private const val GHOST_COLOR = 0xFF5B9BF0.toInt()
     private const val ORIGIN_COLOR = 0xFF6BD68A.toInt()
+    private const val FOCUS_COLOR = 0xC0E5C07B.toInt()
 
     private class Sample(val position: Vec3, val shot: Int)
 
@@ -181,6 +182,7 @@ object CutsceneViewportOverlay {
             center.add(right.scale(halfWidth)).add(up.scale(-halfHeight)),
             center.add(right.scale(-halfWidth)).add(up.scale(-halfHeight)),
         )
+        drawFocus(graphics, eye, forward, right, up, halfHeight / GHOST_DEPTH, aspect)
         val eyePoint = project(eye) ?: return
         val projected = corners.map { project(it) ?: return }
         UiPainter.strokes(graphics, projected.map { listOf(eyePoint, it) }, 1.2f, GHOST_COLOR)
@@ -188,6 +190,24 @@ object CutsceneViewportOverlay {
         val top = center.add(up.scale(halfHeight * 1.35))
         val topPoint = project(top) ?: return
         UiPainter.polygon(graphics, listOf(projected[0], topPoint, projected[1]), 0x805B9BF0.toInt())
+    }
+
+    private fun drawFocus(graphics: GuiGraphics, eye: Vec3, forward: Vec3, right: Vec3, up: Vec3, slope: Double, aspect: Double) {
+        val focus = CutsceneEditing.focusAt(CutsceneEditing.time()) ?: return
+        if (focus.auto || focus.strength <= 0.002f) return
+        val depth = focus.distance.toDouble()
+        val halfHeight = slope * depth
+        val halfWidth = halfHeight * aspect
+        val center = eye.add(forward.scale(depth))
+        val corners = listOf(
+            center.add(right.scale(-halfWidth)).add(up.scale(halfHeight)),
+            center.add(right.scale(halfWidth)).add(up.scale(halfHeight)),
+            center.add(right.scale(halfWidth)).add(up.scale(-halfHeight)),
+            center.add(right.scale(-halfWidth)).add(up.scale(-halfHeight)),
+        )
+        val projected = corners.map { project(it) ?: return }
+        UiPainter.polyline(graphics, projected, 1.2f, FOCUS_COLOR, true)
+        project(center)?.let { diamond(graphics, it, 3.5f, FOCUS_COLOR) }
     }
 
     private fun diamond(graphics: GuiGraphics, point: UiPoint, radius: Float, color: Int) {

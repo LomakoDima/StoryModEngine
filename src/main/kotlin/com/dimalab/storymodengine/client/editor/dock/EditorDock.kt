@@ -101,24 +101,100 @@ fun DockNodeView(node: DockNode) {
     }
 }
 
+private fun foldable(group: DockGroup): Boolean =
+    group.collapsed && group.tabs.all { DockTabs.resolve(it)?.collapsible != false }
+
+private fun containsViewport(node: DockNode): Boolean = when (node) {
+    is DockGroup -> DockTabs.VIEWPORT in node.tabs
+    is DockSplit -> node.children.any { containsViewport(it) }
+}
+
+private fun spined(split: DockSplit): Boolean = split.vertical && !containsViewport(split)
+
+private fun folded(node: DockNode): Boolean = when (node) {
+    is DockGroup -> foldable(node)
+    is DockSplit -> node.children.isNotEmpty() && node.children.all { folded(it) }
+}
+
+private fun foldedGroups(node: DockNode): List<DockGroup> = when (node) {
+    is DockGroup -> if (foldable(node)) listOf(node) else emptyList()
+    is DockSplit -> node.children.flatMap { foldedGroups(it) }
+}
+
+private fun spineOnLeft(split: DockSplit): Boolean {
+    val parent = split.parent ?: return false
+    if (parent.vertical) return false
+    val index = parent.children.indexOfFirst { it === split }
+    return index == 0 && parent.children.size > 1
+}
+
+@Composable
+private fun DockSpine(groups: List<DockGroup>) {
+    val colors = LocalUiTheme.current.colors
+    Column(
+        modifier = Modifier
+            .size(UiLength.Px(RAIL), UiLength.Percent(100f))
+            .gap(0f)
+            .background(EditorChromeColor),
+    ) {
+        for ((index, group) in groups.withIndex()) {
+            if (index > 0) {
+                Box(modifier = Modifier.size(UiLength.Px(RAIL - 8f), UiLength.Px(1f)).align(UiAlign.CENTER, UiAlign.START).background(colors.borderSubtle))
+            }
+            key(group) { DockRail(group, forceVertical = true, compact = true) }
+        }
+        Box(modifier = Modifier.grow(1f))
+    }
+}
+
 @Composable
 private fun DockSplitView(split: DockSplit) {
+    if (spined(split) && split.children.any { folded(it) }) {
+        SpinedSplitView(split)
+        return
+    }
+    PlainSplitView(split)
+}
+
+@Composable
+private fun SpinedSplitView(split: DockSplit) {
+    val groups = foldedGroups(split)
+    val open = split.children.filter { !folded(it) }
+    if (open.isEmpty()) {
+        DockSpine(groups)
+        return
+    }
+    val left = spineOnLeft(split)
+    Row(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).gap(0f)) {
+        if (left) DockSpine(groups)
+        Box(modifier = Modifier.grow(1f).height(UiLength.Percent(100f)).clip()) {
+            PlainSplitView(split, skipFolded = true)
+        }
+        if (!left) DockSpine(groups)
+    }
+}
+
+@Composable
+private fun PlainSplitView(split: DockSplit, skipFolded: Boolean = false) {
     var extent by remember { mutableStateOf(0f) }
-    val children = split.children.toList()
+    val all = split.children.toList()
+    if (all.isEmpty()) return
+    val indices = all.indices.filter { !skipFolded || !folded(all[it]) }
+    val children = indices.map { all[it] }
     if (children.isEmpty()) return
     val gaps = SPLITTER * (children.size - 1)
-    val collapsed = children.map { it is DockGroup && it.collapsed }
+    val collapsed = children.map { folded(it) }
     val railSpace = collapsed.count { it } * RAIL
     val available = (extent - gaps).coerceAtLeast(0f)
     val flexible = (available - railSpace).coerceAtLeast(0f)
     val weightSum = children.indices
         .filter { !collapsed[it] }
-        .fold(0f) { sum, index -> sum + split.weights.getOrElse(index) { 0f } }
+        .fold(0f) { sum, index -> sum + split.weights.getOrElse(indices[index]) { 0f } }
         .coerceAtLeast(0.0001f)
     val body: @Composable () -> Unit = {
         for (index in children.indices) {
             val child = children[index]
-            val weight = split.weights.getOrElse(index) { 1f / children.size }
+            val weight = split.weights.getOrElse(indices[index]) { 1f / children.size }
             val main = when {
                 collapsed[index] -> UiLength.Px(RAIL)
                 available > 0f -> UiLength.Px(flexible * weight / weightSum)
@@ -130,10 +206,16 @@ private fun DockSplitView(split: DockSplit) {
                 Modifier.size(main, UiLength.Percent(100f))
             }
             key(child) {
-                Box(modifier = sizing.clip()) { DockNodeView(child) }
+                Box(modifier = sizing.clip()) {
+                    if (child is DockSplit && collapsed[index]) DockSpine(foldedGroups(child)) else DockNodeView(child)
+                }
             }
             if (index < children.size - 1) {
-                DockSplitterView(split, index, available)
+                if (indices[index + 1] == indices[index] + 1) {
+                    DockSplitterView(split, indices[index], available)
+                } else {
+                    Box(modifier = if (split.vertical) Modifier.size(UiLength.Percent(100f), UiLength.Px(SPLITTER)) else Modifier.size(UiLength.Px(SPLITTER), UiLength.Percent(100f)))
+                }
             }
         }
     }
@@ -193,7 +275,7 @@ private fun DockSplitterView(split: DockSplit, index: Int, available: Float) {
 private fun DockGroupView(group: DockGroup) {
     val theme = LocalUiTheme.current
     val colors = theme.colors
-    if (group.collapsed && group.tabs.all { DockTabs.resolve(it)?.collapsible != false }) {
+    if (foldable(group)) {
         DockRail(group)
         return
     }
@@ -218,16 +300,16 @@ private fun DockGroupView(group: DockGroup) {
 }
 
 @Composable
-private fun DockRail(group: DockGroup) {
+private fun DockRail(group: DockGroup, forceVertical: Boolean = false, compact: Boolean = false) {
     val theme = LocalUiTheme.current
     val colors = theme.colors
     var anchor by remember { mutableStateOf(UiRect(0f, 0f, 0f, 0f)) }
     var peek by remember { mutableStateOf<String?>(null) }
-    val vertical = group.parent?.vertical != true
-    val sizing = if (vertical) {
-        Modifier.size(UiLength.Px(RAIL), UiLength.Percent(100f))
-    } else {
-        Modifier.size(UiLength.Percent(100f), UiLength.Px(RAIL))
+    val vertical = forceVertical || group.parent?.vertical != true
+    val sizing = when {
+        compact -> Modifier.size(UiLength.Px(RAIL), UiLength.Fit)
+        vertical -> Modifier.size(UiLength.Px(RAIL), UiLength.Percent(100f))
+        else -> Modifier.size(UiLength.Percent(100f), UiLength.Px(RAIL))
     }
     val strip: @Composable () -> Unit = {
         for (tabId in group.tabs.toList()) {
@@ -253,7 +335,7 @@ private fun DockRail(group: DockGroup) {
                 }
             }
         }
-        Box(modifier = Modifier.grow(1f))
+        if (!compact) Box(modifier = Modifier.grow(1f))
         Tooltip("Развернуть группу", delayMillis = 300L) {
             Box(
                 modifier = Modifier
@@ -272,7 +354,7 @@ private fun DockRail(group: DockGroup) {
         .padding(UiSpacing.XXS)
         .gap(UiSpacing.XXS)
         .centerItems()
-        .background(EditorChromeColor)
+        .then(if (compact) Modifier else Modifier.background(EditorChromeColor))
         .onPlaced { anchor = it }
     if (vertical) {
         Column(modifier = container, content = strip)

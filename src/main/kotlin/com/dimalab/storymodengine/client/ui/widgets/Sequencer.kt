@@ -250,21 +250,11 @@ fun Sequencer(
                 ) {
                     drawRuler(this, scroll, controller.pixelsPerSecond, colors.textMuted)
                     val end = xOf(span)
-                    if (end < this.width) rect(end, 0f, this.width - end, this.height, 0x50000000)
-                    val head = xOf(controller.currentTime)
-                    if (head >= AXIS - 6f) {
-                        line(head, 7f, head, this.height, 1.5f, colors.accent)
-                        polygon(
-                            listOf(
-                                PainterPoint(head - 5f, 0f),
-                                PainterPoint(head + 5f, 0f),
-                                PainterPoint(head + 5f, 6f),
-                                PainterPoint(head, 11f),
-                                PainterPoint(head - 5f, 6f),
-                            ),
-                            colors.accent,
-                        )
+                    if (end < this.width) {
+                        rect(end, 0f, this.width - end, this.height, 0x60000000)
+                        line(end, 0f, end, this.height, 1f, END_LINE)
                     }
+                    drawPlayheadBadge(this, xOf(controller.currentTime), controller.currentTime, colors.accent, colors.onAccent)
                 }
                 Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).clip()) {
                     if (controller.view == SequencerView.CURVES) {
@@ -613,7 +603,14 @@ private fun Lanes(
             Canvas(
                 modifier = Modifier
                     .size(UiLength.Percent(100f), UiLength.Px(row.height))
-                    .background(if (row.group != null) 0xFF181C22.toInt() else if (lane != null) 0xFF15191E.toInt() else 0xFF13161B.toInt())
+                    .background(
+                        when {
+                            row.group != null -> ROW_GROUP
+                            lane != null -> ROW_LANE
+                            rowIndex % 2 == 0 -> ROW_EVEN
+                            else -> ROW_ODD
+                        },
+                    )
                     .cursor(UiCursorShape.POINTER)
                     .onContextMenu { event ->
                         val time = timeOf(event.localX)
@@ -753,9 +750,13 @@ private fun Lanes(
                     curve != null -> drawCurveRow(this, controller, property!!, row.channel, curve, row.height, xOf, colors)
                     property != null -> drawDopeRow(this, controller, property, row.height, xOf, colors)
                 }
-                val head = xOf(controller.currentTime)
-                if (head >= AXIS) line(head, 0f, head, this.height, 1f, withAlpha(colors.accent, 0xC0))
-                line(AXIS, this.height - 1f, this.width, this.height - 1f, 1f, 0x18FFFFFF)
+                val end = xOf(controller.workAreaEnd)
+                if (end < this.width) {
+                    rect(end.coerceAtLeast(AXIS), 0f, this.width - end.coerceAtLeast(AXIS), this.height, 0x50000000)
+                    if (end >= AXIS) line(end, 0f, end, this.height, 1f, END_LINE)
+                }
+                drawPlayheadLine(this, xOf(controller.currentTime), colors.accent)
+                line(AXIS, this.height - 0.5f, this.width, this.height - 0.5f, 1f, 0x12FFFFFF)
                 band?.let { current ->
                     val bandTop = min(current.y0, current.y1) - top
                     val bandBottom = max(current.y0, current.y1) - top
@@ -798,35 +799,25 @@ private fun drawLaneRow(
     colors: UiThemeColors,
 ) {
     val top = 3f
-    val bottom = height - 3f
+    val clipHeight = height - 6f
     for (clip in lane.clips) {
         val selected = controller.selectedClipId == clip.id
         val x0 = xOf(clip.start)
         if (lane.instant) {
             if (x0 < AXIS - 8f || x0 > canvas.width + 8f) continue
             val y = height / 2f
-            diamond(canvas, x0, y, KEY_R + 1f, 0xFF0B0D11.toInt())
-            diamond(canvas, x0, y, KEY_R, if (selected) 0xFFFFFFFF.toInt() else clip.color)
-            if (selected) ring(canvas, x0, y, KEY_R + 2.5f, colors.accent)
-            canvas.text(shorten(clip.label, 90f), x0 + 8f, y - 4f, withAlpha(colors.text, 0xC0), 6f)
+            canvas.line(x0, top, x0, top + clipHeight, 1f, withAlpha(clip.color, 0x60))
+            drawKey(canvas, x0, y, KEY_R - 0.5f, clip.color, KeyGlyph.BEZIER, selected, colors.accent)
+            val label = shorten(clip.label, 110f)
+            if (label.isNotEmpty()) {
+                val width = canvas.textWidth(label, 6f) + 8f
+                canvas.rect(x0 + 8f, y - 5f, width, 10f, withAlpha(darken(clip.color, 0.45f), 0xD0), radius = 5f,
+                    borderWidth = 1f, borderColor = if (selected) colors.accent else withAlpha(clip.color, 0x90))
+                canvas.text(label, x0 + 12f, y - 3.5f, 0xF0FFFFFF.toInt(), 6f)
+            }
             continue
         }
-        val x1 = xOf(clip.end)
-        if (x1 < AXIS || x0 > canvas.width) continue
-        val left = x0.coerceAtLeast(AXIS)
-        val right = x1.coerceAtMost(canvas.width)
-        if (right <= left) continue
-        canvas.rect(left, top, right - left, bottom - top, withAlpha(clip.color, if (selected) 0xC0 else 0x80), radius = 3f)
-        canvas.rect(left, top, min(3f, right - left), bottom - top, clip.color, radius = 1.5f)
-        if (selected) {
-            canvas.polyline(
-                listOf(PainterPoint(left, top), PainterPoint(right, top), PainterPoint(right, bottom), PainterPoint(left, bottom)),
-                1.2f,
-                colors.accent,
-                closed = true,
-            )
-        }
-        canvas.text(shorten(clip.label, right - left - 8f), left + 6f, height / 2f - 4f, 0xF0FFFFFF.toInt(), 6f)
+        drawSection(canvas, x0, xOf(clip.end), top, clipHeight, clip.color, clip.label, fmt(clip.duration) + " с", selected, colors.accent)
     }
 }
 
@@ -1069,12 +1060,12 @@ private fun Graph(
                 if (chosen) {
                     drawHandles(this, graph.curve, index, key, x, y, xOf, ::yOfValue)
                 }
-                drawKeyShape(this, key, x, y, chosen, graph.curve.color)
-                if (chosen) ring(this, x, y, 6.5f, colors.accent)
+                drawKey(this, x, y, 4.2f, graph.curve.color, glyphOf(key), chosen, colors.accent)
+                if (chosen) valueBadge(this, graph.curve.spec.format(key.value), x + 8f, y - 13f, graph.curve.color)
             }
         }
-        val head = xOf(controller.currentTime)
-        if (head >= AXIS) line(head, 0f, head, this.height, 1f, withAlpha(colors.accent, 0xC0))
+        if (end < this.width && end >= AXIS) line(end, 0f, end, this.height, 1f, END_LINE)
+        drawPlayheadLine(this, xOf(controller.currentTime), colors.accent)
         val area = drag as? GraphDrag.Area
         if (area != null) {
             val x0 = min(area.x0, area.x1)
@@ -1106,28 +1097,10 @@ private fun niceStep(raw: Float): Float {
     return nice * base
 }
 
-private fun drawKeyShape(canvas: UiCanvas, key: Keyframe, x: Float, y: Float, chosen: Boolean, color: Int) {
-    val fill = if (chosen) 0xFFFFFFFF.toInt() else color
-    when (key.interpolation) {
-        KeyInterpolation.CONSTANT -> {
-            canvas.rect(x - 4f, y - 4f, 8f, 8f, 0xFF0B0D11.toInt(), radius = 1f)
-            canvas.rect(x - 3f, y - 3f, 6f, 6f, fill, radius = 1f)
-        }
-        KeyInterpolation.LINEAR -> {
-            canvas.polygon(
-                listOf(PainterPoint(x, y - 4.5f), PainterPoint(x + 4.5f, y + 3.5f), PainterPoint(x - 4.5f, y + 3.5f)),
-                0xFF0B0D11.toInt(),
-            )
-            canvas.polygon(
-                listOf(PainterPoint(x, y - 3.5f), PainterPoint(x + 3.5f, y + 2.5f), PainterPoint(x - 3.5f, y + 2.5f)),
-                fill,
-            )
-        }
-        KeyInterpolation.BEZIER -> {
-            diamond(canvas, x, y, 5f, 0xFF0B0D11.toInt())
-            diamond(canvas, x, y, 4f, fill)
-        }
-    }
+private fun valueBadge(canvas: UiCanvas, label: String, x: Float, y: Float, color: Int) {
+    val width = canvas.textWidth(label, 6f) + 6f
+    canvas.rect(x, y, width, 9f, withAlpha(darken(color, 0.55f), 0xE0), radius = 3f, borderWidth = 1f, borderColor = withAlpha(color, 0xA0))
+    canvas.text(label, x + 3f, y + 1.5f, 0xF0FFFFFF.toInt(), 6f)
 }
 
 private fun drawHandles(
@@ -1206,22 +1179,27 @@ private fun drawGroupRow(
     xOf: (Float) -> Float,
     controller: TimelineController,
 ) {
-    canvas.rect(AXIS, 0f, canvas.width - AXIS, height, withAlpha(group.color, 0x10))
-    val span = group.span ?: return
-    val top = (height - SPAN_HEIGHT) / 2f
-    val end = if (span.loop) maxOf(span.end, controller.workAreaEnd) else span.end
-    val x0 = xOf(span.start).coerceAtLeast(AXIS)
-    val x1 = xOf(end).coerceAtMost(canvas.width)
-    if (x1 > x0) {
-        canvas.rect(x0, top, x1 - x0, SPAN_HEIGHT, withAlpha(group.color, 0x50), radius = SPAN_HEIGHT / 2f)
-        canvas.rect(x0, top, minOf(2f, x1 - x0), SPAN_HEIGHT, withAlpha(group.color, 0xD0), radius = 1f)
+    canvas.rect(AXIS, 0f, canvas.width - AXIS, height, withAlpha(group.color, 0x14), gradientTo = withAlpha(group.color, 0x04), gradientAngle = 0f)
+    val span = group.span
+    val top = 4f
+    val sectionHeight = height - 8f
+    if (span != null) {
+        val end = if (span.loop) maxOf(span.end, controller.workAreaEnd) else span.end
+        drawSection(
+            canvas, xOf(span.start), xOf(end), top, sectionHeight, group.color,
+            group.label, fmt(span.end - span.start) + " с", selected = false, accent = 0,
+        )
         if (span.loop) {
-            var repeat = span.start + (span.end - span.start)
             val step = (span.end - span.start).coerceAtLeast(0.01f)
+            var repeat = span.start + step
             while (repeat < end) {
                 val x = xOf(repeat)
                 if (x > AXIS && x < canvas.width) {
-                    canvas.line(x, top, x, top + SPAN_HEIGHT, 1f, withAlpha(group.color, 0x80))
+                    var y = top + 2f
+                    while (y < top + sectionHeight - 2f) {
+                        canvas.line(x, y, x, minOf(y + 2f, top + sectionHeight - 2f), 1f, withAlpha(0xFFFFFFFF.toInt(), 0x70))
+                        y += 4f
+                    }
                 }
                 repeat += step
             }
@@ -1230,15 +1208,10 @@ private fun drawGroupRow(
     for (marker in group.markers) {
         val x = xOf(marker)
         if (x < AXIS || x > canvas.width) continue
-        canvas.polygon(
-            listOf(
-                PainterPoint(x, top - 2f),
-                PainterPoint(x + 3.5f, top + SPAN_HEIGHT / 2f),
-                PainterPoint(x, top + SPAN_HEIGHT + 2f),
-                PainterPoint(x - 3.5f, top + SPAN_HEIGHT / 2f),
-            ),
-            withAlpha(0xFFFFFFFF.toInt(), 0xC0),
-        )
+        canvas.line(x, top - 2f, x, top + sectionHeight + 2f, 1f, 0xB0FFFFFF.toInt())
+        canvas.withTransform(translateX = x, translateY = top - 1f, rotateDegrees = 45f) {
+            rect(-2.5f, -2.5f, 5f, 5f, 0xFFFFFFFF.toInt(), radius = 1f, borderWidth = 1f, borderColor = OUTLINE)
+        }
     }
 }
 
@@ -1251,41 +1224,42 @@ private fun drawDopeRow(
     colors: UiThemeColors,
 ) {
     val y = height / 2f
-    val times = LinkedHashMap<Int, MutableList<Int>>()
+    val stops = ArrayList<KeyStop>()
     for ((index, curve) in property.curves.withIndex()) {
         for (key in curve.keyframes) {
-            val bucket = (xOf(key.time) * 2f).toInt()
-            times.getOrPut(bucket) { ArrayList() }.add(index)
+            val x = xOf(key.time)
+            val existing = stops.firstOrNull { abs(it.x - x) < 0.5f }
+            if (existing != null) {
+                existing.channels += index
+                existing.selected = existing.selected || controller.isSelected(property, index, key)
+            } else {
+                stops += KeyStop(x, key.time, glyphOf(key), arrayListOf(index), controller.isSelected(property, index, key))
+            }
         }
     }
-    if (times.size > 1) {
-        val first = times.keys.min() / 2f
-        val last = times.keys.max() / 2f
-        canvas.line(
-            first.coerceAtLeast(AXIS),
-            y,
-            last.coerceAtMost(canvas.width),
-            y,
-            1f,
-            withAlpha(colors.textMuted, 0x60),
-        )
+    stops.sortBy { it.x }
+    val tint = if (property.curves.size == 1) property.curves[0].color else NEUTRAL_KEY
+    for (index in 0 until stops.size - 1) {
+        val from = stops[index]
+        val to = stops[index + 1]
+        val x0 = from.x.coerceAtLeast(AXIS)
+        val x1 = to.x.coerceAtMost(canvas.width)
+        if (x1 - x0 < 1f) continue
+        val changes = property.curves.withIndex().any { (channel, curve) ->
+            val fallback = property.defaultOf(channel)
+            val start = curve.valueAt(from.time, fallback)
+            abs(curve.valueAt(to.time, fallback) - start) > 1e-4f || abs(curve.valueAt((from.time + to.time) / 2f, fallback) - start) > 1e-4f
+        }
+        if (changes) {
+            canvas.rect(x0, y - 2.5f, x1 - x0, 5f, withAlpha(tint, 0x70), radius = 2.5f, gradientTo = withAlpha(darken(tint, 0.3f), 0x60), gradientAngle = 90f)
+        } else {
+            canvas.rect(x0, y - 0.75f, x1 - x0, 1.5f, withAlpha(tint, 0x40), radius = 0.75f)
+        }
     }
-    for ((bucket, channels) in times) {
-        val x = bucket / 2f
-        if (x < AXIS - 8f || x > canvas.width + 8f) continue
-        val selected = channels.any { channel ->
-            property.curves.getOrNull(channel)?.keyframes?.any { key ->
-                (xOf(key.time) * 2f).toInt() == bucket && controller.isSelected(property, channel, key)
-            } == true
-        }
-        val color = when {
-            selected -> 0xFFFFFFFF.toInt()
-            channels.size > 1 -> colors.text
-            else -> property.curves.getOrNull(channels.first())?.color ?: colors.accent
-        }
-        diamond(canvas, x, y, KEY_R + 1f, 0xFF0B0D11.toInt())
-        diamond(canvas, x, y, KEY_R, color)
-        if (selected) ring(canvas, x, y, KEY_R + 2.5f, colors.accent)
+    for (stop in stops) {
+        if (stop.x < AXIS - 8f || stop.x > canvas.width + 8f) continue
+        val color = if (stop.channels.size > 1) NEUTRAL_KEY else property.curves.getOrNull(stop.channels.first())?.color ?: colors.accent
+        drawKey(canvas, stop.x, y, KEY_R - 0.5f, color, stop.glyph, stop.selected, colors.accent)
     }
 }
 
@@ -1327,15 +1301,15 @@ private fun drawCurveRow(
 ) {
     for (i in 0..2) {
         val y = PAD + (height - PAD * 2f) * i / 2f
-        canvas.line(AXIS, y, canvas.width, y, 1f, if (i == 1) 0x0CFFFFFF else 0x16FFFFFF)
+        canvas.line(AXIS, y, canvas.width, y, 1f, if (i == 1) 0x10FFFFFF else 0x0AFFFFFF)
     }
     val keys = curve.keyframes
     if (keys.isEmpty()) return
+    val fallback = property.defaultOf(channel)
     if (keys.size == 1) {
         val y = yOf(curve, keys.first().value, height)
-        canvas.line(AXIS, y, canvas.width, y, 1.5f, curve.color)
+        canvas.line(AXIS, y, canvas.width, y, 1.5f, withAlpha(curve.color, 0xA0))
     } else {
-        val fallback = property.defaultOf(channel)
         strokeCurve(canvas, curve, { t -> yOf(curve, curve.valueAt(t, fallback), height) }, xOf, curve.color)
     }
     for ((keyIndex, key) in keys.withIndex()) {
@@ -1344,17 +1318,13 @@ private fun drawCurveRow(
         val y = yOf(curve, key.value, height)
         val chosen = controller.isSelected(property, channel, key)
         if (chosen) drawHandles(canvas, curve, keyIndex, key, x, y, xOf) { value -> yOf(curve, value, height) }
-        drawKeyShape(canvas, key, x, y, chosen, curve.color)
-        if (chosen) {
-            ring(canvas, x, y, 6.5f, colors.accent)
-            canvas.text(curve.spec.format(key.value), x + 8f, y - 10f, withAlpha(colors.text, 0xD0), 6f)
-        }
+        drawKey(canvas, x, y, 3.8f, curve.color, glyphOf(key), chosen, colors.accent)
+        if (chosen) valueBadge(canvas, curve.spec.format(key.value), x + 8f, y - 12f, curve.color)
     }
 }
 
 private fun tangentHandle(canvas: UiCanvas, x: Float, y: Float, color: Int) {
-    canvas.rect(x - HANDLE_R - 1f, y - HANDLE_R - 1f, HANDLE_R * 2f + 2f, HANDLE_R * 2f + 2f, 0xFF0B0D11.toInt(), radius = 2f)
-    canvas.rect(x - HANDLE_R, y - HANDLE_R, HANDLE_R * 2f, HANDLE_R * 2f, color, radius = 1.5f)
+    canvas.circle(x, y, HANDLE_R, lighten(color, 0.25f), borderWidth = 1f, borderColor = OUTLINE)
 }
 
 private class TangentDrag(val entry: KeySelection, val incoming: Boolean)
@@ -1533,6 +1503,7 @@ private fun Pill(label: String, active: Boolean, onClick: () -> Unit) {
 }
 
 private fun drawRuler(canvas: UiCanvas, scroll: Float, pps: Float, color: Int) {
+    canvas.rect(0f, 0f, canvas.width, canvas.height, 0xFF1D2229.toInt(), gradientTo = 0xFF14171C.toInt(), gradientAngle = 90f)
     val step = rulerStep(pps)
     val minor = step / 5f
     var value = floor(scroll / minor) * minor
@@ -1542,12 +1513,18 @@ private fun drawRuler(canvas: UiCanvas, scroll: Float, pps: Float, color: Int) {
         if (x >= AXIS && x <= canvas.width) {
             val ratio = value / step
             val major = abs(ratio - ratio.roundToInt()) < 0.001f
-            canvas.line(x, if (major) 6f else canvas.height - 5f, x, canvas.height, 1f, if (major) 0x40FFFFFF else 0x22FFFFFF)
-            if (major) canvas.text(tickLabel(value, step), x + 2f, 3f, withAlpha(color, 0xD0), 7f)
+            val half = !major && abs(ratio * 2f - (ratio * 2f).roundToInt()) < 0.001f
+            val tickTop = when {
+                major -> 5f
+                half -> canvas.height - 8f
+                else -> canvas.height - 5f
+            }
+            canvas.line(x, tickTop, x, canvas.height, 1f, if (major) 0x55FFFFFF else 0x22FFFFFF)
+            if (major) canvas.text(tickLabel(value, step), x + 3f, 3f, withAlpha(color, 0xE0), 6.5f)
         }
         value += minor
     }
-    canvas.line(AXIS, canvas.height - 1f, canvas.width, canvas.height - 1f, 1f, 0x28FFFFFF)
+    canvas.line(AXIS, canvas.height - 0.5f, canvas.width, canvas.height - 0.5f, 1f, 0x30FFFFFF)
 }
 
 private fun rulerStep(pps: Float): Float = when {
@@ -1593,7 +1570,8 @@ private fun strokeCurve(
             previous = point
         }
     }
-    strokeRuns(canvas, points, AXIS - 1f, canvas.width, color)
+    strokeRuns(canvas, points, AXIS - 1f, canvas.width, withAlpha(color, 0x30), 4f)
+    strokeRuns(canvas, points, AXIS - 1f, canvas.width, color, 1.6f)
 }
 
 private fun refineCurve(
@@ -1622,7 +1600,7 @@ private fun refineCurve(
     refineCurve(middleTime, middle, toTime, to, depth - 1, yAt, xOf, out)
 }
 
-private fun strokeRuns(canvas: UiCanvas, points: List<PainterPoint>, left: Float, right: Float, color: Int) {
+private fun strokeRuns(canvas: UiCanvas, points: List<PainterPoint>, left: Float, right: Float, color: Int, width: Float = 1.5f) {
     var run = ArrayList<PainterPoint>()
     for (point in points) {
         val inside = point.x >= left && point.x <= right
@@ -1632,7 +1610,7 @@ private fun strokeRuns(canvas: UiCanvas, points: List<PainterPoint>, left: Float
         }
         if (run.isNotEmpty()) {
             run += point
-            if (run.size >= 2) canvas.polyline(run, 1.5f, color)
+            if (run.size >= 2) canvas.polyline(run, width, color)
             run = ArrayList()
             run += point
             continue
@@ -1640,5 +1618,136 @@ private fun strokeRuns(canvas: UiCanvas, points: List<PainterPoint>, left: Float
         run = ArrayList()
         run += point
     }
-    if (run.size >= 2) canvas.polyline(run, 1.5f, color)
+    if (run.size >= 2) canvas.polyline(run, width, color)
+}
+
+private const val OUTLINE = 0xFF090B0F.toInt()
+private const val ROW_EVEN = 0xFF14171C.toInt()
+private const val ROW_ODD = 0xFF171B21.toInt()
+private const val ROW_GROUP = 0xFF1B2029.toInt()
+private const val ROW_LANE = 0xFF161A20.toInt()
+private const val END_LINE = 0xB0E05252.toInt()
+private const val NEUTRAL_KEY = 0xFFD5DCE6.toInt()
+
+private class KeyStop(val x: Float, val time: Float, val glyph: KeyGlyph, val channels: MutableList<Int>, var selected: Boolean)
+
+private enum class KeyGlyph { AUTO, BEZIER, LINEAR, CONSTANT }
+
+private fun glyphOf(key: Keyframe): KeyGlyph = when (key.interpolation) {
+    KeyInterpolation.CONSTANT -> KeyGlyph.CONSTANT
+    KeyInterpolation.LINEAR -> KeyGlyph.LINEAR
+    KeyInterpolation.BEZIER -> if (key.handleMode == HandleMode.AUTO) KeyGlyph.AUTO else KeyGlyph.BEZIER
+}
+
+private fun mix(color: Int, target: Int, amount: Float): Int {
+    val t = amount.coerceIn(0f, 1f)
+    val alpha = (color ushr 24) and 0xFF
+    fun channel(shift: Int): Int {
+        val from = (color shr shift) and 0xFF
+        val to = (target shr shift) and 0xFF
+        return (from + (to - from) * t).toInt().coerceIn(0, 255)
+    }
+    return (alpha shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+}
+
+private fun lighten(color: Int, amount: Float): Int = mix(color, 0xFFFFFFFF.toInt(), amount)
+
+private fun darken(color: Int, amount: Float): Int = mix(color, 0xFF000000.toInt(), amount)
+
+private fun drawKey(canvas: UiCanvas, x: Float, y: Float, radius: Float, color: Int, glyph: KeyGlyph, selected: Boolean, accent: Int) {
+    val hovered = canvas.hovered && abs(canvas.pointerX - x) <= radius + 2f && abs(canvas.pointerY - y) <= radius + 2f
+    val base = when {
+        selected -> 0xFFFFFFFF.toInt()
+        hovered -> lighten(color, 0.25f)
+        else -> color
+    }
+    val top = lighten(base, 0.3f)
+    val bottom = darken(base, 0.2f)
+    if (selected) canvas.circle(x, y, radius + 4.5f, withAlpha(accent, 0x30))
+    when (glyph) {
+        KeyGlyph.AUTO -> canvas.rect(
+            x - radius, y - radius, radius * 2f, radius * 2f, top,
+            radius = radius, borderWidth = 1f, borderColor = OUTLINE, gradientTo = bottom, gradientAngle = 90f,
+        )
+        KeyGlyph.BEZIER -> {
+            val side = radius * 1.55f
+            canvas.withTransform(translateX = x, translateY = y, rotateDegrees = 45f) {
+                rect(-side / 2f, -side / 2f, side, side, top, radius = 1.3f, borderWidth = 1f, borderColor = OUTLINE, gradientTo = bottom, gradientAngle = 45f)
+            }
+        }
+        KeyGlyph.CONSTANT -> {
+            val side = radius * 1.7f
+            canvas.rect(x - side / 2f, y - side / 2f, side, side, top, radius = 1.5f, borderWidth = 1f, borderColor = OUTLINE, gradientTo = bottom, gradientAngle = 90f)
+        }
+        KeyGlyph.LINEAR -> {
+            val size = radius * 1.2f
+            val points = listOf(PainterPoint(x, y - size), PainterPoint(x + size, y + size * 0.8f), PainterPoint(x - size, y + size * 0.8f))
+            canvas.polygon(points, base)
+            canvas.polyline(points, 1f, OUTLINE, closed = true)
+        }
+    }
+    if (selected) {
+        canvas.rect(x - radius - 2.5f, y - radius - 2.5f, radius * 2f + 5f, radius * 2f + 5f, 0, radius = radius + 2.5f, borderWidth = 1.2f, borderColor = accent)
+    } else if (hovered) {
+        canvas.rect(x - radius - 2f, y - radius - 2f, radius * 2f + 4f, radius * 2f + 4f, 0, radius = radius + 2f, borderWidth = 1f, borderColor = 0x90FFFFFF.toInt())
+    }
+}
+
+private fun drawSection(
+    canvas: UiCanvas,
+    fromX: Float,
+    toX: Float,
+    top: Float,
+    height: Float,
+    color: Int,
+    label: String,
+    detail: String,
+    selected: Boolean,
+    accent: Int,
+) {
+    val left = fromX.coerceAtLeast(AXIS)
+    val right = toX.coerceAtMost(canvas.width)
+    val width = right - left
+    if (width < 1f) return
+    val radius = minOf(4f, width / 2f, height / 2f)
+    val border = if (selected) accent else withAlpha(lighten(color, 0.3f), 0xD0)
+    canvas.rect(
+        left, top, width, height, withAlpha(lighten(color, 0.05f), 0xC8),
+        radius = radius, borderWidth = if (selected) 1.4f else 1f, borderColor = border,
+        gradientTo = withAlpha(darken(color, 0.4f), 0xC8), gradientAngle = 90f,
+    )
+    canvas.rect(left + 1f, top + 1f, width - 2f, minOf(3f, height / 3f), 0x1CFFFFFF, radius = radius)
+    if (fromX >= AXIS && width > 6f) canvas.rect(left + 1.5f, top + 2f, 2f, height - 4f, lighten(color, 0.45f), radius = 1f)
+    val textTop = top + (height - 6.5f) / 2f
+    if (width > 26f) {
+        val detailWidth = canvas.textWidth(detail, 6f)
+        val room = width - 12f
+        val showDetail = detail.isNotEmpty() && room > detailWidth + 30f
+        val title = shorten(label, if (showDetail) room - detailWidth - 8f else room)
+        if (title.isNotEmpty()) canvas.text(title, left + 7f, textTop, 0xF4FFFFFF.toInt(), 6.5f)
+        if (showDetail) canvas.text(detail, right - detailWidth - 6f, textTop + 0.5f, 0xA8FFFFFF.toInt(), 6f)
+    }
+    if (selected) {
+        for (edge in listOf(left + 3f, right - 5f)) {
+            canvas.rect(edge, top + height / 2f - 3f, 1f, 6f, 0xD0FFFFFF.toInt(), radius = 0.5f)
+            canvas.rect(edge + 1.8f, top + height / 2f - 3f, 1f, 6f, 0xD0FFFFFF.toInt(), radius = 0.5f)
+        }
+    }
+}
+
+private fun drawPlayheadLine(canvas: UiCanvas, x: Float, accent: Int) {
+    if (x < AXIS || x > canvas.width) return
+    canvas.line(x, 0f, x, canvas.height, 3f, withAlpha(accent, 0x2C))
+    canvas.line(x, 0f, x, canvas.height, 1.2f, accent)
+}
+
+private fun drawPlayheadBadge(canvas: UiCanvas, x: Float, time: Float, accent: Int, text: Int) {
+    if (x < AXIS - 20f || x > canvas.width + 20f) return
+    val label = fmt(time)
+    val width = canvas.textWidth(label, 6.5f) + 8f
+    val left = (x - width / 2f).coerceIn(AXIS, (canvas.width - width).coerceAtLeast(AXIS))
+    if (x >= AXIS) canvas.line(x, 12f, x, canvas.height, 1.2f, accent)
+    canvas.polygon(listOf(PainterPoint(x - 3.5f, 11f), PainterPoint(x + 3.5f, 11f), PainterPoint(x, 15f)), accent)
+    canvas.rect(left, 1f, width, 11f, accent, radius = 3f, gradientTo = darken(accent, 0.2f), gradientAngle = 90f)
+    canvas.text(label, left + 4f, 3f, text, 6.5f)
 }

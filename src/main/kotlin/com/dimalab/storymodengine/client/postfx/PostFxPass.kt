@@ -53,6 +53,27 @@ object PostFxPass {
         RenderSystem.depthMask(true)
     }
 
+    fun drawRaw(
+        shader: ShaderInstance,
+        framebuffer: Int,
+        width: Int,
+        height: Int,
+        source: Int,
+        setup: (ShaderInstance) -> Unit,
+    ) {
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer)
+        RenderSystem.viewport(0, 0, width, height)
+        RenderSystem.colorMask(true, true, true, true)
+        RenderSystem.disableBlend()
+        RenderSystem.disableDepthTest()
+        RenderSystem.depthMask(false)
+        RenderSystem.setShaderTexture(0, source)
+        RenderSystem.setShader { shader }
+        setup(shader)
+        quad()
+        RenderSystem.depthMask(true)
+    }
+
     fun sizeOf(target: RenderTarget): FloatArray =
         floatArrayOf(target.width.toFloat().coerceAtLeast(1f), target.height.toFloat().coerceAtLeast(1f))
 

@@ -36,6 +36,14 @@ public final class CutsceneClipApplier {
         applyPostFx(timeline.postFx(), tick);
     }
 
+    public static void applyTime(EnvironmentTrack track, int tick, float partialTick) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || track == null || !environmentActive || !track.hasTime()) {
+            return;
+        }
+        level.setDayTime(track.timeAt(tick, partialTick));
+    }
+
     public static void applyEnvironment(EnvironmentTrack track, int tick, float partialTick, boolean instantWeather) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || track == null || track.isEmpty()) {

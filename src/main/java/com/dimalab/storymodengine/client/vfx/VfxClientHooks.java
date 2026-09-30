@@ -85,6 +85,17 @@ public final class VfxClientHooks {
         ModelPoses.clear();
     }
 
+    private static int focusMode(CommandContext<CommandSourceStack> context, com.dimalab.storymodengine.client.postfx.FocusDebug mode) {
+        com.dimalab.storymodengine.client.postfx.PostFxStack.INSTANCE.setFocusMode(mode);
+        com.dimalab.storymodengine.client.postfx.PostFxStack.INSTANCE.rearmFocusProbe();
+        reply(context, "Фокус, режим отладки: " + switch (mode) {
+            case NORMAL -> "обычный";
+            case NO_CAPTURE -> "без копии глубины";
+            case NO_DRAW -> "копия глубины есть, проход размытия пропущен";
+        });
+        return 1;
+    }
+
     private static int playPreset(CommandContext<CommandSourceStack> context, float seconds) {
         String name = StringArgumentType.getString(context, "preset");
         com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setEnabled(true);
@@ -117,6 +128,21 @@ public final class VfxClientHooks {
                             reply(context, "Постобработка включена");
                             return 1;
                         }))
+                        .then(Commands.literal("hud")
+                                .then(Commands.literal("show").executes(context -> {
+                                    com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setHideHud(false);
+                                    reply(context, "Интерфейс игры показывается вместе с эффектами (пресеты с hideHud: true всё равно скрывают)");
+                                    return 1;
+                                }))
+                                .then(Commands.literal("hide").executes(context -> {
+                                    com.dimalab.storymodengine.client.postfx.PostFxCapabilities.INSTANCE.setHideHud(true);
+                                    reply(context, "Интерфейс игры скрывается во время эффектов (пресеты с hideHud: false всё равно показывают)");
+                                    return 1;
+                                })))
+                        .then(Commands.literal("focus")
+                                .then(Commands.literal("normal").executes(context -> focusMode(context, com.dimalab.storymodengine.client.postfx.FocusDebug.NORMAL)))
+                                .then(Commands.literal("nocapture").executes(context -> focusMode(context, com.dimalab.storymodengine.client.postfx.FocusDebug.NO_CAPTURE)))
+                                .then(Commands.literal("nodraw").executes(context -> focusMode(context, com.dimalab.storymodengine.client.postfx.FocusDebug.NO_DRAW))))
                         .then(Commands.literal("presets").executes(context -> {
                             java.util.List<com.dimalab.storymodengine.client.postfx.PostFxPreset> all =
                                     com.dimalab.storymodengine.client.postfx.PostFxPresets.INSTANCE.all();

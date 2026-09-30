@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import org.lwjgl.opengl.GL11
+import org.lwjgl.opengl.GL14
 
 object PostFxCapabilities {
 
@@ -14,6 +15,8 @@ object PostFxCapabilities {
     var forced: PostFxMode? = null
 
     var passthrough = false
+
+    var hideHud = true
 
     fun mode(): PostFxMode {
         if (!enabled) return PostFxMode.DISABLED
@@ -26,7 +29,7 @@ object PostFxCapabilities {
 
 object PostFxStack {
 
-    const val MAX_ACTIVE = 4
+    const val MAX_ACTIVE = 6
 
     private val producers = ArrayList<Runnable>()
     private val requests = ArrayList<PostFxRequest>()
@@ -45,7 +48,23 @@ object PostFxStack {
     fun collect() {
         beginFrame()
         for (producer in producers) producer.run()
+        updateHud(requests.any { it.hideHud ?: PostFxCapabilities.hideHud })
         dedupe()
+    }
+
+    private const val HUD_OWNER = "sme_postfx"
+
+    var hudHidden = false
+        private set
+
+    private fun updateHud(hide: Boolean) {
+        if (hide == hudHidden) return
+        hudHidden = hide
+        if (hide) {
+            com.dimalab.storymodengine.client.ui.hud.HudSuppression.hideAllExcept(HUD_OWNER, emptyList())
+        } else {
+            com.dimalab.storymodengine.client.ui.hud.HudSuppression.release(HUD_OWNER)
+        }
     }
 
     private fun beginFrame() {
@@ -86,6 +105,8 @@ object PostFxStack {
             (if (PostFxCapabilities.forced != null) " (задан вручную)" else " (авто)") +
             ", пакет шейдеров: " + if (PostFxCapabilities.shaderPack()) "да" else "нет"
         if (PostFxCapabilities.passthrough) lines += "Холостой прогон: сила принудительно 0"
+        lines += "Интерфейс игры во время эффектов: " + (if (PostFxCapabilities.hideHud) "скрывается" else "показывается") +
+            (if (hudHidden) " · сейчас скрыт" else "")
         lines += "Применено в последнем кадре: $lastApplied"
         if (lastReport.isEmpty()) lines += "Запросов не было" else lines += lastReport
         return lines
@@ -106,6 +127,7 @@ object PostFxStack {
         execute(target, partialTick, pending, null)
         RenderSystem.colorMask(true, true, true, true)
         RenderSystem.depthMask(true)
+        restoreState()
         if (scissorWasOn) {
             GlStateManager._enableScissorTest()
             GlStateManager._scissorBox(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3])
@@ -134,6 +156,16 @@ object PostFxStack {
                 continue
             }
             val strength = if (PostFxCapabilities.passthrough) 0f else request.strength.coerceIn(0f, 1f)
+            if (effect.id == LensFocus.EFFECT) {
+                val problem = runDepthOfField(effect, request, target, strength)
+                if (problem != null) {
+                    report += describe(request, problem)
+                    continue
+                }
+                used++
+                report += describe(request, if (PostFxCapabilities.passthrough) "применён вхолостую (сила 0)" else "применён")
+                continue
+            }
             if (effect.shader != null) {
                 if (!runBuiltin(effect, request, target, strength)) {
                     if (missed != null && effect.fallback != PostFxFallbackKind.NONE) missed += request
@@ -163,7 +195,7 @@ object PostFxStack {
             lastReport = report
             lastApplied = used
             for (line in report) {
-                if (announced.add(line.substringBefore(" сила"))) {
+                if (announced.add(line.substringBefore(" сила") + " — " + line.substringAfterLast(" — "))) {
                     EngineLog.channel("PostFx").info(line)
                 }
             }
@@ -226,6 +258,70 @@ object PostFxStack {
         return true
     }
 
+    var lastFocus = 0f
+        private set
+
+    private fun runDepthOfField(effect: PostFxEffect, request: PostFxRequest, target: RenderTarget, strength: Float): String? {
+        DepthCapture.demand()
+        val depth = DepthCapture.texture(target.width, target.height) ?: return "нет кадра глубины (ждём следующий кадр)"
+        val shader = PostFxShaders.get("dof") ?: return "шейдер не загружен"
+        fun value(key: String): Float = (request.params[key] ?: effect.param(key)?.default ?: floatArrayOf(0f))[0]
+        val focus = if (value("auto") >= 0.5f) AutoFocus.distance(value("speed")) else value("focus")
+        lastFocus = focus.coerceAtLeast(0.1f)
+        val radius = value("radius") * strength * (target.height / 1080f).coerceAtLeast(0.5f)
+        if (radius < 0.5f) return null
+        if (focusMode == FocusDebug.NO_DRAW) return "проход пропущен (режим отладки nodraw)"
+        val source = PostFxPass.capture(target) ?: return "копия кадра не создана"
+        val size = PostFxPass.sizeOf(target)
+        if (dofProbeDelay > 0) dofProbeDelay--
+        val measure = dofProbe && dofProbeDelay == 0
+        val before = if (measure) PostFxPass.samplePixels(target) else ""
+        val copy = if (measure) PostFxPass.samplePixels(source) else ""
+        val errorBefore = if (measure) GL11.glGetError() else 0
+        PostFxPass.draw(shader, target, source.colorTextureId, depth) { instance ->
+            instance.getUniform("SmeSize")?.set(size[0], size[1])
+            instance.getUniform("SmeFocus")?.set(lastFocus)
+            instance.getUniform("SmeRange")?.set(value("range").coerceAtLeast(0f))
+            instance.getUniform("SmeRadius")?.set(radius.coerceAtMost(48f))
+        }
+        if (measure) {
+            dofProbe = false
+            DepthCapture.probeNextWorld()
+            guiProbe = true
+            val errorAfter = GL11.glGetError()
+            EngineLog.channel("PostFx").info(
+                "Замер фокуса: кадр до {} ; копия {} ; после {} ; расстояния {} ; фокус {} зона {} радиус {} размер {}x{} ; текстуры копия {} глубина {} ; GL ошибки до {} после {}",
+                before, copy, PostFxPass.samplePixels(target), DepthCapture.sampleNow(), lastFocus, value("range"), radius,
+                size[0], size[1], source.colorTextureId, depth, errorBefore, errorAfter,
+            )
+        }
+        return null
+    }
+
+    private var dofProbe = true
+    private var dofProbeDelay = 20
+
+    var focusMode = FocusDebug.NORMAL
+
+    private var guiProbe = false
+
+    fun probeAfterGui(stage: String) {
+        if (!guiProbe) return
+        if (stage == "конец кадра") guiProbe = false
+        val target = net.minecraft.client.Minecraft.getInstance().mainRenderTarget
+        EngineLog.channel("PostFx").info(
+            "Замер фокуса, {}: {} ; смешивание {}, функция src {} dst {}, слоты текстур {} {} {}",
+            stage, PostFxPass.samplePixels(target), GL11.glIsEnabled(GL11.GL_BLEND),
+            GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),
+            RenderSystem.getShaderTexture(0), RenderSystem.getShaderTexture(1), RenderSystem.getShaderTexture(2),
+        )
+    }
+
+    fun rearmFocusProbe() {
+        dofProbe = true
+        dofProbeDelay = 20
+    }
+
     private fun describe(request: PostFxRequest, outcome: String): String {
         val params = request.params.entries.joinToString(", ") { (key, value) ->
             key + "=" + value.joinToString("/") { String.format("%.2f", it) }
@@ -245,7 +341,27 @@ object PostFxStack {
     private val scissorBox = IntArray(4)
     private var scissorWasOn = false
 
+    private val savedProjection = org.joml.Matrix4f()
+    private var savedSorting: com.mojang.blaze3d.vertex.VertexSorting? = null
+    private var depthWasOn = false
+
+    private val guard = GlStateGuard()
+
+    private fun saveState() {
+        guard.save()
+        savedProjection.set(RenderSystem.getProjectionMatrix())
+        savedSorting = RenderSystem.getVertexSorting()
+        depthWasOn = GL11.glIsEnabled(GL11.GL_DEPTH_TEST)
+    }
+
+    private fun restoreState() {
+        RenderSystem.setProjectionMatrix(org.joml.Matrix4f(savedProjection), savedSorting ?: com.mojang.blaze3d.vertex.VertexSorting.ORTHOGRAPHIC_Z)
+        if (depthWasOn) RenderSystem.enableDepthTest() else RenderSystem.disableDepthTest()
+        guard.restore()
+    }
+
     private fun prepare() {
+        saveState()
         scissorWasOn = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST)
         if (scissorWasOn) {
             GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, scissorBox)
@@ -268,5 +384,6 @@ object PostFxStack {
         }
         target.bindWrite(true)
         RenderSystem.viewport(0, 0, target.width, target.height)
+        restoreState()
     }
 }

@@ -126,9 +126,20 @@ object PostFxRegistry {
         ),
     )
 
+    val DEPTH_OF_FIELD = PostFxEffect(
+        "depth_of_field", "Фокус (глубина резкости)", "dof", null,
+        listOf(
+            float("focus", "SmeFocus", "Дистанция фокуса, блоков", 8f, 0.1f, 256f),
+            float("range", "SmeRange", "Зона резкости, блоков", 1.5f, 0f, 64f),
+            float("radius", "SmeRadius", "Сила размытия, пикс.", 16f, 1f, 32f),
+            float("auto", "SmeAuto", "Автофокус (0 — выкл, 1 — вкл)", 0f, 0f, 1f),
+            float("speed", "SmeSpeed", "Скорость автофокуса", 5f, 0.5f, 20f),
+        ),
+    )
+
     private val builtins = listOf(
         FILL, VIGNETTE, FLASH, BLUR, CHROMATIC, GRADE, DISTORT, RADIAL,
-        GLITCH, TINT, GRAIN, SCANLINES, PIXELATE, INVERT, LETTERBOX,
+        GLITCH, TINT, GRAIN, SCANLINES, PIXELATE, INVERT, LETTERBOX, DEPTH_OF_FIELD,
     )
 
     private val discovered = LinkedHashMap<String, PostFxEffect>()

@@ -104,6 +104,7 @@ public final class ClientCutscenePlayer {
         ClientCinematicHud.clearFade();
         VfxCueApplier.clear(false);
         CutsceneClipApplier.restore();
+        com.dimalab.storymodengine.client.postfx.LensFocus.INSTANCE.release(LENS_OWNER);
         lastSubtitle = null;
         currentShot = null;
         enteringFromShot = null;
@@ -334,8 +335,22 @@ public final class ClientCutscenePlayer {
             return;
         }
         float partialTick = Minecraft.getInstance().getFrameTime();
+        int frameTick = Math.max(0, runtime.instance().currentTick() - 1);
+        Timeline frameTimeline = runtime.instance().definition().timeline();
+        CutsceneClipApplier.applyTime(frameTimeline.environment(), frameTick, partialTick);
+        com.dimalab.storymodengine.client.postfx.LensFocus.INSTANCE.set(LENS_OWNER, focusAt(frameTimeline, frameTick, partialTick));
         lastFov = CAMERA.renderFrame(partialTick);
         lastRoll = CAMERA.roll(partialTick);
+    }
+
+    private static final String LENS_OWNER = "cutscene";
+
+    public static com.dimalab.storymodengine.common.cinematic.curve.FocusState focusAt(Timeline timeline, int tick, float partialTick) {
+        Shot shot = timeline.activeShot(tick);
+        if (shot == null || !(shot.camera() instanceof com.dimalab.storymodengine.common.cinematic.curve.CurveCameraTrack track)) {
+            return null;
+        }
+        return track.focusAt((tick + partialTick) / com.dimalab.storymodengine.common.cinematic.curve.CurveCameraTrack.TICKS_PER_SECOND);
     }
 
     @SubscribeEvent

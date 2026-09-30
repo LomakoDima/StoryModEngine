@@ -91,19 +91,23 @@ object StoryDomain : SmeReloadDomain {
     private const val CUTSCENES = "storymodengine/cutscenes/"
 
     override fun accepts(change: SmeChange): Boolean {
-        if (change.packType != PackType.SERVER_DATA || !change.id.path.endsWith(".json")) {
-            return false
-        }
+        if (change.packType != PackType.SERVER_DATA) return false
         val path = change.id.path
+        if (path.startsWith(CUTSCENES) && com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.isContainerPath(path)) return true
+        if (!path.endsWith(".json")) return false
         return path.startsWith(DIALOGUES) || path.startsWith(QUESTS) || path.startsWith(CUTSCENES)
     }
 
     override fun apply(change: SmeChange): SmeApply {
+        if (change.id.path.startsWith(CUTSCENES) && com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.isContainerPath(change.id.path)) {
+            return applyContainer(change)
+        }
         if (change.deleted) {
             if (!change.id.path.startsWith(CUTSCENES)) return SmeApply.NEEDS_FULL
             val id = trimmed(change, CUTSCENES)
             CutsceneRegistry.unregister(id)
             com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.remove(id)
+            com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.removeFile(change.id)
             com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, null)
             return SmeApply.APPLIED
         }
@@ -122,10 +126,54 @@ object StoryDomain : SmeReloadDomain {
                 val id = trimmed(change, CUTSCENES)
                 CutsceneRegistry.register(CutsceneJsonLoader.parse(id, json))
                 com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.put(id, json)
+                com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.putFile(change.id, listOf(id), null)
                 com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, json)
                 SmeApply.APPLIED
             }
             else -> SmeApply.NOT_MINE
+        }
+    }
+
+    private fun applyContainer(change: SmeChange): SmeApply {
+        val previous = com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.idsOf(change.id)
+        if (change.deleted) {
+            for (id in com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.removeFile(change.id)) {
+                CutsceneRegistry.unregister(id)
+                com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.remove(id)
+                com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, null)
+            }
+            return SmeApply.APPLIED
+        }
+        val container = readContainer(change) ?: return SmeApply.FAILED
+        val entries = com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.entries(change.id, container.root)
+        val definitions = entries.map { (id, json) -> Triple(id, json, CutsceneJsonLoader.parse(id, json)) }
+        for (id in previous) {
+            if (id in entries.keys) continue
+            CutsceneRegistry.unregister(id)
+            com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.remove(id)
+            com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, null)
+        }
+        for ((id, json, definition) in definitions) {
+            CutsceneRegistry.register(definition)
+            com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.put(id, json)
+            com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, json)
+        }
+        com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.putFile(change.id, entries.keys.toList(), container)
+        return SmeApply.APPLIED
+    }
+
+    private fun readContainer(change: SmeChange): com.dimalab.storymodengine.common.cinematic.format.SmeCutsceneFile? {
+        when (val payload = change.payload) {
+            is com.dimalab.storymodengine.common.cinematic.format.SmeCutsceneFile -> return payload
+            is JsonObject -> return com.dimalab.storymodengine.common.cinematic.format.SmeCutsceneFile(payload)
+            is ByteArray -> return com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.decode(payload)
+        }
+        val path = change.path ?: return null
+        return try {
+            com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.decode(java.nio.file.Files.readAllBytes(path))
+        } catch (e: Exception) {
+            EngineLog.channel("Runtime").warn("Не удалось прочитать {}: {}", change.id, e.toString())
+            null
         }
     }
 

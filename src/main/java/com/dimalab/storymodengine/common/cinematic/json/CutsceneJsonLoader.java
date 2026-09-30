@@ -7,13 +7,16 @@ import com.dimalab.storymodengine.common.cinematic.binding.LookAt;
 import com.dimalab.storymodengine.common.cinematic.registry.CutsceneRegistry;
 import com.dimalab.storymodengine.common.cinematic.state.Subtitle;
 import com.dimalab.storymodengine.common.logging.EngineLog;
-import com.google.gson.Gson;
+import com.dimalab.storymodengine.common.cinematic.format.SmeCutscene;
+import com.dimalab.storymodengine.common.cinematic.format.SmeCutsceneFile;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import com.dimalab.storymodengine.common.cinematic.track.VfxTrack;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.GsonHelper;
@@ -25,29 +28,70 @@ import com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin;
 import com.dimalab.storymodengine.common.cinematic.curve.CurveCameraTrack;
 import com.dimalab.storymodengine.common.cinematic.curve.CurveJson;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.pos;
 import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot;
 
-public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
+public final class CutsceneJsonLoader extends SimplePreparableReloadListener<CutsceneJsonLoader.Prepared> {
 
     private static final float TICKS_PER_SECOND = 20f;
+    private static final String FOLDER = SmeCutscene.FOLDER;
+
+    public static final class Prepared {
+        final Map<ResourceLocation, JsonObject> sources = new LinkedHashMap<>();
+        final Map<ResourceLocation, List<ResourceLocation>> files = new LinkedHashMap<>();
+        final Map<ResourceLocation, SmeCutsceneFile> containers = new LinkedHashMap<>();
+    }
 
     public CutsceneJsonLoader() {
-        super(new Gson(), "storymodengine/cutscenes");
     }
 
     @Override
-    protected void apply(Map<ResourceLocation, JsonElement> resources, ResourceManager resourceManager, ProfilerFiller profiler) {
+    protected Prepared prepare(ResourceManager resourceManager, ProfilerFiller profiler) {
+        Prepared prepared = new Prepared();
+        Map<ResourceLocation, Resource> found = resourceManager.listResources(FOLDER,
+                location -> location.getPath().endsWith(".json") || SmeCutscene.isContainerPath(location.getPath()));
+        List<ResourceLocation> ordered = new ArrayList<>(found.keySet());
+        ordered.sort(Comparator.comparing((ResourceLocation location) -> SmeCutscene.isContainerPath(location.getPath()))
+                .thenComparing(ResourceLocation::toString));
+        for (ResourceLocation file : ordered) {
+            try (InputStream input = found.get(file).open()) {
+                byte[] bytes = input.readAllBytes();
+                if (SmeCutscene.isContainerPath(file.getPath())) {
+                    SmeCutsceneFile container = SmeCutscene.decode(bytes);
+                    Map<ResourceLocation, JsonObject> entries = SmeCutscene.entries(file, container.root);
+                    prepared.sources.putAll(entries);
+                    prepared.files.put(file, new ArrayList<>(entries.keySet()));
+                    prepared.containers.put(file, container);
+                } else {
+                    JsonObject json = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
+                    ResourceLocation id = SmeCutscene.baseId(file);
+                    prepared.sources.put(id, json);
+                    prepared.files.put(file, List.of(id));
+                }
+            } catch (Exception e) {
+                EngineLog.channel("Cinematic").error("Failed to read cutscene file '" + file + "' — skipping", e);
+            }
+        }
+        return prepared;
+    }
+
+    @Override
+    protected void apply(Prepared prepared, ResourceManager resourceManager, ProfilerFiller profiler) {
         int loaded = 0;
         Map<ResourceLocation, JsonObject> sources = new LinkedHashMap<>();
-        for (Map.Entry<ResourceLocation, JsonElement> entry : resources.entrySet()) {
+        for (Map.Entry<ResourceLocation, JsonObject> entry : prepared.sources.entrySet()) {
             ResourceLocation id = entry.getKey();
             try {
-                JsonObject json = entry.getValue().getAsJsonObject();
+                JsonObject json = entry.getValue();
                 CutsceneDefinition definition = parse(id, json);
                 CutsceneRegistry.register(definition);
                 sources.put(id, json);
@@ -56,9 +100,10 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
                 EngineLog.channel("Cinematic").error("Failed to parse cutscene '" + id + "' — skipping", e);
             }
         }
-        CutsceneSources.replaceAll(sources);
+        CutsceneSources.replaceAll(sources, prepared.files, prepared.containers);
         com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcastAll();
-        EngineLog.channel("Cinematic").info("[JSON] Loaded {} cutscene(s) from data packs", loaded);
+        EngineLog.channel("Cinematic").info("Loaded {} cutscene(s) from {} file(s), {} of them .{}",
+                loaded, prepared.files.size(), prepared.containers.size(), SmeCutscene.EXTENSION);
     }
 
     private static boolean hasNonNull(JsonObject o, String key) {
@@ -212,7 +257,8 @@ public final class CutsceneJsonLoader extends SimpleJsonResourceReloadListener {
                 CurveJson.channel(translation, "x"), CurveJson.channel(translation, "y"), CurveJson.channel(translation, "z"),
                 CurveJson.channel(rotation, "pitch"), CurveJson.channel(rotation, "yaw"), CurveJson.channel(rotation, "roll"),
                 CurveJson.channel(camera.get("fov"), false),
-                lookAt));
+                lookAt,
+                com.dimalab.storymodengine.common.cinematic.curve.CurveFocus.parse(camera.get("focus"))));
     }
 
     private static int ticks(JsonObject o, String key, boolean seconds) {

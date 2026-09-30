@@ -11,6 +11,8 @@ import com.dimalab.storymodengine.client.editor.assets.AssetEntry
 import com.dimalab.storymodengine.client.editor.assets.AssetIndex
 import com.dimalab.storymodengine.common.cinematic.CutsceneDefinition
 import com.dimalab.storymodengine.common.cinematic.anchor.CutsceneFrame
+import com.dimalab.storymodengine.common.cinematic.format.SmeCutscene
+import com.dimalab.storymodengine.common.cinematic.format.SmeCutsceneFile
 import com.dimalab.storymodengine.common.cinematic.json.CutsceneJsonLoader
 import com.dimalab.storymodengine.common.runtime.SmeChange
 import com.dimalab.storymodengine.common.runtime.SmeLiveOwner
@@ -18,12 +20,26 @@ import com.dimalab.storymodengine.common.runtime.SmeLiveSession
 import com.dimalab.storymodengine.common.runtime.SmeRuntime
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.PackType
 import java.util.Locale
 
 class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
 
-    var root: JsonObject = JsonObject()
+    val container: Boolean = CutsceneCatalog.isContainer(entry.id)
+
+    var file: JsonObject = JsonObject()
+        private set
+
+    var editorState: JsonObject = JsonObject()
+        private set
+
+    val thumbnails = LinkedHashMap<String, ByteArray>()
+
+    var thumbnailRevision by mutableStateOf(0)
+        private set
+
+    var current by mutableStateOf(SmeCutscene.MAIN)
         private set
 
     var compiled by mutableStateOf<CutsceneDefinition?>(null)
@@ -32,13 +48,32 @@ class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
     var problem by mutableStateOf<String?>(null)
         private set
 
+    var beforeWrite: (() -> Unit)? = null
+
     val history = DocumentHistory()
 
     private var committed = JsonObject()
-    private var shipped: JsonObject? = null
+    private var shipped: SmeCutsceneFile? = null
     private var fresh = false
 
-    val cutsceneId get() = CutsceneCatalog.cutsceneId(entry.id)
+    val root: JsonObject
+        get() {
+            val cutscenes = SmeCutscene.cutscenes(file)
+            cutscenes.get(current)?.takeIf { it.isJsonObject }?.asJsonObject?.let { return it }
+            val first = cutscenes.keySet().firstOrNull()
+            if (first != null) {
+                current = first
+                return cutscenes.get(first).asJsonObject
+            }
+            val created = CutsceneJson.template(CutsceneJson.defaultOrigin())
+            cutscenes.add(SmeCutscene.MAIN, created)
+            current = SmeCutscene.MAIN
+            return created
+        }
+
+    val names: List<String> get() = SmeCutscene.names(file)
+
+    val cutsceneId: ResourceLocation get() = SmeCutscene.idOf(entry.id, current)
 
     val version: Int get() = root.get("version")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1
 
@@ -59,6 +94,8 @@ class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
 
     override fun info(): List<Pair<String, String>> = listOf(
         "ID" to cutsceneId.toString(),
+        "Файл" to if (container) ".${SmeCutscene.EXTENSION}" else ".json",
+        "Катсцен в файле" to names.size.toString(),
         "Формат" to "v$version",
         "Длина" to String.format(Locale.ROOT, "%.2f с", CutsceneJson.duration(root)),
         "Кадров" to CutsceneJson.shots(root).size.toString(),
@@ -66,30 +103,128 @@ class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
     )
 
     override fun read() {
-        val project = CutsceneCatalog.projectSource(entry.id)
-        val loaded = CutsceneCatalog.loadedSource(entry.id)
-        if (shipped == null && project == null) shipped = loaded
         val pending = CutsceneDrafts.take(entry.id)
         fresh = pending != null
-        root = pending ?: project ?: loaded ?: CutsceneJson.template(CutsceneJson.defaultOrigin())
-        committed = root.deepCopy()
+        thumbnails.clear()
+        if (container) {
+            val project = CutsceneCatalog.projectContainer(entry.id)
+            val loaded = if (project == null) CutsceneCatalog.loadedContainer(entry.id) else null
+            if (shipped == null && project == null && loaded != null) shipped = copy(loaded)
+            val source = pending?.let { SmeCutsceneFile(it) } ?: project ?: loaded?.let { copy(it) }
+                ?: SmeCutsceneFile(SmeCutscene.wrap(SmeCutscene.MAIN, CutsceneJson.template(CutsceneJson.defaultOrigin())))
+            file = source.root.deepCopy()
+            editorState = source.editor.deepCopy()
+            thumbnails.putAll(source.thumbnails)
+        } else {
+            val project = CutsceneCatalog.projectSource(entry.id)
+            val loaded = if (project == null) CutsceneCatalog.loadedSource(entry.id) else null
+            if (shipped == null && project == null && loaded != null) shipped = SmeCutsceneFile(SmeCutscene.wrap(SmeCutscene.MAIN, loaded))
+            val json = pending?.let { SmeCutscene.resolved(it, SmeCutscene.names(it).firstOrNull() ?: SmeCutscene.MAIN) }
+                ?: project ?: loaded ?: CutsceneJson.template(CutsceneJson.defaultOrigin())
+            file = SmeCutscene.wrap(SmeCutscene.MAIN, json)
+            editorState = JsonObject()
+        }
+        if (current !in names) current = names.firstOrNull() ?: SmeCutscene.MAIN
+        migrateCameraBindings()
+        thumbnailRevision++
+        committed = file.deepCopy()
         history.reset()
         recompile()
     }
 
+    private fun copy(source: SmeCutsceneFile): SmeCutsceneFile =
+        SmeCutsceneFile(source.root.deepCopy(), source.editor.deepCopy(), LinkedHashMap(source.thumbnails), source.dependencies.deepCopy())
+
+    private fun migrateCameraBindings() {
+        for (name in names) {
+            val cutscene = SmeCutscene.cutscenes(file).get(name)?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            for ((index, shot) in CutsceneJson.shots(cutscene).withIndex()) {
+                val block = shot.get("editor")?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                val camera = block.get("camera")?.takeIf { it.isJsonPrimitive }?.asString
+                if (camera != null) CutsceneJson.child(cutsceneState(name), "cameras").addProperty(index.toString(), camera)
+                shot.remove("editor")
+            }
+        }
+    }
+
     override fun write() {
-        ProjectPack.writeData(entry.id, root)
+        beforeWrite?.invoke()
+        if (container) {
+            ProjectPack.writeDataBytes(entry.id, SmeCutscene.encode(SmeCutsceneFile(file, editorState, thumbnails)))
+        } else {
+            ProjectPack.writeData(entry.id, root)
+        }
         if (fresh) {
             fresh = false
             AssetIndex.invalidate()
         }
+        CutsceneThumbnails.invalidate(entry.id)
     }
 
-    fun frame(): CutsceneFrame = CutsceneJson.origin(root).frame()
+    fun cutsceneState(name: String = current): JsonObject =
+        CutsceneJson.child(CutsceneJson.child(editorState, "cutscenes"), name)
+
+    fun stateChanged() = changed()
+
+    fun thumbnail(name: String = current): ByteArray? = thumbnails[name] ?: thumbnails.values.firstOrNull()
+
+    fun setThumbnail(png: ByteArray) {
+        thumbnails[current] = png
+        thumbnailRevision++
+        changed()
+    }
+
+    fun select(name: String) {
+        if (name == current || name !in names) return
+        current = name
+        touch()
+        recompile()
+    }
+
+    fun addCutscene(): String? {
+        if (!container) return null
+        var index = names.size + 1
+        var name = "part$index"
+        while (name in names) name = "part${++index}"
+        val origin = CutsceneJson.origin(root)
+        SmeCutscene.cutscenes(file).add(name, CutsceneJson.template(origin))
+        current = name
+        edited()
+        return name
+    }
+
+    fun renameCutscene(from: String, raw: String): Boolean {
+        val to = sanitizeName(raw)
+        if (to.isEmpty() || to == from || to in names || from !in names) return false
+        val cutscenes = SmeCutscene.cutscenes(file)
+        val rebuilt = JsonObject()
+        for (name in cutscenes.keySet().toList()) rebuilt.add(if (name == from) to else name, cutscenes.get(name))
+        file.add("cutscenes", rebuilt)
+        val states = CutsceneJson.child(editorState, "cutscenes")
+        states.get(from)?.let {
+            states.remove(from)
+            states.add(to, it)
+        }
+        thumbnails.remove(from)?.let { thumbnails[to] = it }
+        if (current == from) current = to
+        edited()
+        return true
+    }
+
+    fun removeCutscene(name: String) {
+        if (names.size <= 1 || name !in names) return
+        SmeCutscene.cutscenes(file).remove(name)
+        CutsceneJson.child(editorState, "cutscenes").remove(name)
+        thumbnails.remove(name)
+        if (current == name) current = names.first()
+        edited()
+    }
+
+    fun frame(): CutsceneFrame = CutsceneJson.origin(SmeCutscene.resolved(file, current) ?: root).frame()
 
     fun edited(merge: String? = null) {
         history.record(committed, merge)
-        committed = root.deepCopy()
+        committed = file.deepCopy()
         changed()
         recompile()
         publishLive()
@@ -97,29 +232,30 @@ class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
 
     fun convertToV2() {
         if (version >= 2) return
-        root = CutsceneConvert.toV2(root)
+        SmeCutscene.cutscenes(file).add(current, CutsceneConvert.toV2(root))
         edited()
     }
 
     fun beginGesture() = history.beginGesture(committed)
 
-    fun endGesture() = history.endGesture(root)
+    fun endGesture() = history.endGesture(file)
 
     fun undo(): Boolean {
-        val previous = history.undo(root) ?: return false
+        val previous = history.undo(file) ?: return false
         replace(previous)
         return true
     }
 
     fun redo(): Boolean {
-        val next = history.redo(root) ?: return false
+        val next = history.redo(file) ?: return false
         replace(next)
         return true
     }
 
     private fun replace(next: JsonObject) {
-        root = next
-        committed = root.deepCopy()
+        file = next
+        if (current !in names) current = names.firstOrNull() ?: SmeCutscene.MAIN
+        committed = file.deepCopy()
         changed()
         recompile()
         publishLive()
@@ -127,7 +263,7 @@ class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
 
     private fun recompile() {
         try {
-            compiled = CutsceneJsonLoader.parse(cutsceneId, root)
+            compiled = CutsceneJsonLoader.parse(cutsceneId, SmeCutscene.resolved(file, current) ?: root)
             problem = null
         } catch (e: Exception) {
             compiled = null
@@ -138,7 +274,8 @@ class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
     private fun publishLive() {
         if (!editable || compiled == null) return
         SmeLiveSession.claim(entry.id, this)
-        SmeRuntime.notify(SmeChange(entry.id, PackType.SERVER_DATA, payload = root.deepCopy(), live = true))
+        val payload: Any = if (container) SmeCutsceneFile(file.deepCopy()) else root.deepCopy()
+        SmeRuntime.notify(SmeChange(entry.id, PackType.SERVER_DATA, payload = payload, live = true))
     }
 
     override val liveTitle: String get() = title
@@ -148,8 +285,17 @@ class CutsceneDocument(entry: AssetEntry) : AssetDocument(entry), SmeLiveOwner {
     }
 
     override fun restoreFromDisk() {
-        val onDisk = ProjectPack.readData(entry.id) ?: shipped
-        SmeRuntime.notify(SmeChange(entry.id, PackType.SERVER_DATA, payload = onDisk?.deepCopy(), deleted = onDisk == null))
+        val onDisk: Any? = if (container) {
+            CutsceneCatalog.projectContainer(entry.id) ?: shipped
+        } else {
+            ProjectPack.readData(entry.id) ?: shipped?.let { SmeCutscene.resolved(it.root, SmeCutscene.MAIN) }
+        }
+        SmeRuntime.notify(SmeChange(entry.id, PackType.SERVER_DATA, payload = onDisk, deleted = onDisk == null))
+    }
+
+    companion object {
+        fun sanitizeName(raw: String): String =
+            raw.trim().lowercase(Locale.ROOT).map { if (it.isLetterOrDigit() || it == '_') it else '_' }.joinToString("").trim('_')
     }
 }
 

@@ -28,6 +28,7 @@ object CutsceneEditing {
 
     const val PANEL = "sequencer"
     const val TICKS_PER_SECOND = 20f
+    private const val LENS_OWNER = "cutscene_editor"
 
     var document by mutableStateOf<CutsceneDocument?>(null)
         private set
@@ -65,7 +66,12 @@ object CutsceneEditing {
             return
         }
         document = opened
-        session = CutsceneSession(opened).also { it.load() }
+        val created = CutsceneSession(opened).also { it.load() }
+        session = created
+        opened.beforeWrite = {
+            created.exportState()
+            if (lookThrough) CutsceneThumbnails.capture()?.let { png -> opened.thumbnails[opened.current] = png }
+        }
         playing = false
         showPanel()
         EngineLog.channel("Editor").info("Катсцена {} открыта в секвенсере", opened.cutsceneId)
@@ -148,6 +154,7 @@ object CutsceneEditing {
         } else {
             lookThrough = false
             ClientCutscenePlayer.editorViewEnd()
+            com.dimalab.storymodengine.client.postfx.LensFocus.release(LENS_OWNER)
         }
     }
 
@@ -155,6 +162,7 @@ object CutsceneEditing {
         val current = session
         if (current == null || !EditorViewport.isOpen) {
             if (lookThrough) changeLookThrough(false)
+            com.dimalab.storymodengine.client.postfx.LensFocus.release(LENS_OWNER)
             playing = false
             lastNanos = 0L
             endPreview()
@@ -186,7 +194,12 @@ object CutsceneEditing {
                 return
             }
             val state = stateAt(timeline.currentTime)
-            if (state == null) changeLookThrough(false) else ClientCutscenePlayer.editorView(state)
+            if (state == null) {
+                changeLookThrough(false)
+            } else {
+                ClientCutscenePlayer.editorView(state)
+                com.dimalab.storymodengine.client.postfx.LensFocus.set(LENS_OWNER, focusAt(timeline.currentTime))
+            }
         }
     }
 
@@ -243,6 +256,13 @@ object CutsceneEditing {
         val ticks = seconds.coerceAtLeast(0f) * TICKS_PER_SECOND
         val tick = floor(ticks).toInt()
         return CutsceneCameraEvaluator.evaluate(definition.timeline(), ctx, tick, ticks - tick)
+    }
+
+    fun focusAt(seconds: Float): com.dimalab.storymodengine.common.cinematic.curve.FocusState? {
+        val definition = document?.compiled ?: return null
+        val ticks = seconds.coerceAtLeast(0f) * TICKS_PER_SECOND
+        val tick = floor(ticks).toInt()
+        return ClientCutscenePlayer.focusAt(definition.timeline(), tick, ticks - tick)
     }
 
     fun fadeAt(seconds: Float): Float {
@@ -340,6 +360,93 @@ object CutsceneEditing {
         endPreview()
         com.dimalab.storymodengine.client.editor.EditorSession.closeEditor()
         Minecraft.getInstance().player?.connection?.sendCommand("sme cutscene id ${current.cutsceneId}")
+    }
+
+    fun selectCutscene(name: String) {
+        val current = document ?: return
+        if (name == current.current) return
+        session?.exportState()
+        playing = false
+        restartEffects()
+        current.select(name)
+        session?.sync()
+    }
+
+    fun addCutscene() {
+        val current = document ?: return
+        session?.exportState()
+        playing = false
+        restartEffects()
+        current.addCutscene()
+        session?.sync()
+    }
+
+    fun renameCutscene(from: String, to: String): Boolean {
+        val current = document ?: return false
+        session?.exportState()
+        val renamed = current.renameCutscene(from, to)
+        session?.sync()
+        return renamed
+    }
+
+    fun removeCutscene(name: String) {
+        val current = document ?: return
+        playing = false
+        restartEffects()
+        current.removeCutscene(name)
+        session?.sync()
+    }
+
+    fun captureThumbnail() {
+        val current = document ?: return
+        val png = CutsceneThumbnails.capture()
+        if (png == null) {
+            EditorNotifications.error("Нет превью", "Не удалось снять кадр вьюпорта")
+            return
+        }
+        current.setThumbnail(png)
+        EditorNotifications.success("Превью обновлено", "Сохраните катсцену, чтобы записать его в файл")
+    }
+
+    fun convertToContainer() {
+        val current = document ?: return
+        if (current.container) return
+        session?.exportState()
+        val target = CutsceneCatalog.fileId(CutsceneCatalog.cutsceneId(current.entry.id))
+        val file = com.dimalab.storymodengine.common.cinematic.format.SmeCutsceneFile(
+            current.file.deepCopy(), current.editorState.deepCopy(), LinkedHashMap(current.thumbnails),
+        )
+        try {
+            com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.writeDataBytes(
+                target, com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.encode(file),
+            )
+        } catch (e: Exception) {
+            EngineLog.channel("Editor").error("Не удалось записать ${target}", e)
+            return
+        }
+        val source = current.entry.id
+        val hadJson = current.inProject
+        current.revert()
+        close()
+        val runtime = com.dimalab.storymodengine.client.runtime.SmeRuntimeClient
+        if (hadJson) {
+            com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.deleteData(source)
+            runtime.notifyChanged(com.dimalab.storymodengine.common.runtime.SmeChange(source, net.minecraft.server.packs.PackType.SERVER_DATA, deleted = true))
+        }
+        runtime.notifyChanged(
+            com.dimalab.storymodengine.common.runtime.SmeChange(
+                target, net.minecraft.server.packs.PackType.SERVER_DATA,
+                com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.dataFileFor(target),
+            ),
+        )
+        com.dimalab.storymodengine.client.editor.assets.AssetIndex.invalidate()
+        EngineLog.channel("Editor").success("Катсцена {} сохранена в .{}", target, com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.EXTENSION)
+        open(CutsceneCatalog.entry(target))
+    }
+
+    private fun restartEffects() {
+        lastPreviewTick = -1
+        clearEffects()
     }
 
     fun focusedDocument(): CutsceneDocument? =

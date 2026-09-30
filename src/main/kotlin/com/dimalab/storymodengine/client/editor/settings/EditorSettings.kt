@@ -214,6 +214,14 @@ object EditorSettings {
             { com.dimalab.storymodengine.client.postfx.PostFxCapabilities.enabled = it },
             true,
         )
+        list += bool(
+            "postfx.hideHud", "Скрывать интерфейс игры во время эффектов", VFX,
+            "Хотбар, здоровье, прицел и чат прячутся, пока играет эффект экрана; субтитры и HUD движка остаются. " +
+                "Пресет может переопределить это полем hideHud",
+            { com.dimalab.storymodengine.client.postfx.PostFxCapabilities.hideHud },
+            { com.dimalab.storymodengine.client.postfx.PostFxCapabilities.hideHud = it },
+            true,
+        )
         list += choice(
             "postfx.insertion", "Точка врезки постобработки", VFX,
             listOf(
