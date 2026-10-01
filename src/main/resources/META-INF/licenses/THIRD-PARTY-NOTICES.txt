@@ -1,0 +1,21 @@
+StoryModEngine bundles the following third-party components for video playback.
+
+FFmpeg 8.0.1
+  Copyright (c) the FFmpeg developers
+  https://ffmpeg.org
+  Licensed under the GNU Lesser General Public License, version 2.1 or later (LGPL-2.1-or-later).
+  https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+  The bundled binaries are the LGPL builds published by the Bytedeco project
+  (org.bytedeco:ffmpeg:8.0.1-1.5.13, without the "-gpl" classifier). They contain no GPL-only components.
+  Corresponding source code: https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz
+  Build scripts: https://github.com/bytedeco/javacpp-presets/tree/1.5.13/ffmpeg
+  The libraries are loaded dynamically. At runtime they are extracted into the JavaCPP cache directory
+  (by default ~/.javacpp/cache) and may be replaced there with modified builds of the same version.
+
+JavaCPP 1.5.13 and JavaCPP Presets for FFmpeg 8.0.1-1.5.13
+  Copyright (c) Samuel Audet and the Bytedeco contributors
+  https://github.com/bytedeco/javacpp
+  https://github.com/bytedeco/javacpp-presets
+  Licensed under the Apache License, Version 2.0, or alternatively the GNU General Public License,
+  version 2 with the Classpath Exception. StoryModEngine uses them under the Apache License, Version 2.0.
+  https://www.apache.org/licenses/LICENSE-2.0

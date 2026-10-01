@@ -41,12 +41,29 @@ public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
 
     @Override
     public boolean shouldRender(SmeActorEntity entity, Frustum frustum, double x, double y, double z) {
-        return markersVisible() && !EditorSceneState.INSTANCE.isHidden(entity) && super.shouldRender(entity, frustum, x, y, z);
+        if (EditorSceneState.INSTANCE.isHidden(entity)) {
+            return false;
+        }
+        if (entity.kind() == ActorKind.VIDEO && com.dimalab.storymodengine.client.video.ActorVideo.texture(entity) != null) {
+            double half = entity.propDouble("width") / 2.0 + 0.5;
+            double height = com.dimalab.storymodengine.client.video.ActorVideo.screenHeight(entity, com.dimalab.storymodengine.client.video.ActorVideo.playerOf(entity)) + 0.5;
+            AABB screen = new AABB(entity.getX() - half, entity.getY() - 0.5, entity.getZ() - half, entity.getX() + half, entity.getY() + height, entity.getZ() + half);
+            if (frustum.isVisible(screen)) {
+                return true;
+            }
+        }
+        return markersVisible() && super.shouldRender(entity, frustum, x, y, z);
     }
 
     @Override
     public void render(SmeActorEntity entity, float entityYaw, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
-        if (!markersVisible() || EditorSceneState.INSTANCE.isHidden(entity)) {
+        if (EditorSceneState.INSTANCE.isHidden(entity)) {
+            return;
+        }
+        if (entity.kind() == ActorKind.VIDEO) {
+            renderScreen(entity, poseStack, buffers, packedLight);
+        }
+        if (!markersVisible()) {
             return;
         }
         ActorKind kind = entity.kind();
@@ -61,6 +78,30 @@ public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
             vfxHelpers(entity, selected, poseStack, buffers.getBuffer(RenderType.lines()), r, g, b);
         }
         drawIcon(kind, poseStack, buffers, color);
+    }
+
+    private void renderScreen(SmeActorEntity entity, PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+        ResourceLocation texture = com.dimalab.storymodengine.client.video.ActorVideo.texture(entity);
+        if (texture == null) {
+            return;
+        }
+        float halfWidth = (float) (entity.propDouble("width") / 2.0);
+        float height = (float) com.dimalab.storymodengine.client.video.ActorVideo.screenHeight(entity, com.dimalab.storymodengine.client.video.ActorVideo.playerOf(entity));
+        int light = entity.propBool("emissive") ? LightTexture.FULL_BRIGHT : packedLight;
+        RenderType type = entity.propBool("doubleSided") ? RenderType.entityCutoutNoCull(texture) : RenderType.entityCutout(texture);
+        poseStack.pushPose();
+        poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-entity.getYRot()));
+        poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(entity.getXRot()));
+        PoseStack.Pose pose = poseStack.last();
+        Matrix4f matrix = pose.pose();
+        Matrix3f normal = pose.normal();
+        VertexConsumer consumer = buffers.getBuffer(type);
+        int overlay = net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY;
+        consumer.vertex(matrix, -halfWidth, 0f, 0f).color(255, 255, 255, 255).uv(0f, 1f).overlayCoords(overlay).uv2(light).normal(normal, 0f, 0f, 1f).endVertex();
+        consumer.vertex(matrix, halfWidth, 0f, 0f).color(255, 255, 255, 255).uv(1f, 1f).overlayCoords(overlay).uv2(light).normal(normal, 0f, 0f, 1f).endVertex();
+        consumer.vertex(matrix, halfWidth, height, 0f).color(255, 255, 255, 255).uv(1f, 0f).overlayCoords(overlay).uv2(light).normal(normal, 0f, 0f, 1f).endVertex();
+        consumer.vertex(matrix, -halfWidth, height, 0f).color(255, 255, 255, 255).uv(0f, 0f).overlayCoords(overlay).uv2(light).normal(normal, 0f, 0f, 1f).endVertex();
+        poseStack.popPose();
     }
 
     private void drawIcon(ActorKind kind, PoseStack poseStack, MultiBufferSource buffers, int color) {

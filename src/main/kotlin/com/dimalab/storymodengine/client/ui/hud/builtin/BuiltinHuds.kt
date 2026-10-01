@@ -5,6 +5,7 @@ import com.dimalab.storymodengine.client.ui.hud.UiHudDefinition
 internal object BuiltinHuds {
     val all: List<UiHudDefinition> = listOf(
         QuestTrackerHudDefinition,
+        CutsceneVideoHudDefinition,
         SubtitleHudDefinition,
         DialogueHudDefinition,
         QuestToastHudDefinition,

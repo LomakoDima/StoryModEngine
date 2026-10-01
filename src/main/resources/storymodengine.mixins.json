@@ -12,6 +12,7 @@
     "client.LivingEntityRendererMixin",
     "client.LevelRendererAccessor",
     "client.BlendModeAccessor",
+    "client.PathPackResourcesAccessor",
     "client.PostChainAccessor",
     "client.GameRendererPostFxMixin",
     "client.uidesigner.AbstractButtonMixin",

@@ -761,6 +761,27 @@ private fun AssetThumbnail(entry: AssetEntry, size: Float, hovered: Boolean) {
                 Icon(if (playing) "stop" else "play", 7f)
             }
         }
+        AssetKind.VIDEO -> {
+            val source = com.dimalab.storymodengine.client.video.VideoSource.Asset(entry.id)
+            val textureId = com.dimalab.storymodengine.client.video.VideoThumbnails.textureId(source)
+            if (textureId != null) {
+                Canvas(modifier = Modifier.size(UiLength.Px(size), UiLength.Px(size))) {
+                    val imageHeight = (width - 2f) * 9f / 16f
+                    texture(textureId, 1f, (height - imageHeight) / 2f, width - 2f, imageHeight)
+                }
+                com.dimalab.storymodengine.client.video.VideoThumbnails.info(source)?.let { info ->
+                    Text(
+                        com.dimalab.storymodengine.client.video.MediaInfo.formatTime(info.duration),
+                        modifier = Modifier.align(UiAlign.END, UiAlign.END).position(-2f, -2f).padding(2f, 0f)
+                            .borderRadius(2f).background(0xC0000000.toInt()).foreground(0xFFE8E8E8.toInt()).textWrap(false),
+                    )
+                }
+                Icon(entry.kind.icon, 7f, 0xFF8FB8FF.toInt(), modifier = Modifier.align(UiAlign.START, UiAlign.END).position(2f, -2f))
+            } else {
+                val failed = com.dimalab.storymodengine.client.video.VideoThumbnails.failure(source) != null
+                Icon(if (failed) "warning" else entry.kind.icon, size * 0.5f, if (failed) 0xFFE5534B.toInt() else colors.textMuted, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER))
+            }
+        }
         AssetKind.CUTSCENE -> {
             val png = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.forFile(entry.id)
             if (png != null) {
@@ -944,6 +965,14 @@ private fun DetailsPreview(entry: AssetEntry) {
                 AssetPreviews.drawTexture(this, entry, 4f, 4f, width - 8f, height - 8f, if (paused) frame.toInt() else null)
             }
             AssetKind.MODEL -> modelNameOf(entry)?.let { SpinningModel(it, Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) }
+            AssetKind.VIDEO -> com.dimalab.storymodengine.client.ui.Video(
+                entry.id.toString(),
+                autoplay = true,
+                loop = true,
+                muted = true,
+                owner = "browser",
+                modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)),
+            )
             AssetKind.CUTSCENE -> com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.forFile(entry.id)?.let { png ->
                 Canvas(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
                     val textureId = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.textureId(entry.key, png)

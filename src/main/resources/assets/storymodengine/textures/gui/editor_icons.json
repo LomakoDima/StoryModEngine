@@ -159,14 +159,17 @@
     "unlock": 150,
     "unpin": 151,
     "vfx": 152,
-    "view_front": 153,
-    "view_perspective": 154,
-    "view_side": 155,
-    "view_top": 156,
-    "viewport": 157,
-    "warning": 158,
-    "waypoint": 159,
-    "wireframe": 160,
-    "zone": 161
+    "video": 153,
+    "view_front": 154,
+    "view_perspective": 155,
+    "view_side": 156,
+    "view_top": 157,
+    "viewport": 158,
+    "volume": 159,
+    "volume_off": 160,
+    "warning": 161,
+    "waypoint": 162,
+    "wireframe": 163,
+    "zone": 164
   }
 }

@@ -39,7 +39,19 @@ public enum ActorKind {
             ActorProp.choice("mode", "Режим", "always", List.of("always", "interval", "script")),
             ActorProp.decimal("interval", "Интервал, с", 3.0, 0.2, 600.0),
             ActorProp.decimal("range", "Дальность", 96.0, 8.0, 256.0),
-            ActorProp.params("params", "Параметры эффекта")));
+            ActorProp.params("params", "Параметры эффекта"))),
+    VIDEO("video", "Видео-экран", "video", 0xFF6BC4F0, List.of(
+            ActorProp.video("video", "Видео", ""),
+            ActorProp.decimal("width", "Ширина", 4.0, 0.25, 64.0),
+            ActorProp.decimal("height", "Высота (0 — по видео)", 0.0, 0.0, 64.0),
+            ActorProp.choice("state", "Состояние", "playing", List.of("playing", "paused", "stopped")),
+            ActorProp.bool("loop", "Повтор", true),
+            ActorProp.decimal("volume", "Громкость", 1.0, 0.0, 1.0),
+            ActorProp.decimal("range", "Дальность", 32.0, 2.0, 160.0),
+            ActorProp.bool("emissive", "Светится", true),
+            ActorProp.bool("doubleSided", "Двусторонний", false),
+            ActorProp.decimal("pausedAt", "Позиция паузы, с", 0.0, 0.0, 86400.0),
+            ActorProp.decimal("startedAt", "Старт по игровому времени, тик", 0.0, 0.0, 9.0E15)));
 
     private final String id;
     private final String title;

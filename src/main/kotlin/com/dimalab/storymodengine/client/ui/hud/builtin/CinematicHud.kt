@@ -3,6 +3,8 @@ package com.dimalab.storymodengine.client.ui.hud.builtin
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import com.dimalab.storymodengine.client.ui.Box
+import com.dimalab.storymodengine.client.ui.Canvas
+import com.dimalab.storymodengine.client.video.CutsceneVideo
 import com.dimalab.storymodengine.client.ui.Column
 import com.dimalab.storymodengine.client.ui.Modifier
 import com.dimalab.storymodengine.client.ui.RichText
@@ -30,6 +32,8 @@ import com.dimalab.storymodengine.common.cinematic.state.Subtitle
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay
 
 internal val CinematicTopHudDefinition = UiHudDefinition("storymodengine:cinematic", UiHudLayer.TOP) { CinematicTop() }
+
+internal val CutsceneVideoHudDefinition = UiHudDefinition("storymodengine:cutscene_video", UiHudLayer.HUD, order = 4) { CutsceneVideoLayer() }
 
 internal val SubtitleHudDefinition = UiHudDefinition("storymodengine:subtitles", UiHudLayer.HUD, order = 5) { Subtitles() }
 
@@ -76,6 +80,13 @@ private fun CinematicTop() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CutsceneVideoLayer() {
+    Canvas(id = "cutscene_video", modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+        if (com.dimalab.storymodengine.client.cinematic.ClientCutscenePlayer.isActive()) CutsceneVideo.draw(this)
     }
 }
 

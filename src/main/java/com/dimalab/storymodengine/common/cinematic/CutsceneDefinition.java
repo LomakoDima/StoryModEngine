@@ -83,6 +83,7 @@ public final class CutsceneDefinition {
         private final List<ActionTrack.ActionCue> actionCues = new ArrayList<>();
         private final List<CutsceneMarker> markers = new ArrayList<>();
         private final List<com.dimalab.storymodengine.common.cinematic.track.PostFxTrack.Clip> postFxClips = new ArrayList<>();
+        private final List<com.dimalab.storymodengine.common.cinematic.track.VideoTrack.Clip> videoClips = new ArrayList<>();
         private com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack environment =
                 com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack.EMPTY;
         private SkipPolicy skipPolicy = SkipPolicy.SKIPPABLE;
@@ -206,6 +207,11 @@ public final class CutsceneDefinition {
             return this;
         }
 
+        public Builder video(com.dimalab.storymodengine.common.cinematic.track.VideoTrack.Clip clip) {
+            videoClips.add(clip);
+            return this;
+        }
+
         public Builder skipPolicy(SkipPolicy policy) {
             this.skipPolicy = policy;
             return this;
@@ -226,7 +232,8 @@ public final class CutsceneDefinition {
             Timeline timeline = new Timeline(durationTicks, shots, actorTracks,
                     new SubtitleTrack(subtitles), new AudioTrack(audioCues), new FadeTrack(fadeClips), triggers,
                     new EventTrack(eventCues), new ActionTrack(actionCues), markers, new VfxTrack(vfxCues), skipPolicy, defaultSkipMarker,
-                    environment, new com.dimalab.storymodengine.common.cinematic.track.PostFxTrack(postFxClips));
+                    environment, new com.dimalab.storymodengine.common.cinematic.track.PostFxTrack(postFxClips),
+                    new com.dimalab.storymodengine.common.cinematic.track.VideoTrack(videoClips));
             return new CutsceneDefinition(id, timeline, origin);
         }
     }

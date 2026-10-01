@@ -1,6 +1,7 @@
 package com.dimalab.storymodengine.client.cinematic;
 
 import com.dimalab.storymodengine.client.postfx.PostFxPlayer;
+import com.dimalab.storymodengine.client.video.CutsceneVideo;
 import com.dimalab.storymodengine.common.cinematic.Timeline;
 import com.dimalab.storymodengine.common.cinematic.track.EnvironmentTrack;
 import com.dimalab.storymodengine.common.cinematic.track.PostFxTrack;
@@ -107,6 +108,7 @@ public final class CutsceneClipApplier {
 
     public static void restore() {
         clearPostFx();
+        CutsceneVideo.clear();
         if (!environmentActive) {
             return;
         }

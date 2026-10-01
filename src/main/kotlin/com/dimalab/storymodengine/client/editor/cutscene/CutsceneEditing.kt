@@ -217,6 +217,7 @@ object CutsceneEditing {
         previewActive = true
         com.dimalab.storymodengine.client.cinematic.CutsceneClipApplier.applyEnvironment(timeline.environment(), tick, ticks - tick, !playing)
         com.dimalab.storymodengine.client.cinematic.CutsceneClipApplier.applyPostFx(timeline.postFx(), tick)
+        com.dimalab.storymodengine.client.video.CutsceneVideo.apply(timeline.video(), tick, ticks - tick, playing)
         if (playing) {
             if (tick < lastPreviewTick) clearEffects()
             val ctx = contextOf(definition)

@@ -16,6 +16,7 @@ object CutsceneDependencies {
             CutsceneDependency.SOUND -> location != null && ForgeRegistries.SOUND_EVENTS.containsKey(location)
             CutsceneDependency.VFX -> location != null && location in VfxRegistry.ids()
             CutsceneDependency.POSTFX -> PostFxPresets.of(id) != null
+            CutsceneDependency.VIDEO -> location != null && net.minecraft.client.Minecraft.getInstance().resourceManager.getResource(location).isPresent
             else -> true
         }
     }
@@ -27,6 +28,7 @@ object CutsceneDependencies {
         CutsceneDependency.SOUND -> "звук ${dependency.id}"
         CutsceneDependency.VFX -> "VFX ${dependency.id}"
         CutsceneDependency.POSTFX -> "эффект экрана ${dependency.id}"
+        CutsceneDependency.VIDEO -> "видео ${dependency.id}"
         else -> dependency.id
     } + " («${dependency.cutscene}»)"
 
@@ -39,6 +41,7 @@ object CutsceneDependencies {
                 action == "play" && (text("effect")?.let { !available(CutsceneDependency.VFX, it) } ?: true)
             }
             ClipKind.POSTFX -> text("preset")?.let { !available(CutsceneDependency.POSTFX, it) } ?: true
+            ClipKind.VIDEOS -> text("video")?.let { !available(CutsceneDependency.VIDEO, it) } ?: true
             else -> false
         }
     }

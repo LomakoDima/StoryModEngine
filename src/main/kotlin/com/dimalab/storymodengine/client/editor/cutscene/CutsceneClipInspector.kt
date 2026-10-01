@@ -166,6 +166,46 @@ fun CutsceneClipInspector(session: CutsceneSession, lane: ClipLane, clip: TrackC
             )
             NumberRow("Сила", CutsceneJson.number(json, "strength", 1f), 0.05, 2) { session.setClipField(id, "strength", it.coerceIn(0f, 1f)) }
         }
+        ClipKind.VIDEOS -> {
+            val videos = com.dimalab.storymodengine.client.video.VideoSources.assetIds().map { it.toString() }
+            val video = CutsceneJson.string(json, "video", "")
+            Label("Видео")
+            Dropdown(
+                options = videos.let { if (video.isNotBlank() && video !in it) it + video else it },
+                selected = video.ifBlank { null },
+                onSelect = { session.setClipField(id, "video", it, merge = false) },
+                label = { value -> value.substringAfter(':').removePrefix("videos/") },
+                placeholder = "Выбрать видео",
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            val info = video.takeIf { it.isNotBlank() }
+                ?.let { com.dimalab.storymodengine.client.video.VideoSource.parse(it) }
+                ?.let { com.dimalab.storymodengine.client.video.VideoThumbnails.info(it) }
+            if (info != null) {
+                Text(
+                    info.summary(),
+                    modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
+                )
+                Button("Длина клипа по видео", {
+                    val offset = CutsceneJson.number(json, "offset", 0f)
+                    session.setClipField(id, "duration", CutsceneSession.round((info.duration.toFloat() - offset).coerceAtLeast(0.05f), 1000f), merge = false)
+                }, variant = UiButtonVariant.GHOST, icon = "video")
+            }
+            NumberRow("Начать с, с", CutsceneJson.number(json, "offset", 0f), 0.1, 2) { session.setClipField(id, "offset", it.coerceAtLeast(0f)) }
+            NumberRow("Громкость", CutsceneJson.number(json, "volume", 1f), 0.05, 2) { session.setClipField(id, "volume", it.coerceIn(0f, 1f)) }
+            NumberRow("Непрозрачность", CutsceneJson.number(json, "opacity", 1f), 0.05, 2) { session.setClipField(id, "opacity", it.coerceIn(0f, 1f)) }
+            NumberRow("Появление, с", CutsceneJson.number(json, "fadeIn", 0f), 0.05, 2) { session.setClipField(id, "fadeIn", it.coerceAtLeast(0f)) }
+            NumberRow("Исчезание, с", CutsceneJson.number(json, "fadeOut", 0f), 0.05, 2) { session.setClipField(id, "fadeOut", it.coerceAtLeast(0f)) }
+            val fits = listOf("contain", "cover", "fill")
+            Label("Вписывание")
+            Dropdown(
+                options = fits,
+                selected = CutsceneJson.string(json, "fit", "contain"),
+                onSelect = { session.setClipField(id, "fit", it, merge = false) },
+                label = { value -> when (value) { "cover" -> "Заполнить с обрезкой"; "fill" -> "Растянуть"; else -> "Целиком (с полями)" } },
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+        }
         ClipKind.MARKERS -> {
             TextRow("Имя маркера", CutsceneJson.string(json, "name", "")) { session.setClipField(id, "name", it) }
             Text(

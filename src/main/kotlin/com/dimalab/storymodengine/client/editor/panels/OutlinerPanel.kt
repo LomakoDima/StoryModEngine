@@ -92,6 +92,7 @@ enum class OutlinerGroup(val title: String, val icon: String, val color: Int) {
     CAMERA("Камеры", ActorKind.CAMERA.icon(), ActorKind.CAMERA.color()),
     WAYPOINT("Точки пути", ActorKind.WAYPOINT.icon(), ActorKind.WAYPOINT.color()),
     VFX("Эффекты", ActorKind.VFX.icon(), ActorKind.VFX.color()),
+    VIDEO("Видео-экраны", ActorKind.VIDEO.icon(), ActorKind.VIDEO.color()),
     CREATURES("Существа", "item", 0xFF8A94A6.toInt()),
 }
 
@@ -163,6 +164,7 @@ fun outlinerGroup(entity: Entity): OutlinerGroup? = when (entity) {
         ActorKind.CAMERA -> OutlinerGroup.CAMERA
         ActorKind.WAYPOINT -> OutlinerGroup.WAYPOINT
         ActorKind.VFX -> OutlinerGroup.VFX
+        ActorKind.VIDEO -> OutlinerGroup.VIDEO
     }
     is LivingEntity -> OutlinerGroup.CREATURES
     else -> null

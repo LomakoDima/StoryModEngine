@@ -371,6 +371,13 @@ object EntityProperties : SmePropertySource {
                     set = if (canEdit) ({ value -> commit { putString(key, value?.toString().orEmpty()) } }) else null,
                     default = { prop.defaultValue()?.toString().orEmpty() },
                 )
+                ActorProp.Type.VIDEO -> SmeProperty(
+                    id, prop.label(), ACTOR, SmePropertyKind.CHOICE,
+                    options = listOf(SmeOption("", "—")) + com.dimalab.storymodengine.client.video.VideoSources.assetIds().map { SmeOption(it.toString(), it.path.removePrefix("videos/")) },
+                    get = { entity.props().getString(key) },
+                    set = if (canEdit) ({ value -> commit { putString(key, value?.toString().orEmpty()) } }) else null,
+                    default = { prop.defaultValue()?.toString().orEmpty() },
+                )
                 ActorProp.Type.VFX -> SmeProperty(
                     id, prop.label(), ACTOR, SmePropertyKind.VFX,
                     options = VfxRegistry.ids().map { SmeOption(it.toString(), it.toString()) }.sortedBy { it.label },

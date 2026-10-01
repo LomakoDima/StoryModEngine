@@ -173,6 +173,7 @@ object AssetDocuments {
         AssetKind.VFX -> VfxDocument(entry)
         AssetKind.RECIPE -> RecipeDocument(entry)
         AssetKind.CUTSCENE -> com.dimalab.storymodengine.client.editor.cutscene.CutsceneDocument(entry)
+        AssetKind.VIDEO -> com.dimalab.storymodengine.client.editor.assetedit.docs.VideoDocument(entry)
         AssetKind.ITEM, AssetKind.BLOCK -> ItemBlockDocument(entry)
         else -> TextDocument(entry)
     }

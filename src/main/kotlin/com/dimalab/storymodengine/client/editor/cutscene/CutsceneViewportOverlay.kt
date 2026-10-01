@@ -57,6 +57,7 @@ object CutsceneViewportOverlay {
         val tick = kotlin.math.floor(ticks).toInt()
         val partial = ticks - tick
         val timeline = definition.timeline()
+        com.dimalab.storymodengine.client.video.CutsceneVideo.drawGui(graphics, left, top, right, bottom)
         var fadeColor = 0x000000
         var fade = CutsceneEditing.fadeAt(seconds)
         timeline.fades().evaluate(tick, partial).ifPresent { state ->

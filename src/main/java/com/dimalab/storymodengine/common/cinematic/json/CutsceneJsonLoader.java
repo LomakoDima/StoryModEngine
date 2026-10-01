@@ -167,6 +167,18 @@ public final class CutsceneJsonLoader extends SimplePreparableReloadListener<Cut
                     CurveJson.channel(environment.get("weather"), true)));
         }
         if (seconds) {
+            for (JsonElement e : GsonHelper.getAsJsonArray(root, "videos", new JsonArray())) {
+                JsonObject o = e.getAsJsonObject();
+                String video = GsonHelper.getAsString(o, "video", "");
+                if (video.isBlank()) {
+                    continue;
+                }
+                builder.video(new com.dimalab.storymodengine.common.cinematic.track.VideoTrack.Clip(
+                        video, ticks(o, "start", true), Math.max(1, ticks(o, "duration", true)),
+                        Math.max(0.0, GsonHelper.getAsDouble(o, "offset", 0.0)),
+                        GsonHelper.getAsFloat(o, "volume", 1f), GsonHelper.getAsString(o, "fit", "contain"),
+                        GsonHelper.getAsFloat(o, "opacity", 1f), ticks(o, "fadeIn", 0, true), ticks(o, "fadeOut", 0, true)));
+            }
             for (JsonElement e : GsonHelper.getAsJsonArray(root, "postfx", new JsonArray())) {
                 JsonObject o = e.getAsJsonObject();
                 builder.postFx(GsonHelper.getAsString(o, "preset"), ticks(o, "start", true),

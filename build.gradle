@@ -290,6 +290,21 @@ dependencies {
     embedFlat('org.jetbrains.kotlinx:atomicfu-jvm:0.23.2') {
         transitive = false
     }
+
+    library "org.bytedeco:javacpp:${javacpp_version}"
+    library "org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}"
+    library "org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}:windows-x86_64"
+    embedFlat("org.bytedeco:javacpp:${javacpp_version}") {
+        transitive = false
+    }
+    embedFlat("org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}") {
+        transitive = false
+    }
+    for (String platform : ['windows-x86_64', 'linux-x86_64', 'linux-arm64', 'macosx-x86_64', 'macosx-arm64']) {
+        embedFlat("org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}:${platform}") {
+            transitive = false
+        }
+    }
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -314,6 +329,8 @@ tasks.named('processResources', ProcessResources).configure {
 tasks.named('jarJar').configure {
     from({ project.configurations.embedFlat.collect { project.zipTree(it) } }) {
         exclude 'META-INF/**'
+        exclude '**/module-info.class'
+        exclude '**/*.exe'
     }
 }
 

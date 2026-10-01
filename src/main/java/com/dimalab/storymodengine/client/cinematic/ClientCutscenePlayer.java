@@ -331,12 +331,17 @@ public final class ClientCutscenePlayer {
 
     @SubscribeEvent
     public static void onRenderTickStart(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.START || runtime == null || !runtime.isPlaying()) {
+        if (event.phase != TickEvent.Phase.START || runtime == null) {
             return;
         }
-        float partialTick = Minecraft.getInstance().getFrameTime();
+        boolean playing = runtime.isPlaying();
+        float partialTick = playing ? Minecraft.getInstance().getFrameTime() : 0f;
         int frameTick = Math.max(0, runtime.instance().currentTick() - 1);
         Timeline frameTimeline = runtime.instance().definition().timeline();
+        com.dimalab.storymodengine.client.video.CutsceneVideo.apply(frameTimeline.video(), frameTick, partialTick, playing && !Minecraft.getInstance().isPaused(), runtime.instance().speed());
+        if (!playing) {
+            return;
+        }
         CutsceneClipApplier.applyTime(frameTimeline.environment(), frameTick, partialTick);
         com.dimalab.storymodengine.client.postfx.LensFocus.INSTANCE.set(LENS_OWNER, focusAt(frameTimeline, frameTick, partialTick));
         lastFov = CAMERA.renderFrame(partialTick);

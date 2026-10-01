@@ -7,7 +7,7 @@ import java.util.List;
 
 public record ActorProp(String key, String label, Type type, Object defaultValue, double min, double max, List<String> choices) {
 
-    public enum Type { INT, FLOAT, BOOL, CHOICE, STRING, TEXT, SOUND, PARTICLE, VFX, PARAMS }
+    public enum Type { INT, FLOAT, BOOL, CHOICE, STRING, TEXT, SOUND, PARTICLE, VFX, PARAMS, VIDEO }
 
     public static ActorProp integer(String key, String label, int value, int min, int max) {
         return new ActorProp(key, label, Type.INT, value, min, max, List.of());
@@ -43,6 +43,10 @@ public record ActorProp(String key, String label, Type type, Object defaultValue
 
     public static ActorProp vfx(String key, String label, String value) {
         return new ActorProp(key, label, Type.VFX, value, 0, 0, List.of());
+    }
+
+    public static ActorProp video(String key, String label, String value) {
+        return new ActorProp(key, label, Type.VIDEO, value, 0, 0, List.of());
     }
 
     public static ActorProp params(String key, String label) {

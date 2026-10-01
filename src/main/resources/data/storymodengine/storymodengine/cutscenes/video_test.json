@@ -1,0 +1,151 @@
+{
+  "version": 2,
+  "duration": 16.0,
+  "origin": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "yaw": 0.0
+  },
+  "shots": [
+    {
+      "start": 0.0,
+      "duration": 16.0,
+      "transition": "cut",
+      "camera": {
+        "translation": {
+          "x": [
+            {
+              "t": 0,
+              "v": 0.0
+            },
+            {
+              "t": 16,
+              "v": 0.0
+            }
+          ],
+          "y": [
+            {
+              "t": 0,
+              "v": 1.7
+            },
+            {
+              "t": 16,
+              "v": 2.2
+            }
+          ],
+          "z": [
+            {
+              "t": 0,
+              "v": -1.0
+            },
+            {
+              "t": 16,
+              "v": -4.0
+            }
+          ]
+        },
+        "rotation": {
+          "pitch": [
+            {
+              "t": 0,
+              "v": 5.0
+            },
+            {
+              "t": 16,
+              "v": 10.0
+            }
+          ],
+          "yaw": [
+            {
+              "t": 0,
+              "v": 0.0
+            },
+            {
+              "t": 16,
+              "v": 15.0
+            }
+          ]
+        },
+        "fov": [
+          {
+            "t": 0,
+            "v": 60.0
+          }
+        ]
+      }
+    }
+  ],
+  "videos": [
+    {
+      "video": "storymodengine:videos/sme_test_sync_720p30.mp4",
+      "start": 0.5,
+      "duration": 4.0,
+      "offset": 0.0,
+      "volume": 1.0,
+      "fit": "contain",
+      "opacity": 1.0,
+      "fadeIn": 0.5,
+      "fadeOut": 0.25
+    },
+    {
+      "video": "storymodengine:videos/sme_test_portrait_60.mp4",
+      "start": 5.0,
+      "duration": 4.0,
+      "offset": 0.0,
+      "volume": 0.8,
+      "fit": "contain",
+      "opacity": 0.85,
+      "fadeIn": 0.25,
+      "fadeOut": 0.25
+    },
+    {
+      "video": "storymodengine:videos/sme_test_rotated_43.mp4",
+      "start": 9.5,
+      "duration": 3.5,
+      "offset": 2.0,
+      "volume": 0.8,
+      "fit": "cover",
+      "opacity": 1.0,
+      "fadeIn": 0.0,
+      "fadeOut": 0.0
+    },
+    {
+      "video": "storymodengine:videos/sme_test_silent_21x9.mp4",
+      "start": 13.0,
+      "duration": 3.0,
+      "offset": 0.0,
+      "volume": 1.0,
+      "fit": "fill",
+      "opacity": 1.0,
+      "fadeIn": 0.0,
+      "fadeOut": 0.75
+    }
+  ],
+  "subtitles": [
+    {
+      "text": "Видео-трек: 16:9, 30 fps — вспышка и писк должны совпадать",
+      "start": 0.5,
+      "duration": 4.0,
+      "position": "TOP"
+    },
+    {
+      "text": "9:16, 60 fps, полупрозрачно, по центру с полями",
+      "start": 5.0,
+      "duration": 4.0,
+      "position": "TOP"
+    },
+    {
+      "text": "4:3 с поворотом 90°, cover, со 2-й секунды",
+      "start": 9.5,
+      "duration": 3.5,
+      "position": "TOP"
+    },
+    {
+      "text": "21:9 без звука, fill, затухание",
+      "start": 13.0,
+      "duration": 3.0,
+      "position": "TOP"
+    }
+  ]
+}

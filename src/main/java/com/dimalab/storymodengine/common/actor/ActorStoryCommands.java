@@ -70,4 +70,69 @@ public final class ActorStoryCommands {
         CutsceneRegistry.register(definition);
         CinematicManager.play(player, definition, Map.of());
     }
+
+    @StoryCommand("actor_video_play")
+    public static void actorVideoPlay(ServerPlayer player, String actor) {
+        withVideo(player, actor, "actor_video_play", (entity, props, now) -> {
+            double position = "paused".equals(props.getString("state")) ? props.getDouble("pausedAt") : 0.0;
+            props.putString("state", "playing");
+            props.putDouble("startedAt", Math.max(1.0, now - position * 20.0));
+        });
+    }
+
+    @StoryCommand("actor_video_pause")
+    public static void actorVideoPause(ServerPlayer player, String actor) {
+        withVideo(player, actor, "actor_video_pause", (entity, props, now) -> {
+            if (!"playing".equals(props.getString("state"))) {
+                return;
+            }
+            double started = props.getDouble("startedAt");
+            props.putDouble("pausedAt", started > 0.0 ? Math.max(0.0, (now - started) / 20.0) : 0.0);
+            props.putString("state", "paused");
+        });
+    }
+
+    @StoryCommand("actor_video_stop")
+    public static void actorVideoStop(ServerPlayer player, String actor) {
+        withVideo(player, actor, "actor_video_stop", (entity, props, now) -> {
+            props.putString("state", "stopped");
+            props.putDouble("pausedAt", 0.0);
+            props.putDouble("startedAt", 0.0);
+        });
+    }
+
+    @StoryCommand("actor_video_seek")
+    public static void actorVideoSeek(ServerPlayer player, String actor, double seconds) {
+        withVideo(player, actor, "actor_video_seek", (entity, props, now) -> {
+            double target = Math.max(0.0, seconds);
+            if ("playing".equals(props.getString("state"))) {
+                props.putDouble("startedAt", Math.max(1.0, now - target * 20.0));
+            } else {
+                props.putString("state", "paused");
+                props.putDouble("pausedAt", target);
+            }
+        });
+    }
+
+    private interface VideoEdit {
+        void apply(SmeActorEntity entity, net.minecraft.nbt.CompoundTag props, double now);
+    }
+
+    private static void withVideo(ServerPlayer player, String actor, String command, VideoEdit edit) {
+        ActorIndex.Entry entry = ActorIndex.find(actor, ActorKind.VIDEO);
+        if (entry == null) {
+            EngineLog.channel("Actor").warn("{}: no video screen named '{}'", command, actor);
+            return;
+        }
+        net.minecraft.server.level.ServerLevel level = player.server.getLevel(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION, new ResourceLocation(entry.dimension())));
+        net.minecraft.world.entity.Entity found = level == null ? null : level.getEntity(entry.uuid());
+        if (!(found instanceof SmeActorEntity entity)) {
+            EngineLog.channel("Actor").warn("{}: video screen '{}' is not loaded", command, actor);
+            return;
+        }
+        net.minecraft.nbt.CompoundTag props = entity.props().copy();
+        edit.apply(entity, props, level.getGameTime());
+        entity.setProps(props);
+    }
 }

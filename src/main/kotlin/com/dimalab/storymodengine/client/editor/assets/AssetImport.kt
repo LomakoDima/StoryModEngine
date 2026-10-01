@@ -98,6 +98,13 @@ object AssetImport {
                         log.success("Модель → {}", target.fileName.toString().substringBeforeLast('.'))
                         imported++
                     }
+                    "mp4", "m4v", "mov" -> {
+                        val directory = Files.createDirectories(assets.resolve("videos"))
+                        val target = uniqueTarget(directory, sanitize(file.nameWithoutExtension), extension)
+                        Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
+                        log.success("Видео → {}:videos/{}", NAMESPACE, target.fileName)
+                        imported++
+                    }
                     "mcmeta", "bin" -> Unit
                     else -> skipped += file.fileName.toString()
                 }
@@ -106,7 +113,7 @@ object AssetImport {
             }
         }
         if (skipped.isNotEmpty()) {
-            log.warn("Не поддерживается (нужны PNG, OGG, GLB, glTF): {}", skipped.joinToString(", "))
+            log.warn("Не поддерживается (нужны PNG, OGG, GLB, glTF, MP4): {}", skipped.joinToString(", "))
         }
         if (imported == 0) return
         val minecraft = Minecraft.getInstance()

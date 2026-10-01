@@ -37,6 +37,8 @@ public final class ActorClientEffects {
             sound(actor);
         } else if (kind == ActorKind.VFX) {
             ActorVfx.tick(actor);
+        } else if (kind == ActorKind.VIDEO) {
+            com.dimalab.storymodengine.client.video.ActorVideo.tick(actor);
         }
     }
 

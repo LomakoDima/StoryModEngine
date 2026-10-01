@@ -20,6 +20,7 @@ enum class ClipKind(
     FADES("fades", "fades", "Затемнения", "light", 0xFF8A8A8A.toInt(), false),
     VFX("vfx", "vfx", "VFX", "vfx", 0xFFE08F3A.toInt(), true),
     POSTFX("postfx", "postfx", "Эффекты экрана", "shader", 0xFFB06BD6.toInt(), false),
+    VIDEOS("videos", "videos", "Видео", "video", 0xFF4FB0C6.toInt(), false),
     MARKERS("markers", "markers", "Маркеры", "waypoint", 0xFFE0D06B.toInt(), true);
 
     companion object {
@@ -146,6 +147,7 @@ object CutsceneClips {
             listOf(action, effect.ifBlank { name }).filter { it.isNotBlank() }.joinToString(" ")
         }
         ClipKind.POSTFX -> CutsceneJson.string(json, "preset", "?").substringAfter(':')
+        ClipKind.VIDEOS -> CutsceneJson.string(json, "video", "?").substringAfterLast('/')
         ClipKind.MARKERS -> CutsceneJson.string(json, "name", "marker")
     }
 
@@ -193,6 +195,21 @@ object CutsceneClips {
                 json.addProperty("start", at)
                 json.addProperty("duration", 2f)
                 json.addProperty("strength", 1f)
+            }
+            ClipKind.VIDEOS -> {
+                val video = com.dimalab.storymodengine.client.video.VideoSources.assetIds().firstOrNull()?.toString().orEmpty()
+                val length = video.takeIf { it.isNotBlank() }
+                    ?.let { com.dimalab.storymodengine.client.video.VideoSource.parse(it) }
+                    ?.let { com.dimalab.storymodengine.client.video.VideoThumbnails.info(it)?.duration }
+                json.addProperty("video", video)
+                json.addProperty("start", at)
+                json.addProperty("duration", CutsceneSession.round((length ?: 5.0).toFloat().coerceIn(0.5f, 600f), 1000f))
+                json.addProperty("offset", 0f)
+                json.addProperty("volume", 1f)
+                json.addProperty("fit", "contain")
+                json.addProperty("opacity", 1f)
+                json.addProperty("fadeIn", 0f)
+                json.addProperty("fadeOut", 0f)
             }
             ClipKind.MARKERS -> {
                 json.addProperty("name", "marker${count + 1}")

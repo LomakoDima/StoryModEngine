@@ -22,6 +22,7 @@ class CutsceneDependency(@JvmField val kind: String, @JvmField val id: String, @
         const val SOUND = "sound"
         const val VFX = "vfx"
         const val POSTFX = "postfx"
+        const val VIDEO = "video"
     }
 }
 
@@ -173,6 +174,9 @@ object SmeCutscene {
         }
         for (clip in array(cutscene, "postfx")) {
             string(clip, "preset")?.let { result += CutsceneDependency(CutsceneDependency.POSTFX, it, name) }
+        }
+        for (clip in array(cutscene, "videos")) {
+            string(clip, "video")?.let { result += CutsceneDependency(CutsceneDependency.VIDEO, it, name) }
         }
         return result
     }
