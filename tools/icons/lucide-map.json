@@ -109,6 +109,8 @@
   "refresh": "refresh-cw",
   "remove": "minus",
   "rename": "text-cursor-input",
+  "render": "monitor-play",
+  "replay": "clapperboard",
   "restore": "minimize-2",
   "revert": "rotate-ccw",
   "rotate": "rotate-cw",

@@ -92,6 +92,7 @@ object CutsceneCreation {
 @Composable
 fun CutsceneDialogs() {
     val colors = LocalUiTheme.current.colors
+    RenderVideoDialog()
     val creation = CutsceneCreation
     Dialog(
         open = creation.dialogOpen,

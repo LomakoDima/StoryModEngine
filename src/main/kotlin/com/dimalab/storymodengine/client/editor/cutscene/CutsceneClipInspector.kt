@@ -206,6 +206,7 @@ fun CutsceneClipInspector(session: CutsceneSession, lane: ClipLane, clip: TrackC
                 modifier = Modifier.width(UiLength.Percent(100f)),
             )
         }
+        ClipKind.TAKES -> TakeClipInspector(session, id, json)
         ClipKind.MARKERS -> {
             TextRow("Имя маркера", CutsceneJson.string(json, "name", "")) { session.setClipField(id, "name", it) }
             Text(

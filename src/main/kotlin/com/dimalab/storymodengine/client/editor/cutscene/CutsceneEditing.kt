@@ -205,7 +205,14 @@ object CutsceneEditing {
 
     fun time(): Float = session?.timeline?.currentTime ?: 0f
 
+    fun prepareForRender() {
+        changeLookThrough(false)
+        playing = false
+        endPreview()
+    }
+
     private fun preview(seconds: Float) {
+        if (com.dimalab.storymodengine.client.render.VideoRenderer.active) return
         val definition = document?.compiled
         if (definition == null || !previewWorld) {
             endPreview()
@@ -218,6 +225,8 @@ object CutsceneEditing {
         com.dimalab.storymodengine.client.cinematic.CutsceneClipApplier.applyEnvironment(timeline.environment(), tick, ticks - tick, !playing)
         com.dimalab.storymodengine.client.cinematic.CutsceneClipApplier.applyPostFx(timeline.postFx(), tick)
         com.dimalab.storymodengine.client.video.CutsceneVideo.apply(timeline.video(), tick, ticks - tick, playing)
+        com.dimalab.storymodengine.client.replay.CutsceneTakes.apply(timeline.takes(), tick, playing, document?.frame())
+        com.dimalab.storymodengine.client.replay.CutsceneCast.apply(timeline.cast(), tick, playing, document?.frame())
         if (playing) {
             if (tick < lastPreviewTick) clearEffects()
             val ctx = contextOf(definition)

@@ -31,12 +31,16 @@ public final class Timeline {
     private final EnvironmentTrack environment;
     private final PostFxTrack postFx;
     private final com.dimalab.storymodengine.common.cinematic.track.VideoTrack video;
+    private final com.dimalab.storymodengine.common.cinematic.track.TakeTrack takes;
+    private final com.dimalab.storymodengine.common.cinematic.curve.CastTrack cast;
 
     Timeline(int durationTicks, List<Shot> shots, List<ActorTrack> actorTracks,
              SubtitleTrack subtitles, AudioTrack audio, FadeTrack fades, List<Trigger> triggers,
              EventTrack events, ActionTrack actions, List<CutsceneMarker> markers, VfxTrack vfx,
              SkipPolicy skipPolicy, String defaultSkipMarker, EnvironmentTrack environment, PostFxTrack postFx,
-             com.dimalab.storymodengine.common.cinematic.track.VideoTrack video) {
+             com.dimalab.storymodengine.common.cinematic.track.VideoTrack video,
+             com.dimalab.storymodengine.common.cinematic.track.TakeTrack takes,
+             com.dimalab.storymodengine.common.cinematic.curve.CastTrack cast) {
         this.durationTicks = durationTicks;
         this.shots = List.copyOf(shots);
         this.actorTracks = List.copyOf(actorTracks);
@@ -53,6 +57,16 @@ public final class Timeline {
         this.environment = environment == null ? EnvironmentTrack.EMPTY : environment;
         this.postFx = postFx == null ? PostFxTrack.EMPTY : postFx;
         this.video = video == null ? com.dimalab.storymodengine.common.cinematic.track.VideoTrack.EMPTY : video;
+        this.takes = takes == null ? com.dimalab.storymodengine.common.cinematic.track.TakeTrack.EMPTY : takes;
+        this.cast = cast == null ? com.dimalab.storymodengine.common.cinematic.curve.CastTrack.EMPTY : cast;
+    }
+
+    public com.dimalab.storymodengine.common.cinematic.curve.CastTrack cast() {
+        return cast;
+    }
+
+    public com.dimalab.storymodengine.common.cinematic.track.TakeTrack takes() {
+        return takes;
     }
 
     public com.dimalab.storymodengine.common.cinematic.track.VideoTrack video() {

@@ -69,6 +69,20 @@ object CutsceneVideo {
             return
         }
         val expected = clip.mediaTime(tick, partialTick).coerceIn(0.0, player.duration)
+        if (com.dimalab.storymodengine.client.render.RenderClock.active) {
+            player.muted = true
+            if (player.externalClock.isNaN() || kotlin.math.abs(player.externalClock - expected) > 1.0 || expected < player.externalClock) {
+                player.externalClock = expected
+                player.seek(expected)
+            }
+            player.externalClock = expected
+            if (!player.playing && player.state != VideoPlayer.State.ENDED) player.play()
+            return
+        }
+        if (!player.externalClock.isNaN()) {
+            player.externalClock = Double.NaN
+            player.muted = false
+        }
         val drift = kotlin.math.abs(player.position() - expected)
         if (playing) {
             player.speed = speed.toDouble()
@@ -78,6 +92,11 @@ object CutsceneVideo {
             if (player.playing) player.pause()
             if (drift > SCRUB_DRIFT) player.seek(expected)
         }
+    }
+
+    @JvmStatic
+    fun lagging(): Boolean = active.values.any { state ->
+        state.visible && state.player.state != VideoPlayer.State.ERROR && state.player.lagging(state.player.position())
     }
 
     @JvmStatic

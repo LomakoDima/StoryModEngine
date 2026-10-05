@@ -109,6 +109,8 @@ public final class CutsceneClipApplier {
     public static void restore() {
         clearPostFx();
         CutsceneVideo.clear();
+        com.dimalab.storymodengine.client.replay.CutsceneTakes.clear();
+        com.dimalab.storymodengine.client.replay.CutsceneCast.clear();
         if (!environmentActive) {
             return;
         }

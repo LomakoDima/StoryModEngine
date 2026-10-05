@@ -151,6 +151,7 @@ private fun Header(document: CutsceneDocument) {
         IconButton("redo", { CutsceneEditing.redo() }, enabled = document.history.canRedo, tooltip = "Повторить (Ctrl+Y)")
         IconButton("save", { document.save() }, enabled = document.editable && document.dirty, tooltip = document.saveHint)
         IconButton("play", { CutsceneEditing.playInGame() }, enabled = document.compiled != null, tooltip = "Сохранить и проиграть в игре")
+        IconButton("render", { RenderDialog.show() }, enabled = document.compiled != null, tooltip = "Рендер в MP4")
         IconButton("close", { CutsceneEditing.requestClose() }, tooltip = "Закрыть катсцену")
     }
 }

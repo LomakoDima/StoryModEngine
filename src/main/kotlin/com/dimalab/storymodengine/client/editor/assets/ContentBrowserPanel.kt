@@ -782,6 +782,28 @@ private fun AssetThumbnail(entry: AssetEntry, size: Float, hovered: Boolean) {
                 Icon(if (failed) "warning" else entry.kind.icon, size * 0.5f, if (failed) 0xFFE5534B.toInt() else colors.textMuted, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER))
             }
         }
+        AssetKind.REPLAY -> {
+            val summary = com.dimalab.storymodengine.client.replay.TakeLibrary.peekSummary(entry.id)
+            val failed = com.dimalab.storymodengine.client.replay.TakeLibrary.summaryFailed(entry.id)
+            val png = summary?.thumbnail
+            if (png != null) {
+                Canvas(modifier = Modifier.size(UiLength.Px(size), UiLength.Px(size))) {
+                    val textureId = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.textureId("replay:" + entry.key, png)
+                    val imageHeight = (width - 2f) * 9f / 16f
+                    texture(textureId, 1f, (height - imageHeight) / 2f, width - 2f, imageHeight)
+                }
+            } else {
+                Icon(if (failed) "warning" else entry.kind.icon, size * 0.5f, if (failed) 0xFFE5534B.toInt() else colors.textMuted, modifier = Modifier.align(UiAlign.CENTER, UiAlign.CENTER))
+            }
+            if (summary != null) {
+                Text(
+                    com.dimalab.storymodengine.client.replay.ReplayRecorder.format(summary.header.durationTicks),
+                    modifier = Modifier.align(UiAlign.END, UiAlign.END).position(-2f, -2f).padding(2f, 0f)
+                        .borderRadius(2f).background(0xC0000000.toInt()).foreground(0xFFE8E8E8.toInt()).textWrap(false),
+                )
+                Icon(entry.kind.icon, 7f, 0xFFE0907A.toInt(), modifier = Modifier.align(UiAlign.START, UiAlign.END).position(2f, -2f))
+            }
+        }
         AssetKind.CUTSCENE -> {
             val png = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.forFile(entry.id)
             if (png != null) {
@@ -973,6 +995,18 @@ private fun DetailsPreview(entry: AssetEntry) {
                 owner = "browser",
                 modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)),
             )
+            AssetKind.REPLAY -> com.dimalab.storymodengine.client.replay.TakeLibrary.peekSummary(entry.id)?.thumbnail?.let { png ->
+                Canvas(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+                    val textureId = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.textureId("replay:" + entry.key, png)
+                    var imageWidth = width - 8f
+                    var imageHeight = imageWidth * 9f / 16f
+                    if (imageHeight > height - 8f) {
+                        imageHeight = height - 8f
+                        imageWidth = imageHeight * 16f / 9f
+                    }
+                    texture(textureId, (width - imageWidth) / 2f, (height - imageHeight) / 2f, imageWidth, imageHeight)
+                }
+            }
             AssetKind.CUTSCENE -> com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.forFile(entry.id)?.let { png ->
                 Canvas(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
                     val textureId = com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.textureId(entry.key, png)

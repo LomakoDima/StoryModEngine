@@ -64,6 +64,17 @@ private val FOCUS_SLOTS = listOf(
 
 private val SLOTS = CAMERA_SLOTS + FOCUS_SLOTS
 
+private val CAST_SLOTS = listOf(
+    ChannelSlot(CutsceneSession.POSITION, 0, "curves", "x"),
+    ChannelSlot(CutsceneSession.POSITION, 1, "curves", "y"),
+    ChannelSlot(CutsceneSession.POSITION, 2, "curves", "z"),
+    ChannelSlot(CutsceneSession.ROTATION, 0, "curves", "pitch"),
+    ChannelSlot(CutsceneSession.ROTATION, 1, "curves", "yaw"),
+    ChannelSlot(CutsceneSession.ROTATION, 2, "curves", "headYaw"),
+)
+
+private const val CAST_COLOR = 0xFFD0705A.toInt()
+
 class CutsceneSession(val document: CutsceneDocument) {
 
     val timeline = TimelineController()
@@ -184,6 +195,9 @@ class CutsceneSession(val document: CutsceneDocument) {
         for ((index, shot) in shots.withIndex()) {
             timeline.groups.add(buildGroup(index, shot))
         }
+        for ((index, actor) in CastBake.castActors(root)) {
+            timeline.groups.add(castGroup(index, actor))
+        }
         selectedShot = selectedShot.coerceIn(0, (shots.size - 1).coerceAtLeast(0))
         timeline.followPlayhead(time)
         builtFor = document.revision
@@ -220,6 +234,42 @@ class CutsceneSession(val document: CutsceneDocument) {
             fill(curve, owner?.get(slot.key))
         }
         return group
+    }
+
+    private fun castGroup(index: Int, actor: JsonObject): TrackGroup {
+        val name = CutsceneJson.string(actor, "name", "actor${index + 1}")
+        val group = TrackGroup(castGroupId(index), "Актёр: $name", CAST_COLOR)
+        group.structural = true
+        group.listed = true
+        group.collapsed = group.id in collapsed
+        val spawn = CutsceneJson.number(actor, "spawn", 0f)
+        val end = if (actor.has("end")) CutsceneJson.number(actor, "end", spawn + 1f) else CutsceneJson.duration(document.root)
+        group.span = TrackSpan(spawn, end, false)
+        val link = actor.get("take")?.takeIf { it.isJsonObject }?.asJsonObject
+        val source = actor.get("source")?.takeIf { it.isJsonObject }?.asJsonObject
+        group.caption = buildString {
+            append(fmt(spawn)).append("–").append(fmt(end)).append(" с")
+            if (link != null) append(" · из записи ").append(CutsceneJson.string(link, "take", "?").substringAfterLast('/').removeSuffix(".smereplay"))
+            else if (source != null) append(" · ").append(CutsceneJson.string(source, "kind", "entity"))
+        }
+        val curves = actor.get("curves")?.takeIf { it.isJsonObject }?.asJsonObject
+        val position = castProperty(index, POSITION, "Положение", VectorPropertyType(), floatArrayOf(0f, 0f, 0f))
+        val rotation = castProperty(index, ROTATION, "Поворот", ActorRotationType, floatArrayOf(0f, 0f, 0f))
+        group.properties.add(position)
+        group.properties.add(rotation)
+        for (slot in CAST_SLOTS) {
+            val property = if (slot.property == POSITION) position else rotation
+            fill(property.curves[slot.channel], curves?.get(slot.key))
+        }
+        return group
+    }
+
+    private fun castProperty(index: Int, kind: String, name: String, type: PropertyType, defaults: FloatArray): AnimProperty {
+        val property = AnimProperty(castPropertyId(index, kind), name, type, defaults)
+        property.curves.forEach { it.shared = true }
+        property.listed = true
+        property.expanded = property.id in expanded
+        return property
     }
 
     private fun environmentGroup(root: JsonObject): TrackGroup {
@@ -296,6 +346,14 @@ class CutsceneSession(val document: CutsceneDocument) {
                 if (curve.keyframes.isNotEmpty()) focus.add(slot.key, write(curve))
             }
             if (focus.size() == 0) camera.remove(FOCUS_SECTION) else camera.add(FOCUS_SECTION, focus)
+        }
+        for ((index, actor) in CastBake.castActors(root)) {
+            val group = timeline.groups.firstOrNull { it.id == castGroupId(index) } ?: continue
+            val curves = CutsceneJson.child(actor, "curves")
+            for (slot in CAST_SLOTS) {
+                val property = group.properties.firstOrNull { it.id == castPropertyId(index, slot.property) } ?: continue
+                curves.add(slot.key, write(property.curves[slot.channel]))
+            }
         }
         val environmentGroup = timeline.groups.firstOrNull { it.id == ENVIRONMENT }
         if (environmentGroup != null) {
@@ -559,10 +617,23 @@ class CutsceneSession(val document: CutsceneDocument) {
 
         fun propertyId(index: Int, kind: String) = "shot$index|$kind"
 
+        fun castGroupId(index: Int) = "cast$index"
+
+        fun castPropertyId(index: Int, kind: String) = "cast$index|$kind"
+
         fun round(value: Float, scale: Float): Float = (Math.round(value.toDouble() * scale) / scale.toDouble()).toFloat()
 
         fun fmt(value: Float): String = String.format(Locale.ROOT, "%.2f", value).trimEnd('0').trimEnd('.')
     }
+}
+
+object ActorRotationType : PropertyType {
+    override val id = "actor_rotation"
+    override val channels = listOf(
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec("Наклон", com.dimalab.storymodengine.client.ui.timeline.ChannelColors.X, isAngle = true),
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec("Поворот", com.dimalab.storymodengine.client.ui.timeline.ChannelColors.Y, isAngle = true),
+        com.dimalab.storymodengine.client.ui.timeline.ChannelSpec("Голова", com.dimalab.storymodengine.client.ui.timeline.ChannelColors.Z, isAngle = true),
+    )
 }
 
 object FocusPropertyType : PropertyType {

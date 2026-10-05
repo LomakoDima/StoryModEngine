@@ -1,5 +1,6 @@
 {
   "key.categories.storymodengine": "StoryModEngine",
+  "key.storymodengine.replay_record": "Записать дубль (replay)",
   "key.storymodengine.editor": "Открыть редактор SME",
   "key.storymodengine.ui_designer": "Открыть UI Designer",
   "key.storymodengine.ui_scale_up": "UI движка: крупнее",

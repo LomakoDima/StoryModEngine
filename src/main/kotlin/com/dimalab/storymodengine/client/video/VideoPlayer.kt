@@ -227,8 +227,20 @@ class VideoPlayer internal constructor(val source: VideoSource, options: VideoOp
         anchorNanos = System.nanoTime()
     }
 
+    var externalClock = Double.NaN
+
+    fun lagging(time: Double): Boolean {
+        val media = info ?: return state == State.OPENING
+        val video = videoReader ?: return false
+        if (videoDone(video)) return false
+        val frame = 1.0 / (media.video?.fps?.takeIf { it > 0 } ?: 30.0)
+        val target = time.coerceAtMost(media.duration - frame)
+        return lastShownPts.isNaN() || lastShownPts < target - frame * 1.5
+    }
+
     fun position(): Double {
         val media = info ?: return 0.0
+        if (!externalClock.isNaN() && state == State.PLAYING) return externalClock.coerceIn(0.0, media.duration)
         if (state != State.PLAYING || frozenByGame) return pausedPosition
         if (!holdPosition.isNaN()) return holdPosition
         if (audioActive) {

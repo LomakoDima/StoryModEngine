@@ -136,6 +136,7 @@ object UiHudHost {
 
     private fun renderSurfaces(ordered: List<UiHudSurface>, graphics: GuiGraphics, width: Float, height: Float, owner: UiHudSurface?, pointer: Pair<Float, Float>?, nowNanos: Long) {
         for (surface in ordered) {
+            if (com.dimalab.storymodengine.client.render.VideoRenderer.hidesHud(surface.definition.id)) continue
             val holdsPointer = surface === owner && pointer != null
             try {
                 surface.render(

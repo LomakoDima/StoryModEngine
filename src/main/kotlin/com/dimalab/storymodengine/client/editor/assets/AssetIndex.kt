@@ -36,6 +36,7 @@ enum class AssetKind(val title: String, val icon: String) {
     RECIPE("Рецепт", "grid"),
     CUTSCENE("Катсцена", "cutscene"),
     VIDEO("Видео", "video"),
+    REPLAY("Запись", "replay"),
     OTHER("Файл", "file"),
 }
 
@@ -122,6 +123,7 @@ object AssetIndex {
         com.dimalab.storymodengine.client.editor.prefab.Prefabs.invalidate()
         com.dimalab.storymodengine.client.editor.cutscene.CutsceneThumbnails.invalidateAll()
         com.dimalab.storymodengine.client.video.VideoThumbnails.invalidate()
+        com.dimalab.storymodengine.client.replay.TakeLibrary.invalidateAll()
     }
 
     fun rebuild() {
@@ -160,6 +162,7 @@ object AssetIndex {
         path.endsWith(".png") && path.startsWith("textures/") -> AssetKind.TEXTURE
         path.endsWith(".ogg") -> AssetKind.SOUND_FILE
         com.dimalab.storymodengine.client.video.VideoSource.isVideoPath(path) -> AssetKind.VIDEO
+        path.startsWith("replays/") && path.endsWith(".smereplay") -> AssetKind.REPLAY
         path.endsWith(".gltf") || path.endsWith(".glb") -> AssetKind.MODEL
         path.startsWith("sme_prefabs/") && path.endsWith(".json") -> AssetKind.PREFAB
         path.startsWith("sme_vfx/") && (path.endsWith(".json") || path.endsWith(".smevfx")) -> AssetKind.VFX
@@ -186,6 +189,7 @@ object AssetIndex {
         val worldRoot = AssetFolder("world_structures", "Структуры мира", "zone")
         val cutscenesRoot = AssetFolder("cutscenes", "Катсцены", "cutscene")
         val videosRoot = AssetFolder("videos", "Видео", "video")
+        val replaysRoot = AssetFolder("replays", "Записи", "replay")
         val recipesRoot = AssetFolder("recipes", "Рецепты", "grid")
         val loadedRecipesRoot = AssetFolder("recipes_loaded", "Рецепты (загруженные)", "grid")
         val itemsRoot = AssetFolder("items", "Предметы", "item")
@@ -226,6 +230,11 @@ object AssetIndex {
             if (kind == AssetKind.VFX) {
                 vfxRoot.child(location.namespace, "folder").assets += AssetEntry(location, AssetKind.VFX, sourceOf(location.namespace, packId), packId,
                     location.path.removePrefix("sme_vfx/").removeSuffix(".json").removeSuffix(".smevfx"), vfxRoot.child(location.namespace, "folder").key)
+            }
+            if (kind == AssetKind.REPLAY) {
+                val folder = replaysRoot.child(location.namespace, "folder")
+                folder.assets += AssetEntry(location, AssetKind.REPLAY, sourceOf(location.namespace, packId), packId,
+                    segments.last().removeSuffix(".smereplay"), folder.key)
             }
             if (kind == AssetKind.VIDEO) {
                 val folder = videosRoot.child(location.namespace, "folder")
@@ -279,7 +288,7 @@ object AssetIndex {
         applyProjectFolders(filesRoot, folderPaths)
         if (grouped) filesRoot.values.forEach { collapseSequences(it) }
         val allRoot = AssetFolder(ALL_KEY, "Все", "content")
-        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, cutscenesRoot, videosRoot, recipesRoot, loadedRecipesRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
+        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, cutscenesRoot, videosRoot, replaysRoot, recipesRoot, loadedRecipesRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
             allRoot.folders[root.name] = root
         }
         val roots = listOf(favoritesRoot, allRoot)
@@ -413,5 +422,5 @@ object AssetIndex {
         }
     }
 
-    private val DIRECTORIES = listOf("textures", "sounds", "storymodengine", "font", "fonts", "shaders", "lang", "models", "blockstates", "particles", "texts", "sme_prefabs", "sme_vfx", "videos")
+    private val DIRECTORIES = listOf("textures", "sounds", "storymodengine", "font", "fonts", "shaders", "lang", "models", "blockstates", "particles", "texts", "sme_prefabs", "sme_vfx", "videos", "replays")
 }

@@ -4,8 +4,7 @@
   "package": "com.dimalab.storymodengine.mixin",
   "compatibilityLevel": "JAVA_8",
   "refmap": "storymodengine.refmap.json",
-  "mixins": [
-  ],
+  "mixins": [],
   "client": [
     "client.RenderTypeMixin",
     "client.VertexBufferMixin",
@@ -17,7 +16,14 @@
     "client.GameRendererPostFxMixin",
     "client.uidesigner.AbstractButtonMixin",
     "client.uidesigner.ScreenBackgroundMixin",
-    "client.uidesigner.TitleScreenMixin"
+    "client.uidesigner.TitleScreenMixin",
+    "client.replay.SynchedEntityDataAccessor",
+    "client.replay.ClientLevelReplayMixin",
+    "client.replay.LevelReplayMixin",
+    "client.replay.ClientPacketListenerReplayMixin",
+    "client.render.TimerRenderMixin",
+    "client.render.IntegratedServerRenderMixin",
+    "client.render.WindowAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

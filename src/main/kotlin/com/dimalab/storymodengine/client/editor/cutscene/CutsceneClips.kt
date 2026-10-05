@@ -21,6 +21,7 @@ enum class ClipKind(
     VFX("vfx", "vfx", "VFX", "vfx", 0xFFE08F3A.toInt(), true),
     POSTFX("postfx", "postfx", "Эффекты экрана", "shader", 0xFFB06BD6.toInt(), false),
     VIDEOS("videos", "videos", "Видео", "video", 0xFF4FB0C6.toInt(), false),
+    TAKES("takes", "takes", "Записи", "replay", 0xFFD0705A.toInt(), false),
     MARKERS("markers", "markers", "Маркеры", "waypoint", 0xFFE0D06B.toInt(), true);
 
     companion object {
@@ -148,6 +149,7 @@ object CutsceneClips {
         }
         ClipKind.POSTFX -> CutsceneJson.string(json, "preset", "?").substringAfter(':')
         ClipKind.VIDEOS -> CutsceneJson.string(json, "video", "?").substringAfterLast('/')
+        ClipKind.TAKES -> CutsceneJson.string(json, "take", "?").substringAfterLast('/').removeSuffix(".smereplay")
         ClipKind.MARKERS -> CutsceneJson.string(json, "name", "marker")
     }
 
@@ -211,11 +213,48 @@ object CutsceneClips {
                 json.addProperty("fadeIn", 0f)
                 json.addProperty("fadeOut", 0f)
             }
+            ClipKind.TAKES -> {
+                val take = com.dimalab.storymodengine.client.replay.TakeLibrary.ids().firstOrNull()
+                val summary = take?.let { com.dimalab.storymodengine.client.replay.TakeLibrary.summary(it) }
+                json.addProperty("take", take?.toString().orEmpty())
+                json.addProperty("start", at)
+                json.addProperty("duration", CutsceneSession.round(((summary?.header?.durationTicks ?: 100) / 20f).coerceIn(0.5f, 3600f), 1000f))
+                json.addProperty("offset", 0f)
+                json.addProperty("placement", "world")
+                if (summary != null) json.add("pivot", TakeClipJson.pivot(summary.header))
+                json.addProperty("blocks", true)
+                json.addProperty("sounds", true)
+                json.addProperty("particles", true)
+                json.addProperty("environment", false)
+                json.addProperty("hideLive", true)
+                json.addProperty("volume", 1f)
+            }
             ClipKind.MARKERS -> {
                 json.addProperty("name", "marker${count + 1}")
                 json.addProperty("tick", at)
             }
         }
         return json
+    }
+}
+
+object TakeClipJson {
+
+    fun pivot(header: com.dimalab.storymodengine.common.replay.TakeHeader): JsonObject {
+        val pivot = JsonObject()
+        pivot.addProperty("x", CutsceneSession.round(header.originX.toFloat(), 1000f))
+        pivot.addProperty("y", CutsceneSession.round(header.originY.toFloat(), 1000f))
+        pivot.addProperty("z", CutsceneSession.round(header.originZ.toFloat(), 1000f))
+        pivot.addProperty("yaw", CutsceneSession.round(header.originYaw, 100f))
+        return pivot
+    }
+
+    fun excluded(json: JsonObject): Set<Int> =
+        json.get("excluded")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { runCatching { it.asInt }.getOrNull() }?.toSet() ?: emptySet()
+
+    fun excludedJson(ids: Set<Int>): JsonArray {
+        val array = JsonArray()
+        ids.sorted().forEach { array.add(it) }
+        return array
     }
 }

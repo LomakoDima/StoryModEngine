@@ -138,7 +138,13 @@ public final class CutsceneJsonLoader extends SimplePreparableReloadListener<Cut
             }
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "actors", new JsonArray())) {
+            if (seconds && com.dimalab.storymodengine.common.cinematic.curve.CastActor.isCast(e.getAsJsonObject())) {
+                continue;
+            }
             parseActor(builder, e.getAsJsonObject(), seconds);
+        }
+        if (seconds) {
+            builder.cast(com.dimalab.storymodengine.common.cinematic.curve.CastTrack.parse(GsonHelper.getAsJsonArray(root, "actors", new JsonArray())));
         }
         for (JsonElement e : GsonHelper.getAsJsonArray(root, "subtitles", new JsonArray())) {
             parseSubtitle(builder, e.getAsJsonObject(), seconds);
@@ -178,6 +184,30 @@ public final class CutsceneJsonLoader extends SimplePreparableReloadListener<Cut
                         Math.max(0.0, GsonHelper.getAsDouble(o, "offset", 0.0)),
                         GsonHelper.getAsFloat(o, "volume", 1f), GsonHelper.getAsString(o, "fit", "contain"),
                         GsonHelper.getAsFloat(o, "opacity", 1f), ticks(o, "fadeIn", 0, true), ticks(o, "fadeOut", 0, true)));
+            }
+            for (JsonElement e : GsonHelper.getAsJsonArray(root, "takes", new JsonArray())) {
+                JsonObject o = e.getAsJsonObject();
+                String take = GsonHelper.getAsString(o, "take", "");
+                if (take.isBlank()) {
+                    continue;
+                }
+                java.util.Set<Integer> excluded = new java.util.HashSet<>();
+                for (JsonElement actorId : GsonHelper.getAsJsonArray(o, "excluded", new JsonArray())) {
+                    excluded.add(actorId.getAsInt());
+                }
+                com.dimalab.storymodengine.common.cinematic.track.TakeTrack.Pivot pivot = null;
+                if (hasNonNull(o, "pivot")) {
+                    JsonObject p = GsonHelper.getAsJsonObject(o, "pivot");
+                    pivot = new com.dimalab.storymodengine.common.cinematic.track.TakeTrack.Pivot(
+                            GsonHelper.getAsDouble(p, "x", 0.0), GsonHelper.getAsDouble(p, "y", 0.0),
+                            GsonHelper.getAsDouble(p, "z", 0.0), GsonHelper.getAsFloat(p, "yaw", 0f));
+                }
+                builder.take(new com.dimalab.storymodengine.common.cinematic.track.TakeTrack.Clip(
+                        take, ticks(o, "start", true), Math.max(1, ticks(o, "duration", true)), Math.max(0, ticks(o, "offset", 0, true)),
+                        "origin".equals(GsonHelper.getAsString(o, "placement", "world")) && pivot != null, pivot, excluded,
+                        GsonHelper.getAsBoolean(o, "blocks", true), GsonHelper.getAsBoolean(o, "sounds", true),
+                        GsonHelper.getAsBoolean(o, "particles", true), GsonHelper.getAsBoolean(o, "environment", false),
+                        GsonHelper.getAsBoolean(o, "hideLive", true), GsonHelper.getAsFloat(o, "volume", 1f)));
             }
             for (JsonElement e : GsonHelper.getAsJsonArray(root, "postfx", new JsonArray())) {
                 JsonObject o = e.getAsJsonObject();

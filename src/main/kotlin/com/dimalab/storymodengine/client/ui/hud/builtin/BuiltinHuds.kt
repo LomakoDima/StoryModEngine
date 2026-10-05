@@ -10,6 +10,7 @@ internal object BuiltinHuds {
         DialogueHudDefinition,
         QuestToastHudDefinition,
         CinematicTopHudDefinition,
+        com.dimalab.storymodengine.client.replay.ReplayHudDefinition,
         com.dimalab.storymodengine.client.ui.time.TimerHudDefinition,
     )
 }

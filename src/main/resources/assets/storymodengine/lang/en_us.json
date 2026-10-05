@@ -1,5 +1,6 @@
 {
   "key.categories.storymodengine": "StoryModEngine",
+  "key.storymodengine.replay_record": "Record replay take",
   "key.storymodengine.editor": "Open SME Editor",
   "key.storymodengine.ui_designer": "Open UI Designer",
   "key.storymodengine.ui_scale_up": "Engine UI: zoom in",

@@ -108,6 +108,8 @@ fun AssetEditorHost(document: AssetDocument) {
         is com.dimalab.storymodengine.client.editor.assetedit.docs.RecipeDocument ->
             com.dimalab.storymodengine.client.editor.assetedit.editors.rememberRecipeParts(document)
         is ItemBlockDocument -> rememberItemBlockParts(document)
+        is com.dimalab.storymodengine.client.editor.assetedit.docs.ReplayDocument ->
+            com.dimalab.storymodengine.client.editor.assetedit.editors.rememberReplayParts(document)
         is com.dimalab.storymodengine.client.editor.assetedit.docs.VideoDocument ->
             com.dimalab.storymodengine.client.editor.assetedit.editors.rememberVideoParts(document)
         is TextDocument -> rememberTextParts(document)

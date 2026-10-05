@@ -64,6 +64,33 @@ public final class ClientCutscenePlayer {
             EngineLog.channel("Cinematic").warn("Received PlayCutscenePacket for unknown '{}', ignoring", cutsceneId);
             return;
         }
+        playDefinition(definition, actorEntityIds, startTick, anchor);
+    }
+
+    public static void playDefinition(CutsceneDefinition definition, int startTick) {
+        playDefinition(definition, Map.of(), startTick, com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor.RECORDED);
+    }
+
+    public static void stopAny() {
+        if (runtime != null) {
+            stopInternal();
+        }
+    }
+
+    public static float renderTime() {
+        if (runtime == null) {
+            return -1f;
+        }
+        return (Math.max(0, runtime.instance().currentTick() - 1) + Minecraft.getInstance().getFrameTime()) / 20f;
+    }
+
+    public static int currentTick() {
+        return runtime == null ? -1 : runtime.instance().currentTick();
+    }
+
+    private static void playDefinition(CutsceneDefinition definition, Map<String, Integer> actorEntityIds, int startTick,
+                                       com.dimalab.storymodengine.common.cinematic.anchor.CutsceneAnchor anchor) {
+        ResourceLocation cutsceneId = definition.id();
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.level == null) {
             EngineLog.channel("Cinematic").warn("Cannot play '{}' — no local player/level yet", cutsceneId);
@@ -227,6 +254,8 @@ public final class ClientCutscenePlayer {
         Timeline timeline = runtime.instance().definition().timeline();
         context.refreshFrame();
         CutsceneClipApplier.apply(timeline, tick, 0f, false);
+        com.dimalab.storymodengine.client.replay.CutsceneTakes.apply(timeline.takes(), tick, true, context.frame());
+        com.dimalab.storymodengine.client.replay.CutsceneCast.apply(timeline.cast(), tick, true, context.frame());
 
         boolean transitionFadeActive = applyCamera(timeline, context, tick);
 

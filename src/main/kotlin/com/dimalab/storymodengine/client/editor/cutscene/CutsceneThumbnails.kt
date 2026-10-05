@@ -35,18 +35,29 @@ object CutsceneThumbnails {
         }
     }
 
+    private val broken = HashMap<String, Int>()
+
     fun textureId(key: String, png: ByteArray): Int {
         val hash = png.contentHashCode()
         val existing = textures[key]
         if (existing != null && existing.first == hash) return existing.second.id
+        if (broken[key] == hash) return 0
         existing?.second?.close()
         textures.remove(key)
+        val buffer = org.lwjgl.system.MemoryUtil.memAlloc(png.size)
         return try {
-            val texture = DynamicTexture(NativeImage.read(png))
+            buffer.put(png)
+            buffer.rewind()
+            val texture = DynamicTexture(NativeImage.read(buffer))
             textures[key] = hash to texture
+            broken.remove(key)
             texture.id
         } catch (e: Exception) {
+            broken[key] = hash
+            EngineLog.channel("Editor").warn("Превью {} не читается: {}", key, e.toString())
             0
+        } finally {
+            org.lwjgl.system.MemoryUtil.memFree(buffer)
         }
     }
 
