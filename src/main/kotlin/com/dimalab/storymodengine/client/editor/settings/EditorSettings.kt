@@ -237,6 +237,26 @@ object EditorSettings {
             "auto",
         )
 
+        list += bool(
+            "player.model", "Модель игрока как у NPC", PLAYER, "Игроки и куклы записей рисуются glTF-моделью с анимациями; выключено — ванильная модель",
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.enabled },
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.enabled = it },
+            true,
+        )
+        list += bool(
+            "player.firstPerson", "Тело от первого лица", PLAYER, "Как мод First Person Model: вместо ванильных рук видно тело, руки и ноги модели",
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.firstPerson },
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.firstPerson = it },
+            true,
+        )
+        list += number(
+            "player.backOffset", "Отступ тела назад", PLAYER, "Блоков за камерой по направлению корпуса; присед и транспорт сдвигаются на ту же разницу",
+            0.0, 1.0, 0.01, 2,
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.backOffset },
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.backOffset = it },
+            com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.DEFAULT_BACK_OFFSET,
+        )
+
         return list
     }
 
@@ -257,4 +277,5 @@ object EditorSettings {
     private const val VIEWPORT = "Вьюпорт"
     private const val CONTENT = "Контент"
     private const val VFX = "VFX"
+    private const val PLAYER = "Игрок"
 }

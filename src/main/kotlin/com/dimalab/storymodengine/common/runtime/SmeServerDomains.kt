@@ -23,6 +23,7 @@ object SmeServerRuntime {
         server = instance
         SmeRuntime.register(RecipeDomain)
         SmeRuntime.register(StoryDomain)
+        SmeRuntime.register(ScriptDomain)
     }
 
     fun shutdown() {
@@ -179,6 +180,36 @@ object StoryDomain : SmeReloadDomain {
 
     private fun trimmed(change: SmeChange, prefix: String): ResourceLocation =
         ResourceLocation(change.id.namespace, change.id.path.removePrefix(prefix).removeSuffix(".json"))
+}
+
+object ScriptDomain : SmeReloadDomain {
+
+    override val id = "script"
+    override val title = "Сценарии"
+    override val side = SmeSide.SERVER
+
+    override fun accepts(change: SmeChange): Boolean =
+        change.packType == PackType.SERVER_DATA && com.dimalab.storymodengine.common.scripting.SmeScripts.isScriptPath(change.id.path)
+
+    override fun apply(change: SmeChange): SmeApply {
+        val server = SmeServerRuntime.server ?: return SmeApply.NEEDS_FULL
+        val sources = LinkedHashMap(com.dimalab.storymodengine.common.scripting.SmeScripts.read(server.resourceManager))
+        if (change.deleted) {
+            sources.remove(change.id)
+        } else {
+            val text = (change.payload as? String) ?: change.path?.let {
+                try {
+                    java.nio.file.Files.readString(it)
+                } catch (e: Exception) {
+                    EngineLog.channel("Runtime").warn("Не удалось прочитать {}: {}", change.id, e.toString())
+                    null
+                }
+            }
+            if (text != null) sources[change.id] = text
+        }
+        com.dimalab.storymodengine.common.scripting.SmeScripts.loadAll(sources)
+        return SmeApply.APPLIED
+    }
 }
 
 private fun readJson(change: SmeChange): JsonObject? {

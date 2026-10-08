@@ -11,32 +11,52 @@ import com.dimalab.storymodengine.client.editor.ui.EditorNotifications
 import com.dimalab.storymodengine.common.cinematic.anchor.CutsceneOrigin
 import com.dimalab.storymodengine.common.cinematic.format.SmeCutscene
 import com.dimalab.storymodengine.common.logging.EngineLog
-import com.dimalab.storymodengine.common.replay.TakeActorKind
 import com.dimalab.storymodengine.common.replay.TakeModel
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.dimalab.storymodengine.common.replay.TakeActor
+import net.minecraft.world.phys.Vec3
 import net.minecraft.client.Minecraft
 import net.minecraft.resources.ResourceLocation
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 object ReplayCutscenes {
 
-    fun createFrom(take: ResourceLocation) {
+    var dialogTake by mutableStateOf<ResourceLocation?>(null)
+    var dialogStyle by mutableStateOf(OperatorStyle.BEHIND)
+    var dialogActor by mutableStateOf(-1)
+    var dialogDistance by mutableStateOf(4.5f)
+
+    fun openDialog(take: ResourceLocation) {
+        dialogTake = take
+        dialogActor = TakeLibrary.summary(take)?.actors?.let { actors ->
+            (actors.firstOrNull { it.player } ?: actors.firstOrNull())?.id
+        } ?: -1
+    }
+
+    fun confirmDialog() {
+        val take = dialogTake ?: return
+        dialogTake = null
+        createFrom(take, dialogStyle, dialogActor, dialogDistance.toDouble())
+    }
+
+    fun createFrom(take: ResourceLocation, style: OperatorStyle = OperatorStyle.BEHIND, actorId: Int = -1, distance: Double = 4.5) {
         TakeLibrary.load(take).whenComplete { model, error ->
             Minecraft.getInstance().execute {
                 if (error != null || model == null) {
                     EditorNotifications.error("Запись не читается", (error?.cause ?: error)?.message ?: take.toString())
                     return@execute
                 }
-                create(take, model)
+                create(take, model, style, actorId, distance)
             }
         }
     }
 
-    private fun create(take: ResourceLocation, model: TakeModel) {
+    private fun create(take: ResourceLocation, model: TakeModel, style: OperatorStyle, actorId: Int, distance: Double) {
         val base = take.path.substringAfterLast('/').removeSuffix(".smereplay")
         var id = ResourceLocation(take.namespace, base)
         var suffix = 2
@@ -50,10 +70,6 @@ object ReplayCutscenes {
         val root = CutsceneJson.template(origin)
         root.addProperty("duration", seconds)
         val shot = CutsceneJson.shot(0f, seconds)
-        startCamera(model, origin)?.let { camera -> shot.add("camera", camera) }
-        val shots = JsonArray()
-        shots.add(shot)
-        root.add("shots", shots)
         val clip = JsonObject()
         clip.addProperty("take", take.toString())
         clip.addProperty("start", 0f)
@@ -67,6 +83,13 @@ object ReplayCutscenes {
         clip.addProperty("environment", false)
         clip.addProperty("hideLive", true)
         clip.addProperty("volume", 1f)
+        val actor = model.actor(actorId) ?: CameraOperator.mainActor(model)
+        if (actor != null) {
+            operatorCamera(model, actor, clip, origin, style, distance, null)?.let { shot.add("camera", it) }
+        }
+        val shots = JsonArray()
+        shots.add(shot)
+        root.add("shots", shots)
         val takes = JsonArray()
         takes.add(clip)
         root.add("takes", takes)
@@ -77,50 +100,44 @@ object ReplayCutscenes {
         AssetIndex.invalidate()
     }
 
-    private fun startCamera(model: TakeModel, origin: CutsceneOrigin): JsonObject? {
-        val actor = model.actors.firstOrNull { it.kind == TakeActorKind.PLAYER && it.frames > 0 }
-            ?: model.actors.firstOrNull { it.frames > 0 }
-            ?: return null
-        val tick = actor.spawnTick
-        val px = actor.x(tick)
-        val py = actor.y(tick)
-        val pz = actor.z(tick)
-        val yawRadians = Math.toRadians(actor.yaw(tick).toDouble())
-        val forwardX = -sin(yawRadians)
-        val forwardZ = cos(yawRadians)
-        val camX = px - forwardX * 4.5 + forwardZ * 1.2
-        val camY = py + 2.2
-        val camZ = pz - forwardZ * 4.5 - forwardX * 1.2
-        val dx = px - camX
-        val dy = py + 1.4 - camY
-        val dz = pz - camZ
-        val yaw = Math.toDegrees(atan2(-dx, dz)).toFloat()
-        val pitch = Math.toDegrees(-atan2(dy, sqrt(dx * dx + dz * dz))).toFloat()
-        val originRadians = Math.toRadians(-origin.yaw().toDouble())
-        val ox = camX - origin.x()
-        val oz = camZ - origin.z()
-        val localX = ox * cos(originRadians) - oz * sin(originRadians)
-        val localZ = ox * sin(originRadians) + oz * cos(originRadians)
-        val camera = JsonObject()
-        val translation = JsonObject()
-        translation.add("x", key(localX.toFloat()))
-        translation.add("y", key((camY - origin.y()).toFloat()))
-        translation.add("z", key(localZ.toFloat()))
-        camera.add("translation", translation)
-        val rotation = JsonObject()
-        rotation.add("pitch", key(pitch))
-        rotation.add("yaw", key(yaw - origin.yaw()))
-        camera.add("rotation", rotation)
-        camera.add("fov", key(60f))
-        return camera
-    }
-
-    private fun key(value: Float): JsonArray {
-        val array = JsonArray()
-        val key = JsonObject()
-        key.addProperty("t", 0f)
-        key.addProperty("v", CutsceneSession.round(value, 1000f))
-        array.add(key)
-        return array
+    fun operatorCamera(
+        model: TakeModel,
+        actor: TakeActor,
+        clip: JsonObject,
+        origin: CutsceneOrigin,
+        style: OperatorStyle,
+        distance: Double,
+        fov: JsonArray?,
+    ): JsonObject? {
+        val start = CutsceneJson.number(clip, "start", 0f)
+        val duration = CutsceneJson.number(clip, "duration", model.durationTicks / 20f)
+        val offset = CutsceneJson.number(clip, "offset", 0f)
+        val offsetTick = Math.round(offset * 20f)
+        val lastTick = offsetTick + Math.round(duration * 20f) - 1
+        val pivot = clip.get("pivot")?.takeIf { it.isJsonObject }?.asJsonObject
+        val follow = CutsceneJson.string(clip, "placement", "world") == "origin" && pivot != null
+        val px = if (follow) CutsceneJson.number(pivot!!, "x", 0f).toDouble() else 0.0
+        val py = if (follow) CutsceneJson.number(pivot!!, "y", 0f).toDouble() else 0.0
+        val pz = if (follow) CutsceneJson.number(pivot!!, "z", 0f).toDouble() else 0.0
+        val pyaw = if (follow) CutsceneJson.number(pivot!!, "yaw", 0f) else 0f
+        val delta = if (follow) origin.yaw() - pyaw else 0f
+        val radians = Math.toRadians(delta.toDouble())
+        val c = cos(radians)
+        val s = sin(radians)
+        val toWorld: (Double, Double, Double) -> Vec3 = { x, y, z ->
+            if (!follow) Vec3(x, y, z) else {
+                val dx = x - px
+                val dz = z - pz
+                Vec3(origin.x() + dx * c - dz * s, origin.y() + (y - py), origin.z() + dx * s + dz * c)
+            }
+        }
+        val minecraft = Minecraft.getInstance()
+        val level = minecraft.level?.takeIf { it.dimension().location().toString() == model.header.dimension }
+        val shots = CameraOperator.generate(
+            model, actor, offsetTick, lastTick, start, offsetTick, style, distance, 1.4,
+            toWorld, delta, level,
+        )
+        if (shots.isEmpty()) return null
+        return CameraOperator.cameraJson(shots, origin, fov)
     }
 }

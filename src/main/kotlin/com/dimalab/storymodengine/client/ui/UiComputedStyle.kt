@@ -96,6 +96,7 @@ class UiComputedStyle {
 
     var autoFocus: Boolean = false
     var captureTab: Boolean = false
+    var textInput: Boolean = false
     var focusOnPress: Boolean = true
     var focusScope: Boolean = false
     var modal: Boolean = false

@@ -31,10 +31,11 @@ object ReplayHud {
         private set
 
     fun update() {
-        recording = if (ReplayRecorder.active && !ReplayRecorder.thumbnailPending) {
-            "REC  ${ReplayRecorder.format(ReplayRecorder.ticks)}  ·  актёров ${ReplayRecorder.actorCount}"
-        } else {
-            null
+        recording = when {
+            ReplayRecordFlow.countdownLeft > 0 -> "Запись через ${(ReplayRecordFlow.countdownLeft + 19) / 20}…  ·  F9 — отмена"
+            ReplayRecorder.active && !ReplayRecorder.thumbnailPending ->
+                "REC  ${ReplayRecorder.format(ReplayRecorder.ticks)}  ·  актёров ${ReplayRecorder.actorCount}  ·  F9 — стоп"
+            else -> null
         }
         playing = ReplayViewer.status()
     }

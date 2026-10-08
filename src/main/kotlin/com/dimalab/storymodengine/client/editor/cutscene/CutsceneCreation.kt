@@ -93,6 +93,7 @@ object CutsceneCreation {
 fun CutsceneDialogs() {
     val colors = LocalUiTheme.current.colors
     RenderVideoDialog()
+    ReplayDialogs()
     val creation = CutsceneCreation
     Dialog(
         open = creation.dialogOpen,

@@ -218,6 +218,7 @@ fun Modifier.focus(): Modifier = focusable()
 fun Modifier.autoFocus(enabled: Boolean = true): Modifier = this then StylePropModifier { it.autoFocus = enabled }
 fun Modifier.focusScope(): Modifier = this then StylePropModifier { it.focusScope = true }
 fun Modifier.captureTab(enabled: Boolean = true): Modifier = this then StylePropModifier { it.captureTab = enabled }
+fun Modifier.textInput(enabled: Boolean = true): Modifier = this then StylePropModifier { it.textInput = enabled }
 fun Modifier.focusOnPress(enabled: Boolean = true): Modifier = this then StylePropModifier { it.focusOnPress = enabled }
 fun Modifier.modal(enabled: Boolean = true): Modifier = this then StylePropModifier { it.modal = enabled }
 fun Modifier.onFocus(handler: () -> Unit): Modifier = this then EventPropModifier { it.onFocus.add(handler) }

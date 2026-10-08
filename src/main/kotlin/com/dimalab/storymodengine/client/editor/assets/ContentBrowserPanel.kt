@@ -509,6 +509,12 @@ private fun BrowserToolbar(snapshot: AssetSnapshot?) {
                     }
                 }
             }
+            Button({ com.dimalab.storymodengine.client.replay.ReplayRecordFlow.open() }, variant = UiButtonVariant.SECONDARY) {
+                Row(modifier = Modifier.gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                    Icon("record", 10f, 0xFFE04848.toInt())
+                    Text("Запись", modifier = Modifier.textWrap(false))
+                }
+            }
             Button({ AssetImport.openPackFolder() }, variant = UiButtonVariant.SECONDARY) {
                 Row(modifier = Modifier.gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
                     Icon("import", 10f)

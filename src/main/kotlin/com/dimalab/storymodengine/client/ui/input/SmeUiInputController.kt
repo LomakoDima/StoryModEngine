@@ -26,7 +26,7 @@ class SmeUiInputController {
 
     fun editsText(): Boolean {
         val node = focusedNode ?: return false
-        fun contains(target: UiNode): Boolean = target.type == UiNodeType.TEXT_EDIT || target.children.any { contains(it) }
+        fun contains(target: UiNode): Boolean = target.type == UiNodeType.TEXT_EDIT || target.style.textInput || target.children.any { contains(it) }
         return contains(node)
     }
 

@@ -33,6 +33,10 @@ public final class EventNameRegistry {
         EXTRACTORS.put(name, erased);
     }
 
+    public static java.util.Set<String> names() {
+        return java.util.Set.copyOf(TYPES.keySet());
+    }
+
     public static boolean isKnown(String name) {
         return TYPES.containsKey(name);
     }

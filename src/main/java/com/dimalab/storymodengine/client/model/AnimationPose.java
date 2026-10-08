@@ -108,6 +108,8 @@ public final class AnimationPose {
             BonePose pose = entry.getValue();
             if (blendMode == LayerBlendMode.OVERRIDE) {
                 applyOverride(node, pose, w);
+            } else if (blendMode == LayerBlendMode.PARENT_ADDITIVE) {
+                applyParentAdditive(node, pose, w);
             } else {
                 BonePose referenceBone = reference != null ? reference.get(entry.getKey()) : null;
                 applyAdditive(node, pose, w, referenceBone);
@@ -127,6 +129,16 @@ public final class AnimationPose {
         if (pose.scale != null) {
             Vector3f target = node.definition().bindScale().mul(pose.scale, new Vector3f());
             node.scale().lerp(target, weight);
+        }
+    }
+
+    private static void applyParentAdditive(RuntimeNode node, BonePose pose, float weight) {
+        if (pose.translation != null) {
+            node.translation().add(pose.translation.x * weight, pose.translation.y * weight, pose.translation.z * weight);
+        }
+        if (pose.rotation != null) {
+            Quaternionf scaled = new Quaternionf().slerp(pose.rotation, weight).normalize();
+            node.rotation().premul(scaled).normalize();
         }
     }
 

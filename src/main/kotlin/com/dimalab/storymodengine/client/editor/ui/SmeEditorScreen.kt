@@ -170,6 +170,6 @@ class SmeEditorScreen : Screen(Component.literal("StoryModEngine Editor")) {
 
     private companion object {
         const val SUPPRESSION_OWNER = "sme_editor"
-        val TEXT_CHORDS = setOf(GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_C, GLFW.GLFW_KEY_V, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_Y)
+        val TEXT_CHORDS = setOf(GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_C, GLFW.GLFW_KEY_V, GLFW.GLFW_KEY_X, GLFW.GLFW_KEY_Z, GLFW.GLFW_KEY_Y, GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_SLASH, GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_H, GLFW.GLFW_KEY_B, GLFW.GLFW_KEY_SPACE)
     }
 }

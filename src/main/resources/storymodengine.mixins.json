@@ -23,7 +23,13 @@
     "client.replay.ClientPacketListenerReplayMixin",
     "client.render.TimerRenderMixin",
     "client.render.IntegratedServerRenderMixin",
-    "client.render.WindowAccessor"
+    "client.render.WindowAccessor",
+    "client.playermodel.PlayerModelRenderMixin",
+    "client.playermodel.LevelRendererFirstPersonMixin",
+    "client.playermodel.EntityPositionAccessor",
+    "client.playermodel.ItemInHandRendererAccessor",
+    "client.playermodel.KeyboardHandlerPerspectiveMixin",
+    "client.playermodel.CameraDodgeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

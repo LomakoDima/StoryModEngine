@@ -65,6 +65,7 @@ object ReplayHooks {
 
     @JvmStatic
     fun breakProgress(breaker: Int, pos: BlockPos, progress: Int) {
+        com.dimalab.storymodengine.client.playermodel.VanillaPoseState.noteBreak(breaker, progress)
         if (recording()) ReplayRecorder.recordBreak(breaker, pos, progress)
     }
 

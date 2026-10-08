@@ -1,5 +1,11 @@
 {
   "key.categories.storymodengine": "StoryModEngine",
+  "key.storymodengine.replay_camera": "Replay: camera",
+  "key.storymodengine.replay_pause": "Replay: pause",
+  "key.storymodengine.replay_back": "Replay: back 5 s",
+  "key.storymodengine.replay_forward": "Replay: forward 5 s",
+  "key.storymodengine.replay_stop": "Replay: stop viewing",
+  "key.storymodengine.replay_target": "Replay: next actor",
   "key.storymodengine.replay_record": "Record replay take",
   "key.storymodengine.editor": "Open SME Editor",
   "key.storymodengine.ui_designer": "Open UI Designer",
@@ -9,5 +15,12 @@
   "key.storymodengine.dialogue_continue": "Continue dialogue",
   "key.storymodengine.gizmo_toggle": "Gizmo: toggle",
   "key.storymodengine.gizmo_mode": "Gizmo: mode",
-  "key.storymodengine.gizmo_pointer": "Gizmo: pointer"
+  "key.storymodengine.gizmo_pointer": "Gizmo: pointer",
+  "storymodengine.perspective.first_body": "First person",
+  "storymodengine.perspective.first_hands": "First person (vanilla hands)",
+  "storymodengine.perspective.third_back": "Third person, back",
+  "storymodengine.perspective.third_front": "Third person, front",
+  "storymodengine.perspective.select_next": "%s Next",
+  "storymodengine.perspective.press_f5": "[ F5 ]",
+  "key.storymodengine.dodge": "Dodge roll"
 }

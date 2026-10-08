@@ -180,6 +180,7 @@ fun UiMenuBuilder.contentAddEntries(folderKey: String, selected: AssetEntry?) {
     separator()
     item("Новая папка", image = "folder", enabled = ContentCreation.canCreateFolder(folderKey)) { ContentCreation.openFolder(folderKey) }
     item("VFX-эффект…", image = "star_filled") { VfxCreation.open() }
+    item("Сценарий…", image = "script") { ScriptCreation.open() }
     item("Катсцена…", image = "sequencer") { com.dimalab.storymodengine.client.editor.cutscene.CutsceneCreation.open() }
     item("Рецепт…", image = "grid") { com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCreation.open() }
     item("Текстура…", image = "texture") { ContentCreation.openTexture(folderKey) }

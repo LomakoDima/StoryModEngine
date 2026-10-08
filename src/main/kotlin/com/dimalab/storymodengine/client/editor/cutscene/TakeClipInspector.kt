@@ -81,6 +81,22 @@ internal fun TakeClipInspector(session: CutsceneSession, id: String, json: JsonO
     Checkbox(json.get("hideLive")?.asBoolean ?: true, { session.setClipField(id, "hideLive", it, merge = false) }, label = "Скрыть живых в зоне записи")
     TakeNumberRow("Громкость", CutsceneJson.number(json, "volume", 1f), 0.05, 2) { session.setClipField(id, "volume", it.coerceIn(0f, 2f)) }
     if (summary != null && summary.actors.isNotEmpty()) {
+        TakeLabel("Камера за актёром")
+        Dropdown(
+            options = summary.actors.map { it.id.toString() },
+            selected = TakeCamera.actor.takeIf { a -> summary.actors.any { it.id == a } }?.toString(),
+            onSelect = { TakeCamera.actor = it.toInt() },
+            label = { value -> summary.actors.firstOrNull { it.id.toString() == value }?.let { if (it.player) "${it.label} (игрок)" else it.label } ?: value },
+            placeholder = "Главный актёр",
+            modifier = Modifier.width(UiLength.Percent(100f)),
+        )
+        OperatorStylePicker(TakeCamera.style) { TakeCamera.style = it }
+        TakeNumberRow("Дистанция, блоков", TakeCamera.distance, 0.5, 1) { TakeCamera.distance = it.coerceIn(1.5f, 30f) }
+        Button(
+            "Поставить камеру в кадр ${session.selectedShot + 1}",
+            { TakeCamera.apply(session, id) },
+            variant = UiButtonVariant.GHOST, icon = "camera",
+        )
         TakeLabel("Актёры записи")
         val excluded = TakeClipJson.excluded(json)
         for (actor in summary.actors) {

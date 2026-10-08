@@ -31,6 +31,9 @@ public final class AnimEvalContext {
     public float localSideSpeed;
     public float signedHorizontalSpeed;
 
+    public float limbSwing;
+    public float limbSwingAmount;
+
     public float bodyYaw;
     public float headYaw;
     public float headPitch;

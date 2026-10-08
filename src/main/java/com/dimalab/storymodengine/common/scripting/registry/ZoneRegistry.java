@@ -30,6 +30,10 @@ public final class ZoneRegistry {
         ZONES.remove(name);
     }
 
+    public static java.util.Set<String> names() {
+        return java.util.Set.copyOf(ZONES.keySet());
+    }
+
     public static Zone get(String name) {
         return ZONES.get(name);
     }

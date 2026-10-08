@@ -16,6 +16,7 @@ import com.dimalab.storymodengine.client.editor.assetedit.HeaderLabel
 import com.dimalab.storymodengine.client.editor.assetedit.HeaderToggle
 import com.dimalab.storymodengine.client.editor.assetedit.OverlayText
 import com.dimalab.storymodengine.client.editor.assetedit.ToolbarButton
+import com.dimalab.storymodengine.client.editor.assetedit.anim.ClipEditSession
 import com.dimalab.storymodengine.client.editor.assetedit.docs.ModelDocument
 import com.dimalab.storymodengine.client.editor.assetedit.viewport3d.ModelScene
 import com.dimalab.storymodengine.client.editor.assetedit.viewport3d.ViewPreset
@@ -94,6 +95,7 @@ private class ModelUi {
     var turntable by mutableStateOf(false)
     var tab by mutableStateOf(0)
     var selectedNode by mutableStateOf<Int?>(null)
+    var editing by mutableStateOf<ClipEditSession?>(null)
 }
 
 @Composable
@@ -155,7 +157,10 @@ fun rememberModelParts(document: ModelDocument): AssetEditorParts {
         viewport = { ModelViewport(scene, ui, definition.allNodes().size, materials.size) },
         left = { ModelOutline(document, ui, materials) },
         leftTitle = "СТРУКТУРА",
-        bottom = if (clips.isEmpty()) null else ({ AnimationBar(scene, ui, clips.map { it.name() }) }),
+        bottom = if (clips.isEmpty()) null else ({
+            val session = ui.editing
+            if (session != null) ClipEditorBar(scene, ui, session) else AnimationBar(scene, ui, definition, clips.map { it.name() })
+        }),
         bottomTitle = "АНИМАЦИЯ",
     )
 }
@@ -313,7 +318,7 @@ private fun ModelOutline(document: ModelDocument, ui: ModelUi, materials: List<c
 }
 
 @Composable
-private fun AnimationBar(scene: ModelScene, ui: ModelUi, clips: List<String>) {
+private fun AnimationBar(scene: ModelScene, ui: ModelUi, definition: com.dimalab.storymodengine.common.model.ModelDefinition, clips: List<String>) {
     val colors = LocalUiTheme.current.colors
     val drag = remember { DragState() }
     var barWidth by remember { mutableStateOf(1f) }
@@ -332,6 +337,17 @@ private fun AnimationBar(scene: ModelScene, ui: ModelUi, clips: List<String>) {
                 ui.playing = true
             }, label = { it ?: "Без клипа" }, modifier = Modifier.width(UiLength.Px(150f)))
             Checkbox(ui.loop, { ui.loop = it }, label = "Цикл", modifier = Modifier.shrink(false))
+            val source = ui.clip?.let { ClipEditSession.sourceOf(definition, it) }
+            Text(
+                if (ui.clip == null) "" else source?.let { "библиотека ${it.path}" } ?: "клип модели",
+                modifier = Modifier.shrink(false).textWrap(false).foreground(colors.textMuted),
+            )
+            if (source != null) {
+                ToolbarButton("sequencer", "Редактировать", "Открыть клип в секвенсоре: ключи костей, кривые, сохранение в «SME Project»") {
+                    ui.playing = false
+                    ui.editing = ClipEditSession(definition, source, ui.clip!!)
+                }
+            }
             Dropdown(SPEEDS, ui.speed, { ui.speed = it }, label = { "×" + formatSpeed(it) }, modifier = Modifier.width(UiLength.Px(54f)))
             Box(modifier = Modifier.grow(1f))
             Text(String.format(Locale.ROOT, "%.2f / %.2f с", ui.time, ui.duration), modifier = Modifier.shrink(false).textWrap(false).foreground(colors.text))
@@ -382,6 +398,86 @@ private fun AnimationBar(scene: ModelScene, ui: ModelUi, clips: List<String>) {
             rect(x - 4f, 0f, 8f, 6f, 0xFFF0B84A.toInt(), radius = 2f)
         }
     }
+}
+
+@Composable
+private fun ClipEditorBar(scene: ModelScene, ui: ModelUi, session: ClipEditSession) {
+    val colors = LocalUiTheme.current.colors
+    var playing by remember(session) { mutableStateOf(false) }
+    LaunchedEffect(session) {
+        var last = 0L
+        while (isActive) {
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+                last = now
+                if (playing) {
+                    val end = session.timeline.workAreaEnd
+                    var t = session.timeline.currentTime + dt
+                    if (t >= end) {
+                        if (session.loop && end > 0f) {
+                            t %= end
+                        } else {
+                            t = end
+                            playing = false
+                        }
+                    }
+                    session.timeline.followPlayhead(t)
+                }
+                scene.editingClip = session.baked
+                scene.editTime = session.timeline.currentTime
+            }
+        }
+    }
+    DisposableEffect(session) {
+        onDispose { scene.editingClip = null }
+    }
+    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).padding(4f).gap(4f)) {
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(6f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Text(
+                "${session.clipName} · ${session.library.path}" + if (session.dirty) " ●" else "",
+                modifier = Modifier.shrink(false).textWrap(false).foreground(colors.text),
+            )
+            Text("Длительность, с", modifier = Modifier.shrink(false).textWrap(false).foreground(colors.textMuted))
+            com.dimalab.storymodengine.client.ui.NumberField(
+                session.timeline.workAreaEnd.toDouble(), { session.setDuration(it.toFloat()) },
+                min = 0.05, max = 60.0, step = 0.05, decimals = 2, modifier = Modifier.width(UiLength.Px(56f)),
+            )
+            Checkbox(session.loop, { session.setLooping(it) }, label = "Цикл", modifier = Modifier.shrink(false))
+            val present = session.timeline.groups.map { it.id }.toSet()
+            Dropdown(listOf<String?>(null) + session.bones.filter { it !in present }, null, { bone ->
+                if (bone != null) session.addBone(bone)
+            }, label = { it ?: "Добавить кость…" }, modifier = Modifier.width(UiLength.Px(130f)))
+            ToolbarButton("duplicate", "Копия", "Дублировать клип под новым именем и редактировать копию") {
+                session.duplicate(uniqueName(session))
+            }
+            Box(modifier = Modifier.grow(1f))
+            ToolbarButton("check", "Сохранить", "Записать библиотеку в «SME Project»; игроки и NPC подхватят клип сразу", enabled = session.dirty, primary = true) {
+                session.save()
+            }
+            ToolbarButton("close", "Закрыть", "Вернуться к просмотру клипов") {
+                ui.editing = null
+            }
+        }
+        Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f)) {
+            com.dimalab.storymodengine.client.ui.Sequencer(
+                controller = session.timeline,
+                playback = com.dimalab.storymodengine.client.ui.SequencerPlayback(
+                    playing = playing,
+                    onPlayPause = {
+                        if (!playing && session.timeline.currentTime >= session.timeline.workAreaEnd - 0.001f) session.timeline.followPlayhead(0f)
+                        playing = !playing
+                    },
+                    onStep = { direction -> session.timeline.seek(session.timeline.currentTime + direction / 30f) },
+                    onRestart = { session.timeline.followPlayhead(0f) },
+                ),
+            )
+        }
+    }
+}
+
+private fun uniqueName(session: ClipEditSession): String {
+    val base = session.clipName.substringBefore("_copy")
+    return base + "_copy" + (System.currentTimeMillis() % 10000)
 }
 
 private val SPEEDS = listOf(0.1f, 0.25f, 0.5f, 1f, 1.5f, 2f)

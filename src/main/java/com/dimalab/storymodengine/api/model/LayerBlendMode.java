@@ -4,5 +4,7 @@ public enum LayerBlendMode {
 
     OVERRIDE,
 
-    ADDITIVE
+    ADDITIVE,
+
+    PARENT_ADDITIVE
 }

@@ -12,6 +12,7 @@ object SmeRuntimeDomains {
         SmeRuntime.register(PrefabDomain)
         SmeRuntime.register(TextureDomain)
         SmeRuntime.register(ModelDomain)
+        SmeRuntime.register(AnimationLibraryDomain)
         SmeProjectWatcher.start(com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ensure())
         EngineLog.channel("Runtime").info("Домены горячей перезагрузки: {}", SmeRuntime.domains(com.dimalab.storymodengine.common.runtime.SmeSide.CLIENT).joinToString { it.id })
     }

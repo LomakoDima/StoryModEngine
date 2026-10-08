@@ -57,6 +57,7 @@ import com.dimalab.storymodengine.client.ui.background
 import com.dimalab.storymodengine.client.ui.border
 import com.dimalab.storymodengine.client.ui.borderRadius
 import com.dimalab.storymodengine.client.ui.bringIntoView
+import com.dimalab.storymodengine.client.ui.centerItems
 import com.dimalab.storymodengine.client.ui.cursor
 import com.dimalab.storymodengine.client.ui.elevation
 import com.dimalab.storymodengine.client.ui.fontSize
@@ -99,7 +100,6 @@ private fun EditorShell() {
             Divider()
             Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f).onPlaced { com.dimalab.storymodengine.client.editor.dock.EditorWindows.screen = it }) {
                 com.dimalab.storymodengine.client.editor.dock.DockRootView(com.dimalab.storymodengine.client.editor.dock.EditorLayout.root)
-                com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreenLayer()
                 com.dimalab.storymodengine.client.editor.dock.FloatDropLayer()
                 com.dimalab.storymodengine.client.editor.assets.EditorDrawerLayer()
                 com.dimalab.storymodengine.client.editor.settings.EditorSettingsPageLayer()
@@ -130,6 +130,15 @@ private fun EditorStatusBar() {
             .background(colors.surface)
             .alignItems(UiAlign.START, UiAlign.CENTER),
     ) {
+        val stubs = com.dimalab.storymodengine.client.editor.dock.statusStubGroups()
+        for (group in stubs) {
+            val tabs = group.tabs.toList()
+            for (tabId in tabs) StatusStubButton(group, tabId)
+            StatusStubExpand(group, tabs.lastOrNull())
+        }
+        if (stubs.isNotEmpty()) {
+            Box(modifier = Modifier.size(UiLength.Px(1f), UiLength.Px(12f)).background(colors.borderSubtle))
+        }
         StatusDrawerButton("console", "Ctrl+Space")
         StatusDrawerButton("diagnostics", null)
         Text(
@@ -139,6 +148,63 @@ private fun EditorStatusBar() {
         Box(modifier = Modifier.grow(1f))
         Box(modifier = Modifier.width(UiLength.Px(COMMAND_BAR_WIDTH))) {
             com.dimalab.storymodengine.client.editor.panels.ConsoleCommandBar()
+        }
+    }
+}
+
+@Composable
+private fun StatusStubButton(group: com.dimalab.storymodengine.client.editor.dock.DockGroup, tabId: String) {
+    val colors = LocalUiTheme.current.colors
+    val drawer = com.dimalab.storymodengine.client.editor.assets.EditorDrawer
+    val info = com.dimalab.storymodengine.client.editor.dock.DockTabs.resolve(tabId) ?: return
+    val panelId = com.dimalab.storymodengine.client.editor.dock.DockTabs.panelId(tabId)
+    val active = panelId != null && drawer.hosts(panelId)
+    Tooltip(if (panelId != null) "Клик — открыть поверх, двойной клик — вернуть в раскладку" else "Вернуть в раскладку", delayMillis = 500L) {
+        Box(
+            modifier = Modifier
+                .padding(UiSpacing.XS, UiSpacing.XXS)
+                .borderRadius(3f)
+                .background(if (active) withAlpha(colors.accent, 0x60) else 0)
+                .cursor(UiCursorShape.POINTER)
+                .hovered { background(if (active) withAlpha(colors.accent, 0x80) else colors.surfaceHover) }
+                .onClick { event ->
+                    if (panelId == null || event.clickCount >= 2) {
+                        drawer.close()
+                        com.dimalab.storymodengine.client.editor.dock.EditorLayout.restoreStub(group, tabId)
+                    } else {
+                        drawer.toggle(panelId)
+                    }
+                },
+        ) {
+            Row(modifier = Modifier.gap(UiSpacing.XS).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                Icon(info.icon, 10f, colors.textMuted)
+                Text(info.title, modifier = Modifier.textWrap(false))
+                val badge = info.badge?.invoke() ?: 0
+                if (badge > 0) {
+                    Text(badge.toString(), modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.accentHover))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusStubExpand(group: com.dimalab.storymodengine.client.editor.dock.DockGroup, tabId: String?) {
+    val colors = LocalUiTheme.current.colors
+    Tooltip("Развернуть обратно в раскладку", delayMillis = 400L) {
+        Box(
+            modifier = Modifier
+                .size(UiLength.Px(16f), UiLength.Px(16f))
+                .centerItems()
+                .borderRadius(3f)
+                .cursor(UiCursorShape.POINTER)
+                .hovered { background(colors.surfaceHover) }
+                .onClick {
+                    com.dimalab.storymodengine.client.editor.assets.EditorDrawer.close()
+                    com.dimalab.storymodengine.client.editor.dock.EditorLayout.restoreStub(group, group.active ?: tabId ?: return@onClick)
+                },
+        ) {
+            Icon("expand", 10f, colors.textMuted)
         }
     }
 }
@@ -725,6 +791,36 @@ private fun EditorDialogs() {
             Text(
                 "Файл: data/${recipes.sanitizeNamespace(recipes.namespace)}/recipes/${recipes.sanitize(recipes.name.ifBlank { "recipe" })}.json в SME Project",
                 modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    val scripts = com.dimalab.storymodengine.client.editor.assets.ScriptCreation
+    Dialog(
+        open = scripts.dialogOpen,
+        onDismiss = { scripts.dialogOpen = false },
+        onConfirm = { scripts.create() },
+        title = "Новый сценарий",
+        confirmText = "Создать",
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                scripts.name,
+                { scripts.name = it },
+                placeholder = "Имя истории, например village_intro",
+                onSubmit = { scripts.create() },
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            Text("Пространство имён", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            TextField(
+                scripts.namespace,
+                { scripts.namespace = it },
+                placeholder = "storymodengine",
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            Text(
+                "Файл: data/${scripts.sanitizeNamespace(scripts.namespace)}/storymodengine/stories/${scripts.sanitize(scripts.name)}.sme в SME Project. Сценарий применится к миру при первом сохранении (Ctrl+S).",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
             )
         }
     }

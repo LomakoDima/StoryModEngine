@@ -37,6 +37,11 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
     private final HumanoidPoseSource poseSource;
 
     @FunctionalInterface
+    public interface PoseHook {
+        void afterPose(ModelInstance instance, org.joml.Matrix4f modelToView);
+    }
+
+    @FunctionalInterface
     public interface HumanoidPoseSource {
         void pose(ModelInstance instance, LivingEntity entity, float limbSwing, float limbSwingAmount,
                   float ageInTicks, float netHeadYaw, float headPitch, float partialTick);
@@ -81,13 +86,24 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
                      PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
                      float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
                      float netHeadYaw, float headPitch) {
+        drawWith(modelRenderer, instances, itemInHandRenderer, entity, modelName, skinOwner, poseSource,
+                poseStack, bufferSource, packedLight, limbSwing, limbSwingAmount, partialTick, ageInTicks, netHeadYaw, headPitch,
+                entity, Map.of(), true, null);
+    }
+
+    public static ModelInstance drawWith(ModelRenderer modelRenderer, ModelInstanceStore instances, ItemInHandRenderer itemInHandRenderer,
+                     LivingEntity entity, String modelName, String skinOwner, HumanoidPoseSource poseSource,
+                     PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+                     float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
+                     float netHeadYaw, float headPitch, Object ownerKey, Map<String, ModelRenderer.NodeOverride> nodeOverrides,
+                     boolean heldItems, PoseHook poseHook) {
         boolean portrait = UiModelRenderContext.isActive();
         ModelInstanceStore store = portrait ? UI_INSTANCES : instances;
-        Object owner = portrait ? UiModelRenderContext.instanceKey() : entity;
+        Object owner = portrait ? UiModelRenderContext.instanceKey() : ownerKey;
         ModelDefinition definition = LazyModelLoader.resolveOrRequestByName(modelName);
         ModelInstance instance = store.instanceFor(owner, definition);
         if (instance == null) {
-            return;
+            return null;
         }
 
         AnimEvalContext animContext = instance.animContext();
@@ -103,6 +119,8 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
         animContext.horizontalSpeed = blocksPerTick;
         animContext.signedHorizontalSpeed = blocksPerTick * 20f;
         animContext.eventEntity = portrait ? null : entity;
+        animContext.limbSwing = limbSwing;
+        animContext.limbSwingAmount = limbSwingAmount;
 
         if (portrait || shouldFullyPose(entity)) {
             instance.advanceAndPoseWith(store.deltaSeconds(owner, ageInTicks),
@@ -114,14 +132,41 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
         poseStack.pushPose();
         poseStack.translate(0.0F, VANILLA_MODEL_Y_OFFSET, 0.0F);
         poseStack.scale(-1.0F, -1.0F, 1.0F);
+        if (!portrait && poseHook != null) {
+            poseHook.afterPose(instance, poseStack.last().pose());
+        }
         if (!portrait) {
             ModelPoses.record(entity, instance, poseStack.last().pose());
         }
 
         MaterialOverrides overrides = Capabilities.get(entity, MaterialOverrideCapabilities.OVERRIDES);
-        modelRenderer.render(instance, poseStack, bufferSource, packedLight, overlay, skinOwner == null ? "" : skinOwner,
-                overrides == null ? Map.of() : overrides.byName);
-        renderHeldItem(itemInHandRenderer, entity, instance, poseStack, bufferSource, packedLight);
+        modelRenderer.setNodeOverrides(nodeOverrides);
+        try {
+            modelRenderer.render(instance, poseStack, bufferSource, packedLight, overlay, skinOwner == null ? "" : skinOwner,
+                    overrides == null ? Map.of() : overrides.byName);
+        } finally {
+            modelRenderer.setNodeOverrides(Map.of());
+        }
+        if (heldItems) {
+            renderHeldItem(itemInHandRenderer, entity, instance, poseStack, bufferSource, packedLight);
+        }
+        poseStack.popPose();
+        return instance;
+    }
+
+    public static void renderPosed(ModelRenderer modelRenderer, ModelInstance instance, LivingEntity entity, String skinOwner,
+                                   PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+                                   Map<String, ModelRenderer.NodeOverride> nodeOverrides) {
+        int overlay = LivingEntityRenderer.getOverlayCoords(entity, 0.0F);
+        poseStack.pushPose();
+        poseStack.translate(0.0F, VANILLA_MODEL_Y_OFFSET, 0.0F);
+        poseStack.scale(-1.0F, -1.0F, 1.0F);
+        modelRenderer.setNodeOverrides(nodeOverrides);
+        try {
+            modelRenderer.render(instance, poseStack, bufferSource, packedLight, overlay, skinOwner == null ? "" : skinOwner, Map.of());
+        } finally {
+            modelRenderer.setNodeOverrides(Map.of());
+        }
         poseStack.popPose();
     }
 
@@ -140,11 +185,25 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
 
     private static void renderHeldItem(ItemInHandRenderer itemInHandRenderer, LivingEntity entity, ModelInstance instance,
                                         PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
-        ItemStack held = entity.getMainHandItem();
+        boolean leftHanded = entity.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT;
+        ItemStack main = entity.getMainHandItem();
+        ItemStack off = entity.getOffhandItem();
+        renderHandItem(itemInHandRenderer, entity, instance, poseStack, bufferSource, packedLight, main, leftHanded);
+        if (!off.isEmpty() && instance.nodesByName().containsKey(leftHanded ? ItemAnchor.RIGHT_HAND_ITEM_NODE : ItemAnchor.LEFT_HAND_ITEM_NODE)) {
+            renderHandItem(itemInHandRenderer, entity, instance, poseStack, bufferSource, packedLight, off, !leftHanded);
+        }
+    }
+
+    private static void renderHandItem(ItemInHandRenderer itemInHandRenderer, LivingEntity entity, ModelInstance instance,
+                                       PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+                                       ItemStack held, boolean leftHand) {
         if (held.isEmpty()) {
             return;
         }
-        RuntimeNode anchor = instance.nodesByName().get(ItemAnchor.RIGHT_HAND_ITEM_NODE);
+        RuntimeNode anchor = instance.nodesByName().get(leftHand ? ItemAnchor.LEFT_HAND_ITEM_NODE : ItemAnchor.RIGHT_HAND_ITEM_NODE);
+        if (anchor == null && leftHand) {
+            return;
+        }
         poseStack.pushPose();
         if (anchor != null) {
             poseStack.mulPoseMatrix(anchor.globalMatrix());
@@ -160,7 +219,9 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
             poseStack.mulPose(heldItemRotationScratch.identity().rotateX((float) Math.toRadians(ItemAnchor.LEGACY_PITCH_DEGREES)));
             poseStack.mulPose(heldItemRotationScratch.identity().rotateY((float) Math.toRadians(ItemAnchor.LEGACY_YAW_DEGREES)));
         }
-        itemInHandRenderer.renderItem(entity, held, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, false, poseStack, bufferSource, packedLight);
+        itemInHandRenderer.renderItem(entity, held,
+                leftHand ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND,
+                leftHand, poseStack, bufferSource, packedLight);
         poseStack.popPose();
     }
 

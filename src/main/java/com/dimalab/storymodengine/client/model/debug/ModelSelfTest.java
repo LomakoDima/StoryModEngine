@@ -1745,17 +1745,14 @@ public final class ModelSelfTest {
 
     private static String testStandardPlayerPresetRegistration() {
         List<AnimatorLayerSpec> specs = AnimatorPresets.get(StandardPlayerAnimatorPreset.ID);
-        if (specs.size() != 3) {
-            return "expected 3 layer specs (locomotion/look_procedural/face_angry) from the standard player preset, got " + specs.size();
-        }
         if (!(specs.get(0) instanceof AnimationControllerLayerSpec locomotion)) {
             return "first spec should be the locomotion AnimationControllerLayerSpec, got " + specs.get(0).getClass();
         }
-        if (locomotion.states().size() != 7) {
-            return "expected 7 locomotion states (death/attack/sneak/run/levitation/walk/idle), got " + locomotion.states().size();
+        if (locomotion.states().size() != 11) {
+            return "expected 11 locomotion states (death/sleep/mining/sit/eating/sneak/run/levitation/walk/idle/still), got " + locomotion.states().size();
         }
-        if (locomotion.transitions().size() != 7) {
-            return "expected 7 locomotion transitions, got " + locomotion.transitions().size();
+        if (locomotion.transitions().size() != 12) {
+            return "expected 12 locomotion transitions, got " + locomotion.transitions().size();
         }
         for (AnimationControllerTransitionSpec transition : locomotion.transitions()) {
             if (!AnimationControllerTransitionSpec.ANY_STATE.equals(transition.from())) {
@@ -1765,9 +1762,8 @@ public final class ModelSelfTest {
         if (!"idle".equals(locomotion.entryState())) {
             return "locomotion entry state should be 'idle', got " + locomotion.entryState();
         }
-
-        if (!(specs.get(1) instanceof ProceduralLayerSpec look)) {
-            return "second spec should be the look ProceduralLayerSpec, got " + specs.get(1).getClass();
+        if (!(layerById(specs, "standard_player:look_procedural") instanceof ProceduralLayerSpec look)) {
+            return "expected the look ProceduralLayerSpec";
         }
         if (look.transforms().size() != 3) {
             return "expected 3 procedural bone transforms (Head/LeftEye/RightEye), got " + look.transforms().size();
@@ -1775,9 +1771,23 @@ public final class ModelSelfTest {
         if (look.blendMode() != LayerBlendMode.ADDITIVE) {
             return "the look-procedural layer should blend additively, got " + look.blendMode();
         }
-
+        for (String id : List.of("swing_right", "swing_left", "bow_right", "crossbow_charge_right", "spyglass_right",
+                "block_left", "swim", "fall_flying", "climb", "trident_charge_right", "spin_attack", "row_left", "crouch_walk", "trident_throw_right", "respawn_rise", "dodge_forward", "dodge_left")) {
+            if (layerById(specs, "standard_player:" + id) == null) {
+                return "expected a '" + id + "' layer in the standard player preset";
+            }
+        }
         if (!AnimatorPresets.get("storymodengine:does_not_exist").isEmpty()) {
             return "an unknown preset id should resolve to an empty layer list";
+        }
+        return null;
+    }
+
+    private static AnimatorLayerSpec layerById(List<AnimatorLayerSpec> specs, String id) {
+        for (AnimatorLayerSpec spec : specs) {
+            if (spec.id().equals(id)) {
+                return spec;
+            }
         }
         return null;
     }
@@ -1803,8 +1813,7 @@ public final class ModelSelfTest {
 
         context.horizontalSpeed = 1f;
         if (!AnimExpr.evalBool(walk.condition(), context, false)) {
-            return "walk's condition should be true while alive and moving — if this fails, a bare "
-                    + "query name in the expression text is silently evaluating to 0 again";
+            return "walk's condition should be true while alive and moving";
         }
         if (AnimExpr.evalBool(idle.condition(), context, false)) {
             return "idle's condition should be false while moving";
@@ -1813,61 +1822,49 @@ public final class ModelSelfTest {
     }
 
     private static String testStandardPlayerAttackTransition() {
-        AnimationControllerLayerSpec locomotion = (AnimationControllerLayerSpec)
-                AnimatorPresets.get(StandardPlayerAnimatorPreset.ID).get(0);
-        AnimationControllerTransitionSpec attack = findTransitionTo(locomotion, "attack");
-        if (attack == null) {
-            return "expected an 'attack' transition in the locomotion layer";
+        List<AnimatorLayerSpec> specs = AnimatorPresets.get(StandardPlayerAnimatorPreset.ID);
+        if (!(layerById(specs, "standard_player:swing_right") instanceof ClipAnimationLayerSpec swing)) {
+            return "expected a 'swing_right' clip layer";
         }
-        AnimationControllerTransitionSpec sneak = findTransitionTo(locomotion, "sneak");
-        if (sneak != null && attack.priority() <= sneak.priority()) {
-            return "attack should outrank movement states like sneak so a swing reads even mid-action, got priority "
-                    + attack.priority() + " vs sneak's " + sneak.priority();
+        if (swing.phase() == null) {
+            return "the swing layer should be driven by query.attack_anim through a phase expression";
         }
-        AnimationControllerTransitionSpec death = findTransitionTo(locomotion, "death");
-        if (death != null && attack.priority() >= death.priority()) {
-            return "death should still outrank attack, got priority " + attack.priority() + " vs death's " + death.priority();
+        if (swing.blendMode() != LayerBlendMode.ADDITIVE) {
+            return "the swing layer should add on top of locomotion like vanilla setupAttackAnimation, got " + swing.blendMode();
         }
-
         AnimEvalContext context = new AnimEvalContext();
-        context.variables.put("is_alive", 1f);
-        context.variables.put("is_swinging", 0f);
-        if (AnimExpr.evalBool(attack.condition(), context, false)) {
-            return "attack's condition should be false while not swinging";
+        context.variables.put("attack_anim", 0f);
+        if (AnimExpr.evalFloat(swing.weight(), context, 0f) > 0f) {
+            return "the swing layer should be silent while attack_anim is 0";
         }
-        context.variables.put("is_swinging", 1f);
-        if (!AnimExpr.evalBool(attack.condition(), context, false)) {
-            return "attack's condition should be true while swinging and alive";
+        context.variables.put("attack_anim", 0.5f);
+        if (AnimExpr.evalFloat(swing.weight(), context, 0f) <= 0f) {
+            return "the swing layer should be active mid-swing in third person";
         }
-
-        boolean hasAttackState = false;
-        for (AnimationControllerStateSpec state : locomotion.states()) {
-            if ("attack".equals(state.id())) {
-                hasAttackState = true;
-                if (!"attack".equals(state.animation())) {
-                    return "the attack state should play the 'attack' clip, got " + state.animation();
-                }
-                if (state.playMode() != AnimationPlayMode.ONCE) {
-                    return "the attack state should play once, not loop, got " + state.playMode();
-                }
-            }
+        context.variables.put("is_first_person", 1f);
+        context.variables.put("fp_right", 1f);
+        if (AnimExpr.evalFloat(swing.weight(), context, 0f) > 0f) {
+            return "the third-person swing should hand over to fp_swing while the first-person arm is on the camera";
         }
-        if (!hasAttackState) {
-            return "expected an 'attack' state in the locomotion layer";
+        AnimationControllerLayerSpec locomotion = (AnimationControllerLayerSpec) specs.get(0);
+        AnimationControllerTransitionSpec death = findTransitionTo(locomotion, "death");
+        AnimationControllerTransitionSpec sneak = findTransitionTo(locomotion, "sneak");
+        if (death == null || sneak == null || death.priority() <= sneak.priority()) {
+            return "death should outrank movement states";
         }
         return null;
     }
 
     private static String testStandardPlayerAngryFaceLayer() {
         List<AnimatorLayerSpec> specs = AnimatorPresets.get(StandardPlayerAnimatorPreset.ID);
-        if (specs.size() != 3 || !(specs.get(2) instanceof ClipAnimationLayerSpec face)) {
-            return "expected the third preset layer to be the face_angry ClipAnimationLayerSpec";
+        if (!(layerById(specs, "standard_player:face_angry") instanceof ClipAnimationLayerSpec face)) {
+            return "expected the face_angry ClipAnimationLayerSpec";
         }
         if (!"face-angry".equals(face.animation())) {
             return "expected the angry-face layer to play the 'face-angry' clip, got " + face.animation();
         }
         if (face.blendMode() != LayerBlendMode.ADDITIVE) {
-            return "the angry-face layer should blend additively so it doesn't clobber the body pose, got " + face.blendMode();
+            return "the angry-face layer should blend additively, got " + face.blendMode();
         }
         for (String bone : List.of("LeftUp", "RightUp", "LeftBrow", "RightBrow", "Brows")) {
             if (!face.mask().includes().contains(bone)) {
@@ -1883,7 +1880,7 @@ public final class ModelSelfTest {
         }
         context.variables.put("has_target", 1f);
         if (AnimExpr.evalFloat(face.weight(), context, 0f) <= 0f) {
-            return "the angry-face layer's weight should be > 0 for the whole time NpcEntity#hasTarget is true, not just mid-swing or mid-chase";
+            return "the angry-face layer's weight should be > 0 while NpcEntity#hasTarget is true";
         }
         return null;
     }
@@ -1911,7 +1908,7 @@ public final class ModelSelfTest {
                 + "}";
         byte[] modelBytes = json.getBytes(StandardCharsets.UTF_8);
 
-        ModelMetadata withOverrideMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), 1, null, false, List.of(), null, Map.of());
+        ModelMetadata withOverrideMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), 1, null, false, List.of(), null, Map.of(), List.of());
         ModelDefinition withOverride = GltfModelParser.parse(dummyId(), modelBytes, null, withOverrideMeta);
         String overriddenName = withOverride.nodeByName("tri").mesh().primitives().get(0).material().name();
         if (!MaterialData.SKIN_MATERIAL_NAME.equals(overriddenName)) {
@@ -1928,11 +1925,12 @@ public final class ModelSelfTest {
 
     private static String testModelInstanceAttachesPresetLayers() {
         ModelNode plain = flatNode(0, "tri", new Vector3f());
-        ModelMetadata controllerMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), null, StandardPlayerAnimatorPreset.ID, false, List.of(), null, Map.of());
+        ModelMetadata controllerMeta = new ModelMetadata(List.of(), ModelMetadata.Facing.AUTO, Map.of(), null, StandardPlayerAnimatorPreset.ID, false, List.of(), null, Map.of(), List.of());
         ModelDefinition withController = new ModelDefinition(dummyId(), List.of(plain), List.of(), controllerMeta);
         ModelInstance withControllerInstance = new ModelInstance(withController);
-        if (withControllerInstance.animator().layers().size() != 3) {
-            return "a model whose metadata names an animation controller should attach 3 preset layers (locomotion/look_procedural/face_angry), got "
+        int expectedLayers = AnimatorPresets.get(StandardPlayerAnimatorPreset.ID).size();
+        if (withControllerInstance.animator().layers().size() != expectedLayers) {
+            return "a model whose metadata names an animation controller should attach every preset layer (" + expectedLayers + "), got "
                     + withControllerInstance.animator().layers().size();
         }
 

@@ -28,6 +28,8 @@ import java.util.Map;
 
 public final class ModelRenderer {
 
+    public static final String TEXTURE_PREFIX = "texture:";
+
     private final Vector3f bindPosition = new Vector3f();
     private final Vector3f bindNormal = new Vector3f();
     private final Vector3f morphedPosition = new Vector3f();
@@ -45,6 +47,25 @@ public final class ModelRenderer {
     private String skinOwner = "";
     private Map<String, MaterialOverride> materialOverrides = Map.of();
     private boolean cachedShadowPass;
+    private Map<String, NodeOverride> nodeOverrides = Map.of();
+    private NodeOverride currentNode;
+
+    public record NodeOverride(boolean hidden, boolean subtree, ResourceLocation texture, int tint) {
+        public static final NodeOverride HIDDEN = new NodeOverride(true, false, null, 0xFFFFFF);
+        public static final NodeOverride HIDDEN_TREE = new NodeOverride(true, true, null, 0xFFFFFF);
+
+        public static NodeOverride textured(ResourceLocation texture, int tint) {
+            return new NodeOverride(false, false, texture, tint);
+        }
+
+        public boolean tinted() {
+            return (tint & 0xFFFFFF) != 0xFFFFFF;
+        }
+    }
+
+    public void setNodeOverrides(Map<String, NodeOverride> overrides) {
+        this.nodeOverrides = overrides == null ? Map.of() : overrides;
+    }
 
     public void render(ModelInstance instance, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int overlay,
                         String skinOwner, Map<String, MaterialOverride> materialOverrides) {
@@ -60,6 +81,14 @@ public final class ModelRenderer {
 
     private void renderNode(RuntimeNode node, ModelInstance instance, PoseStack.Pose pose, MultiBufferSource bufferSource, int packedLight, int overlay) {
         Mesh mesh = node.definition().mesh();
+        NodeOverride override = nodeOverrides.isEmpty() ? null : nodeOverrides.get(node.name());
+        if (override != null && override.hidden()) {
+            if (override.subtree()) {
+                return;
+            }
+            mesh = null;
+        }
+        currentNode = override;
         if (mesh != null) {
             Skin skin = node.definition().skin();
             if (skin != null) {
@@ -75,7 +104,7 @@ public final class ModelRenderer {
                 RenderPath renderPath = instance.definition().renderPath();
                 if (renderPath == RenderPath.PIPELINE
                         && ((IrisCompat.isShaderPackActive() && !IrisCompat.hasReadyOverride())
-                        || this.cachedShadowPass)) {
+                        || this.cachedShadowPass || (override != null && override.tinted()))) {
                     renderPath = RenderPath.BATCHING;
                 }
                 for (Primitive primitive : mesh.primitives()) {
@@ -90,6 +119,7 @@ public final class ModelRenderer {
                 }
             }
         }
+        currentNode = null;
         for (RuntimeNode child : node.children()) {
             renderNode(child, instance, pose, bufferSource, packedLight, overlay);
         }
@@ -117,6 +147,9 @@ public final class ModelRenderer {
     }
 
     private ResourceLocation resolveTexture(MaterialData material) {
+        if (currentNode != null && currentNode.texture() != null) {
+            return currentNode.texture();
+        }
         MaterialOverride override = materialOverrides.get(material.name());
         if (override != null) {
             if (!override.texture.isEmpty()) {
@@ -129,6 +162,12 @@ public final class ModelRenderer {
             }
         }
         if (!skinOwner.isEmpty() && MaterialData.SKIN_MATERIAL_NAME.equals(material.name())) {
+            if (skinOwner.startsWith(TEXTURE_PREFIX)) {
+                ResourceLocation direct = ResourceLocation.tryParse(skinOwner.substring(TEXTURE_PREFIX.length()));
+                if (direct != null) {
+                    return direct;
+                }
+            }
             return PlayerSkinSource.textureFor(skinOwner);
         }
         return ModelTextureLoader.textureFor(material);
@@ -145,6 +184,12 @@ public final class ModelRenderer {
         int r = clamp255(factor[0]);
         int g = clamp255(factor[1]);
         int b = clamp255(factor[2]);
+        if (currentNode != null && currentNode.tinted()) {
+            int tint = currentNode.tint();
+            r = r * ((tint >> 16) & 0xFF) / 255;
+            g = g * ((tint >> 8) & 0xFF) / 255;
+            b = b * (tint & 0xFF) / 255;
+        }
         int a = clamp255(factor.length > 3 ? factor[3] : 1f);
 
         int[] indices = primitive.indices();

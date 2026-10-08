@@ -107,6 +107,30 @@ object ModelDomain : SmeReloadDomain {
     }
 }
 
+object AnimationLibraryDomain : SmeReloadDomain {
+
+    override val id = "animation"
+    override val title = "Анимации"
+    override val side = SmeSide.CLIENT
+
+    override fun accepts(change: SmeChange): Boolean =
+        change.packType == PackType.CLIENT_RESOURCES &&
+            change.id.path.startsWith(com.dimalab.storymodengine.common.model.anim.AnimationLibrary.DIRECTORY) &&
+            change.id.path.endsWith(com.dimalab.storymodengine.common.model.anim.AnimationLibrary.EXTENSION)
+
+    override fun apply(change: SmeChange): SmeApply {
+        val libraryId = ResourceLocation.tryParse(
+            change.id.namespace + ":" + change.id.path
+                .removePrefix(com.dimalab.storymodengine.common.model.anim.AnimationLibrary.DIRECTORY)
+                .removeSuffix(com.dimalab.storymodengine.common.model.anim.AnimationLibrary.EXTENSION),
+        ) ?: return SmeApply.FAILED
+        val affected = ModelRegistry.all().filter { libraryId in it.metadata().animationLibraries() }.map { it.id() }
+        for (id in affected) ModelRegistry.forget(id)
+        AssetIndex.invalidate()
+        return SmeApply.APPLIED
+    }
+}
+
 private fun readBytes(change: SmeChange): ByteArray? {
     change.path?.let { path ->
         return try {

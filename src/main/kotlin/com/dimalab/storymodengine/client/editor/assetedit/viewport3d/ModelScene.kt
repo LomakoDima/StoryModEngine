@@ -96,6 +96,8 @@ class ModelScene(val definition: ModelDefinition, val bounds: ModelBounds) {
     var showAxes = true
     var showBounds = false
     var turntable = false
+    var editingClip: com.dimalab.storymodengine.common.model.AnimationClip? = null
+    var editTime = 0f
 
     private val instance = ModelInstance(definition)
     private val renderer = ModelRenderer()
@@ -123,7 +125,15 @@ class ModelScene(val definition: ModelDefinition, val bounds: ModelBounds) {
         )
         val view = camera.view()
         Lighting.setupLevel(camera.rotation())
-        control.drive(instance)
+        val edited = editingClip
+        if (edited != null) {
+            for (root in instance.roots()) root.resetPoseRecursive()
+            com.dimalab.storymodengine.client.model.AnimationPose.sample(edited, editTime, null)
+                .applyTo(instance.nodesByIndex(), com.dimalab.storymodengine.api.model.LayerBlendMode.OVERRIDE, 1f)
+            for (root in instance.roots()) root.updateHierarchy()
+        } else {
+            control.drive(instance)
+        }
         val poseStack = PoseStack()
         poseStack.last().pose().set(view)
         poseStack.last().normal().set(org.joml.Matrix3f(camera.rotation()))

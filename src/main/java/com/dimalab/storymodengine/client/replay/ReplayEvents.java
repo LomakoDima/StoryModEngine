@@ -30,6 +30,18 @@ public final class ReplayEvents {
 
     public static final KeyMapping RECORD = new KeyMapping(
             "key.storymodengine.replay_record", InputConstants.Type.KEYSYM, InputConstants.KEY_F9, DialogueContinueKeyMapping.CATEGORY);
+    public static final KeyMapping VIEW_CAMERA = new KeyMapping(
+            "key.storymodengine.replay_camera", InputConstants.Type.KEYSYM, InputConstants.KEY_V, DialogueContinueKeyMapping.CATEGORY);
+    public static final KeyMapping VIEW_TARGET = new KeyMapping(
+            "key.storymodengine.replay_target", InputConstants.Type.KEYSYM, InputConstants.KEY_B, DialogueContinueKeyMapping.CATEGORY);
+    public static final KeyMapping VIEW_PAUSE = new KeyMapping(
+            "key.storymodengine.replay_pause", InputConstants.Type.KEYSYM, InputConstants.KEY_K, DialogueContinueKeyMapping.CATEGORY);
+    public static final KeyMapping VIEW_BACK = new KeyMapping(
+            "key.storymodengine.replay_back", InputConstants.Type.KEYSYM, InputConstants.KEY_LEFT, DialogueContinueKeyMapping.CATEGORY);
+    public static final KeyMapping VIEW_FORWARD = new KeyMapping(
+            "key.storymodengine.replay_forward", InputConstants.Type.KEYSYM, InputConstants.KEY_RIGHT, DialogueContinueKeyMapping.CATEGORY);
+    public static final KeyMapping VIEW_STOP = new KeyMapping(
+            "key.storymodengine.replay_stop", InputConstants.Type.KEYSYM, InputConstants.KEY_F10, DialogueContinueKeyMapping.CATEGORY);
 
     private ReplayEvents() {
     }
@@ -42,8 +54,33 @@ public final class ReplayEvents {
             return;
         }
         while (RECORD.consumeClick()) {
-            reply(ReplayRecorder.INSTANCE.toggle());
+            if (ReplayRecordFlow.INSTANCE.getCountdownLeft() > 0) {
+                ReplayRecordFlow.INSTANCE.cancelCountdown();
+                reply("Запись отменена");
+            } else {
+                reply(ReplayRecorder.INSTANCE.toggle());
+            }
         }
+        boolean viewing = ReplayViewer.INSTANCE.getActive();
+        while (VIEW_CAMERA.consumeClick()) {
+            if (viewing) ReplayViewer.INSTANCE.cycleCamera();
+        }
+        while (VIEW_TARGET.consumeClick()) {
+            if (viewing) ReplayViewer.INSTANCE.nextTarget();
+        }
+        while (VIEW_PAUSE.consumeClick()) {
+            if (viewing) ReplayViewer.INSTANCE.togglePause();
+        }
+        while (VIEW_BACK.consumeClick()) {
+            if (viewing) ReplayViewer.INSTANCE.skip(-5.0);
+        }
+        while (VIEW_FORWARD.consumeClick()) {
+            if (viewing) ReplayViewer.INSTANCE.skip(5.0);
+        }
+        while (VIEW_STOP.consumeClick()) {
+            if (viewing) reply(ReplayViewer.INSTANCE.stop());
+        }
+        ReplayRecordFlow.INSTANCE.tick();
         ReplayRecorder.INSTANCE.tick();
         ReplayHud.INSTANCE.update();
     }
@@ -57,6 +94,9 @@ public final class ReplayEvents {
 
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            ReplayViewer.INSTANCE.onRenderFrame(event.renderTickTime);
+        }
         if (event.phase == TickEvent.Phase.END) {
             ReplayRecorder.INSTANCE.captureThumbnail();
         }
@@ -64,15 +104,20 @@ public final class ReplayEvents {
 
     @SubscribeEvent
     public static void onRenderLiving(RenderLivingEvent.Pre<?, ?> event) {
-        if (TakePlayback.Companion.hideLive(event.getEntity())) {
+        if (TakePlayback.Companion.hideLive(event.getEntity()) || ReplayCamera.INSTANCE.hidesPuppet(event.getEntity())) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
+    public static void onMovementInput(net.minecraftforge.client.event.MovementInputUpdateEvent event) {
+        ReplayViewer.INSTANCE.captureInput(event.getInput());
+    }
+
+    @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ReplayRecorder.INSTANCE.clear();
-        ReplayViewer.INSTANCE.stop();
+        ReplayViewer.INSTANCE.stop(false);
         TakePlayback.closeAll();
     }
 
@@ -128,7 +173,7 @@ public final class ReplayEvents {
     }
 
     private static int start(double radius) {
-        String error = ReplayRecorder.INSTANCE.start(radius);
+        String error = ReplayRecorder.INSTANCE.start(radius, null);
         reply(error == null ? "Запись дубля начата (F9 или /sme replay record stop [имя] — остановить)" : "Не удалось начать запись: " + error);
         return error == null ? 1 : 0;
     }
@@ -174,6 +219,12 @@ public final class ReplayEvents {
         @SubscribeEvent
         public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
             event.register(RECORD);
+            event.register(VIEW_CAMERA);
+            event.register(VIEW_TARGET);
+            event.register(VIEW_PAUSE);
+            event.register(VIEW_BACK);
+            event.register(VIEW_FORWARD);
+            event.register(VIEW_STOP);
         }
 
         @SubscribeEvent

@@ -31,7 +31,8 @@ public final class ModelMetadataLoader {
             }
             return new ModelMetadata(parseRig(source, root), parseFacing(source, root), parseAliases(source, root),
                     parseSkinMaterialIndex(source, root), parseAnimationController(root), parseDisableCulling(root),
-                    parseHitboxExcludeNodes(source, root), parseForceRenderPath(source, root), parseEvents(source, root));
+                    parseHitboxExcludeNodes(source, root), parseForceRenderPath(source, root), parseEvents(source, root),
+                    parseAnimationLibraries(source, root));
         } catch (Exception e) {
             EngineLog.channel("Model").error("Failed to parse metadata for " + source + " — the model will load without it", e);
             return ModelMetadata.EMPTY;
@@ -93,6 +94,22 @@ public final class ModelMetadataLoader {
             return null;
         }
         return GsonHelper.getAsString(root, "animationController");
+    }
+
+    private static List<ResourceLocation> parseAnimationLibraries(ResourceLocation source, JsonObject root) {
+        if (!root.has("animationLibraries") || !root.get("animationLibraries").isJsonArray()) {
+            return List.of();
+        }
+        List<ResourceLocation> parsed = new ArrayList<>();
+        for (JsonElement element : GsonHelper.getAsJsonArray(root, "animationLibraries")) {
+            ResourceLocation id = ResourceLocation.tryParse(element.getAsString());
+            if (id == null) {
+                EngineLog.channel("Model").warn("{}: invalid animation library id '{}' — skipped", source, element.getAsString());
+                continue;
+            }
+            parsed.add(id);
+        }
+        return List.copyOf(parsed);
     }
 
     private static boolean parseDisableCulling(JsonObject root) {

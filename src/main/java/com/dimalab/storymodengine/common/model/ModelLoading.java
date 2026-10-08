@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.common.model;
 
+import com.dimalab.storymodengine.common.model.anim.AnimationLibraryLoader;
 import com.dimalab.storymodengine.common.model.gltf.GltfModelParser;
 import com.dimalab.storymodengine.common.model.rig.ModelAliases;
 import com.dimalab.storymodengine.common.model.rig.ModelRig;
@@ -24,6 +25,11 @@ public final class ModelLoading {
         if (metadata.hasAliases()) {
             definition = ModelAliases.apply(definition, metadata.aliases());
         }
-        return metadata.hasRig() ? ModelRig.apply(definition, metadata.rig()) : definition;
+        if (metadata.hasRig()) {
+            definition = ModelRig.apply(definition, metadata.rig());
+        }
+        return metadata.hasAnimationLibraries()
+                ? AnimationLibraryLoader.merge(definition, metadata.animationLibraries(), resourceManager)
+                : definition;
     }
 }

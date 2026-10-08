@@ -14,6 +14,7 @@ class WorldContentSnapshot(
     val features: List<ResourceLocation>,
     val structures: List<ResourceLocation>,
     val recipeIds: List<ResourceLocation> = emptyList(),
+    val scripts: Map<ResourceLocation, String> = emptyMap(),
 ) {
     val isEmpty: Boolean get() = templates.isEmpty() && features.isEmpty() && structures.isEmpty()
 
@@ -39,7 +40,10 @@ object WorldContent {
             val features = access.registryOrThrow(Registries.CONFIGURED_FEATURE).keySet().sortedBy { it.toString() }
             val structures = access.registryOrThrow(Registries.STRUCTURE).keySet().sortedBy { it.toString() }
             val recipes = server.recipeManager.recipes.map { it.id }.sortedBy { it.toString() }
-            WorldContentSnapshot(templates, features, structures, recipes)
+            val scripts = server.resourceManager.listResources(com.dimalab.storymodengine.common.scripting.SmeScripts.DIRECTORY) {
+                it.path.endsWith(com.dimalab.storymodengine.common.scripting.SmeScripts.EXTENSION)
+            }.mapValues { (_, resource) -> resource.sourcePackId() }
+            WorldContentSnapshot(templates, features, structures, recipes, scripts)
         } catch (e: Exception) {
             EngineLog.channel("Editor").warn("Не удалось прочитать структуры мира: {}", e.toString())
             WorldContentSnapshot.EMPTY

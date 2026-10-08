@@ -120,6 +120,13 @@ public final class AnimationController {
             return new AnimationPose();
         }
         context.stateTime = stateTimes.getOrDefault(state.id(), 0f);
+        if (state.phase() != null) {
+            float previous = stateTimes.containsKey(state.id()) ? stateTimes.get(state.id()) : -1f;
+            float sampleTime = PhaseSampling.time(state.phase(), state.playMode(), animation.duration(), context);
+            PhaseSampling.scanEvents(context, state.animation(), previous, sampleTime, animation.duration(), state.playMode() == AnimationPlayMode.LOOP);
+            stateTimes.put(state.id(), sampleTime);
+            return AnimationPose.sample(animation, sampleTime, allowed);
+        }
         float speed = AnimExpr.evalFloat(state.speed(), context, 1f);
 
         float previousTime = stateTimes.getOrDefault(state.id(), 0f);

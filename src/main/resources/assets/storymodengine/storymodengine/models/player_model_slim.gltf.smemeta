@@ -1,6 +1,7 @@
 {
   "skinMaterial": 0,
   "animationController": "storymodengine:standard_player",
+  "animationLibraries": ["storymodengine:player_vanilla"],
   "hitboxExcludeNodes": ["LeftArm", "RightArm"],
   "forceRenderPath": "pipeline"
 }

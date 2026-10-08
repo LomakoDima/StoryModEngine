@@ -71,7 +71,7 @@ object ReplayRecorder {
     val actorCount: Int get() = builder?.actorCount ?: 0
     val thumbnailPending: Boolean get() = wantThumbnail
 
-    fun start(requestedRadius: Double = DEFAULT_RADIUS): String? {
+    fun start(requestedRadius: Double = DEFAULT_RADIUS, name: String? = null): String? {
         val minecraft = Minecraft.getInstance()
         val currentLevel = minecraft.level ?: return "Нет мира для записи"
         val player = minecraft.player ?: return "Нет игрока для записи"
@@ -81,7 +81,7 @@ object ReplayRecorder {
         radius = requestedRadius.coerceIn(8.0, 256.0)
         val mods = net.minecraftforge.fml.ModList.get().mods.map { "${it.modId}@${it.version}" }
         builder = TakeBuilder(
-            defaultName(), currentLevel.dimension().location().toString(),
+            name?.takeIf { it.isNotBlank() }?.let { sanitize(it) } ?: defaultName(), currentLevel.dimension().location().toString(),
             player.x, player.y, player.z, player.yRot, radius, player.gameProfile.name, mods,
         )
         level = currentLevel
@@ -116,6 +116,7 @@ object ReplayRecorder {
                     AssetIndex.invalidate()
                     TakeLibrary.invalidate(id)
                     notify("Дубль сохранён: $id (${format(duration)}, актёров ${take.actors.size}, ${bytes.size / 1024} КБ)")
+                    ReplayRecordFlow.saved(id)
                 }
                 EngineLog.channel("Replay").info("Дубль {} сохранён: {} тиков, {} актёров, {} байт", id, duration, take.actors.size, bytes.size)
             } catch (e: Exception) {
@@ -223,7 +224,11 @@ object ReplayRecorder {
         val profile = (player as? AbstractClientPlayer)?.let { client ->
             Minecraft.getInstance().connection?.getPlayerInfo(client.uuid)?.profile
         } ?: player.gameProfile
-        val textures = profile.properties.get("textures").firstOrNull()
+        var textures = profile.properties.get("textures").firstOrNull()
+        val minecraft = Minecraft.getInstance()
+        if ((textures == null || !textures.hasSignature()) && player.uuid == minecraft.user.profileId) {
+            minecraft.profileProperties.get("textures").firstOrNull()?.let { textures = it }
+        }
         return TakeProfile(profile.id?.toString() ?: player.uuid.toString(), profile.name ?: player.scoreboardName, textures?.value, textures?.signature)
     }
 

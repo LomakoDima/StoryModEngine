@@ -12,6 +12,7 @@ public final class ClipLayer extends SpecLayer {
 
     private final ClipPlayback playback = new ClipPlayback();
     private boolean finished = false;
+    private float phaseTime = -1f;
 
     public ClipLayer(ClipAnimationLayerSpec spec) {
         super(spec);
@@ -23,7 +24,7 @@ public final class ClipLayer extends SpecLayer {
 
     @Override
     public float time() {
-        return playback.time();
+        return phaseTime >= 0f ? phaseTime : playback.time();
     }
 
     @Override
@@ -47,6 +48,9 @@ public final class ClipLayer extends SpecLayer {
         AnimationClip animation = target.animation(spec.animation());
         if (animation == null) {
             return null;
+        }
+        if (spec.phase() != null) {
+            return samplePhase(spec, animation, target, context);
         }
         float speed = AnimExpr.evalFloat(spec.speed(), context, 1f);
         float before = playback.time();
@@ -73,6 +77,14 @@ public final class ClipLayer extends SpecLayer {
             }
         }
         return new LayerPose(AnimationPose.sample(animation, sampleTime, allowed), fadeOut, reference);
+    }
+
+    private LayerPose samplePhase(ClipAnimationLayerSpec spec, AnimationClip animation, PoseTarget target, AnimEvalContext context) {
+        float duration = animation.duration();
+        float sampleTime = PhaseSampling.time(spec.phase(), spec.playMode(), duration, context);
+        PhaseSampling.scanEvents(context, spec.animation(), phaseTime, sampleTime, duration, spec.playMode() == AnimationPlayMode.LOOP);
+        phaseTime = sampleTime;
+        return new LayerPose(AnimationPose.sample(animation, sampleTime, mask(target)));
     }
 
     private float fadeOutScale(ClipAnimationLayerSpec spec) {

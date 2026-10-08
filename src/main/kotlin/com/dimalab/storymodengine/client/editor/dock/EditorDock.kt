@@ -109,7 +109,32 @@ private fun containsViewport(node: DockNode): Boolean = when (node) {
     is DockSplit -> node.children.any { containsViewport(it) }
 }
 
-private fun spined(split: DockSplit): Boolean = split.vertical && !containsViewport(split)
+private fun spined(split: DockSplit): Boolean = split.vertical && !containsViewport(split) && !inBottomArea(split)
+
+private fun focusHidden(node: DockNode): Boolean = when (node) {
+    is DockGroup -> node.tabs.isNotEmpty() && node.tabs.all { it in com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreen.SCENE_PANELS }
+    is DockSplit -> node.children.isNotEmpty() && node.children.all { focusHidden(it) }
+}
+
+private fun statusArea(split: DockSplit): Boolean = split.vertical && containsViewport(split)
+
+private fun inBottomArea(node: DockNode): Boolean {
+    var current = node
+    while (true) {
+        val parent = current.parent ?: return false
+        if (statusArea(parent) && !containsViewport(current)) return true
+        current = parent
+    }
+}
+
+private fun hiddenIn(child: DockNode, focus: Boolean): Boolean =
+    (focus && focusHidden(child)) || (folded(child) && inBottomArea(child))
+
+fun statusStubGroups(): List<DockGroup> = DockTree.groups(EditorLayout.root).filter { foldable(it) && inBottomArea(it) }
+
+fun collapsesToStatus(group: DockGroup): Boolean = inBottomArea(group)
+
+fun isStubbed(tabId: String): Boolean = statusStubGroups().any { tabId in it.tabs }
 
 private fun folded(node: DockNode): Boolean = when (node) {
     is DockGroup -> foldable(node)
@@ -158,8 +183,13 @@ private fun DockSplitView(split: DockSplit) {
 
 @Composable
 private fun SpinedSplitView(split: DockSplit) {
-    val groups = foldedGroups(split)
-    val open = split.children.filter { !folded(it) }
+    val focus = com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreen.active
+    val groups = foldedGroups(split).filter { !focus || !focusHidden(it) }
+    val open = split.children.filter { !folded(it) && !(focus && focusHidden(it)) }
+    if (groups.isEmpty()) {
+        PlainSplitView(split)
+        return
+    }
     if (open.isEmpty()) {
         DockSpine(groups)
         return
@@ -179,7 +209,8 @@ private fun PlainSplitView(split: DockSplit, skipFolded: Boolean = false) {
     var extent by remember { mutableStateOf(0f) }
     val all = split.children.toList()
     if (all.isEmpty()) return
-    val indices = all.indices.filter { !skipFolded || !folded(all[it]) }
+    val focus = com.dimalab.storymodengine.client.editor.assetedit.AssetEditorFullscreen.active
+    val indices = all.indices.filter { (!skipFolded || !folded(all[it])) && !hiddenIn(all[it], focus) }
     val children = indices.map { all[it] }
     if (children.isEmpty()) return
     val gaps = SPLITTER * (children.size - 1)
@@ -416,7 +447,7 @@ private fun DockTabBar(group: DockGroup) {
             menu = menu {
                 item("Развернуть группу", image = "maximize", shortcut = "Ctrl+Space") { EditorLayout.toggleMaximized(group) }
                 if (collapsible) {
-                    item("Свернуть в корешок", image = "collapse") { EditorLayout.toggleCollapsed(group) }
+                    item(if (collapsesToStatus(group)) "Свернуть в строку состояния" else "Свернуть в корешок", image = "collapse") { EditorLayout.toggleCollapsed(group) }
                 }
                 separator()
                 check("Заблокировать раскладку", EditorLayout.locked) { EditorLayout.toggleLocked() }
@@ -479,7 +510,7 @@ private fun DockTabBar(group: DockGroup) {
             EditorLayout.toggleMaximized(group)
         }
         if (collapsible) {
-            DockIconButton("collapse", "Свернуть в корешок") { EditorLayout.toggleCollapsed(group) }
+            DockIconButton("collapse", if (collapsesToStatus(group)) "Свернуть в строку состояния (рядом с консолью)" else "Свернуть в корешок") { EditorLayout.toggleCollapsed(group) }
         }
     }
 }

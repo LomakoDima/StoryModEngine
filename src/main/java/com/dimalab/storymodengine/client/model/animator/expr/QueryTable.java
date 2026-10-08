@@ -26,6 +26,11 @@ public final class QueryTable {
     }
 
     @FunctionalInterface
+    private interface LivingContextFloat {
+        float apply(LivingEntity entity, AnimEvalContext context);
+    }
+
+    @FunctionalInterface
     private interface MobFloat {
         float apply(Mob mob);
     }
@@ -43,6 +48,11 @@ public final class QueryTable {
         context(t, "layer_weight", c -> c.layerWeight);
         context(t, "state_time", c -> c.stateTime);
         context(t, "horizontal_speed", c -> c.horizontalSpeed);
+        context(t, "limb_swing_amount", c -> Math.min(1f, c.limbSwingAmount));
+        context(t, "limb_phase", c -> {
+            float cycles = c.limbSwing * 0.6662f / (float) (Math.PI * 2.0);
+            return cycles - (float) Math.floor(cycles);
+        });
         context(t, "local_forward_speed", c -> c.localForwardSpeed);
         context(t, "local_side_speed", c -> c.localSideSpeed);
         context(t, "signed_horizontal_speed", c -> c.signedHorizontalSpeed);
@@ -141,7 +151,52 @@ public final class QueryTable {
 
         mob(t, "is_aggressive", m -> bool(m.isAggressive()));
         living(t, "has_target", e -> bool(e instanceof NpcEntity npc && npc.hasTarget()));
-        living(t, "is_breaking_block", e -> bool(e instanceof NpcEntity npc && npc.isBreakingBlock()));
+        living(t, "is_breaking_block", e -> bool((e instanceof NpcEntity npc && npc.isBreakingBlock())
+                || com.dimalab.storymodengine.client.playermodel.VanillaPoseState.isBreaking(e)));
+        living(t, "is_player", e -> bool(e instanceof net.minecraft.world.entity.player.Player));
+        living(t, "in_boat", e -> bool(e.getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat));
+        livingCtx(t, "row_left", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.rowPhase(e, 0, c.partialTick));
+        livingCtx(t, "row_right", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.rowPhase(e, 1, c.partialTick));
+        living(t, "trident_throw_right", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.tridentThrow(e, true));
+        living(t, "trident_throw_left", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.tridentThrow(e, false));
+        living(t, "respawn_progress", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::respawnProgress);
+        living(t, "dodge_progress", com.dimalab.storymodengine.client.playermodel.Dodge::progress);
+        living(t, "dodge_dir", com.dimalab.storymodengine.client.playermodel.Dodge::direction);
+        living(t, "is_flying", e -> bool(e instanceof net.minecraft.world.entity.player.Player player && player.getAbilities().flying));
+        living(t, "is_eating", e -> bool(e.isUsingItem()
+                && (e.getUseItem().getUseAnimation() == net.minecraft.world.item.UseAnim.EAT
+                || e.getUseItem().getUseAnimation() == net.minecraft.world.item.UseAnim.DRINK)));
+        living(t, "arm_pose_right", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::armPoseRight);
+        living(t, "arm_pose_left", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::armPoseLeft);
+        living(t, "two_hand_pose", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::twoHandPose);
+        living(t, "two_hand_left", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::twoHandLeft);
+        living(t, "aim_right", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::aimRight);
+        living(t, "aim_left", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::aimLeft);
+        living(t, "swing_left", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::swingLeft);
+        living(t, "right_holds", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.armHolds(e, true));
+        living(t, "left_holds", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.armHolds(e, false));
+        living(t, "right_use", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.armUse(e, true));
+        living(t, "left_use", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.armUse(e, false));
+        living(t, "map_in_hand", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::mapInHand);
+        living(t, "is_crouching", e -> bool(e.isCrouching()));
+        living(t, "is_auto_spin_attack", e -> bool(e.isAutoSpinAttack()));
+        living(t, "is_fall_flying_pose", e -> bool(e.getFallFlyingTicks() > 4));
+        living(t, "is_first_person", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::isFirstPerson);
+        livingCtx(t, "attack_anim", (e, c) -> e.getAttackAnim(c.partialTick));
+        livingCtx(t, "swim_amount", (e, c) -> e.getSwimAmount(c.partialTick));
+        livingCtx(t, "swim_phase", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.swimPhase(c.limbSwing));
+        livingCtx(t, "swim_leg_phase", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.swimLegPhase(c.limbSwing));
+        livingCtx(t, "climb_phase", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.climbPhase(e, c.partialTick));
+        livingCtx(t, "bow_pull", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.bowPull(e, c.partialTick));
+        livingCtx(t, "crossbow_charge", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.crossbowCharge(e, c.partialTick));
+        livingCtx(t, "spear_charge", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.spearCharge(e, c.partialTick));
+        livingCtx(t, "eat_progress", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.eatProgress(e, c.partialTick));
+        livingCtx(t, "brush_phase", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.brushPhase(e, c.partialTick));
+        livingCtx(t, "equip_right", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.equip(e, true, c.partialTick));
+        livingCtx(t, "equip_left", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.equip(e, false, c.partialTick));
+        livingCtx(t, "fp_look_down", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.firstPersonLookDown(e, c.partialTick));
+        living(t, "fp_right", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.firstPersonArm(e, true));
+        living(t, "fp_left", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.firstPersonArm(e, false));
         mob(t, "is_leashed", m -> bool(m.isLeashed()));
         mob(t, "is_no_ai", m -> bool(m.isNoAi()));
         mob(t, "is_left_handed", m -> bool(m.isLeftHanded()));
@@ -167,6 +222,10 @@ public final class QueryTable {
 
     private static void living(Map<String, QueryAccessor> t, String name, LivingFloat accessor) {
         t.put(name, ctx -> ctx.entity != null ? accessor.apply(ctx.entity) : ctx.override(name));
+    }
+
+    private static void livingCtx(Map<String, QueryAccessor> t, String name, LivingContextFloat accessor) {
+        t.put(name, ctx -> ctx.entity != null ? accessor.apply(ctx.entity, ctx) : ctx.override(name));
     }
 
     private static void mob(Map<String, QueryAccessor> t, String name, MobFloat accessor) {

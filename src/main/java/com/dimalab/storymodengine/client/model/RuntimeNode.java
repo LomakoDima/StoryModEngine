@@ -102,6 +102,14 @@ public final class RuntimeNode {
         }
     }
 
+    public void updateHierarchyAt(Matrix4f global) {
+        localMatrix.translationRotateScale(translation, rotation, scale);
+        globalMatrix.set(global);
+        for (RuntimeNode child : children) {
+            child.updateHierarchy();
+        }
+    }
+
     public void index(Map<Integer, RuntimeNode> out) {
         out.put(definition.index(), this);
         for (RuntimeNode child : children) {

@@ -30,8 +30,11 @@ fun rememberReplayParts(document: ReplayDocument): AssetEditorParts = AssetEdito
         ToolbarButton(if (playing) "stop" else "play", if (playing) "Остановить" else "Смотреть в мире", "Проиграть запись куклами прямо в мире") {
             if (playing) ReplayViewer.stop() else ReplayViewer.play(document.entry.id, false)
         }
-        ToolbarButton("cutscene", "Катсцена из записи", "Создать катсцену: запись на дорожке «Записи» и камера за игроком", enabled = document.summary != null) {
-            ReplayCutscenes.createFrom(document.entry.id)
+        ToolbarButton("cutscene", "Катсцена из записи", "Создать катсцену: запись на дорожке «Записи» и камера-оператор за актёром", enabled = document.summary != null) {
+            ReplayCutscenes.openDialog(document.entry.id)
+        }
+        ToolbarButton("record", "Новая запись", "Записать ещё один дубль") {
+            com.dimalab.storymodengine.client.replay.ReplayRecordFlow.open()
         }
     },
 )

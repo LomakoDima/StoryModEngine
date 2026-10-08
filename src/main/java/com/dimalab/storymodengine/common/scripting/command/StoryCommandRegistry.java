@@ -23,10 +23,19 @@ public final class StoryCommandRegistry {
             method.setAccessible(true);
             MethodHandle handle = MethodHandles.lookup().unreflect(method);
             List<Class<?>> paramTypes = List.of(method.getParameterTypes()).subList(1, method.getParameterCount());
-            COMMANDS.put(name, new CommandHandle(handle, paramTypes));
+            List<String> paramNames = new ArrayList<>();
+            java.lang.reflect.Parameter[] parameters = method.getParameters();
+            for (int i = 1; i < parameters.length; i++) {
+                paramNames.add(parameters[i].isNamePresent() ? parameters[i].getName() : "arg" + i);
+            }
+            COMMANDS.put(name, new CommandHandle(handle, paramTypes, paramNames));
         } catch (ReflectiveOperationException e) {
             EngineLog.channel("SME").warn("Failed to bind @StoryCommand '{}': {}", name, e.toString());
         }
+    }
+
+    public static Map<String, CommandHandle> all() {
+        return Map.copyOf(COMMANDS);
     }
 
     public static CommandHandle get(String name) {
@@ -49,6 +58,15 @@ public final class StoryCommandRegistry {
         }
     }
 
-    public record CommandHandle(MethodHandle handle, List<Class<?>> paramTypes) {
+    public record CommandHandle(MethodHandle handle, List<Class<?>> paramTypes, List<String> paramNames) {
+
+        public String signature() {
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < paramTypes.size(); i++) {
+                if (i > 0) out.append(' ');
+                out.append('<').append(i < paramNames.size() ? paramNames.get(i) : "arg").append(": ").append(paramTypes.get(i).getSimpleName()).append('>');
+            }
+            return out.toString();
+        }
     }
 }

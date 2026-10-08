@@ -216,6 +216,13 @@ object EditorLayout {
         touched()
     }
 
+    fun restoreStub(group: DockGroup, tabId: String) {
+        if (tabId in group.tabs) group.active = tabId
+        group.collapsed = false
+        focused = group
+        touched()
+    }
+
     fun toggleMaximized(group: DockGroup) {
         maximized = if (maximized === group) null else group
         touched()

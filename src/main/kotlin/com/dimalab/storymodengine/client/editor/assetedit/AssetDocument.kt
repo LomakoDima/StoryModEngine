@@ -175,6 +175,7 @@ object AssetDocuments {
         AssetKind.CUTSCENE -> com.dimalab.storymodengine.client.editor.cutscene.CutsceneDocument(entry)
         AssetKind.VIDEO -> com.dimalab.storymodengine.client.editor.assetedit.docs.VideoDocument(entry)
         AssetKind.REPLAY -> com.dimalab.storymodengine.client.editor.assetedit.docs.ReplayDocument(entry)
+        AssetKind.SCRIPT -> com.dimalab.storymodengine.client.editor.assetedit.docs.ScriptDocument(entry)
         AssetKind.ITEM, AssetKind.BLOCK -> ItemBlockDocument(entry)
         else -> TextDocument(entry)
     }

@@ -51,11 +51,11 @@ object EditorDrawer {
         private set
     var fraction by mutableStateOf(0.42f)
 
-    val docked: Boolean get() = EditorLayout.isPanelOpen(panelId)
+    val docked: Boolean get() = EditorLayout.isPanelOpen(panelId) && !com.dimalab.storymodengine.client.editor.dock.isStubbed(DockTabs.panel(panelId))
 
     fun show(id: String = panelId) {
         panelId = id
-        if (EditorLayout.isPanelOpen(id)) {
+        if (EditorLayout.isPanelOpen(id) && !com.dimalab.storymodengine.client.editor.dock.isStubbed(DockTabs.panel(id))) {
             EditorLayout.activate(DockTabs.panel(id))
             open = false
             return
@@ -73,6 +73,12 @@ object EditorDrawer {
 
     fun dockInLayout() {
         open = false
+        val tabId = DockTabs.panel(panelId)
+        val group = EditorLayout.groupOf(tabId)
+        if (group != null && com.dimalab.storymodengine.client.editor.dock.isStubbed(tabId)) {
+            EditorLayout.restoreStub(group, tabId)
+            return
+        }
         EditorLayout.openPanel(panelId)
     }
 

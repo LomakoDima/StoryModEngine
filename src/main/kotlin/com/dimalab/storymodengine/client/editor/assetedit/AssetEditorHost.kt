@@ -112,6 +112,8 @@ fun AssetEditorHost(document: AssetDocument) {
             com.dimalab.storymodengine.client.editor.assetedit.editors.rememberReplayParts(document)
         is com.dimalab.storymodengine.client.editor.assetedit.docs.VideoDocument ->
             com.dimalab.storymodengine.client.editor.assetedit.editors.rememberVideoParts(document)
+        is com.dimalab.storymodengine.client.editor.assetedit.docs.ScriptDocument ->
+            com.dimalab.storymodengine.client.editor.assetedit.editors.rememberScriptParts(document)
         is TextDocument -> rememberTextParts(document)
         else -> AssetEditorParts(viewport = { EmptyHint("Нет редактора для этого типа") })
     }
@@ -185,8 +187,8 @@ private fun HostToolbar(document: AssetDocument, actions: (@Composable () -> Uni
         val fullscreen = AssetEditorFullscreen.hosts(document)
         BigToolButton(
             if (fullscreen) "collapse" else "fullscreen",
-            if (fullscreen) "Свернуть" else "Во весь экран",
-            if (fullscreen) "Вернуть документ во вкладку (Esc)" else "Открыть документ во весь экран",
+            if (fullscreen) "Панели сцены" else "Во весь экран",
+            if (fullscreen) "Вернуть панели Сцена, Детали, История и Мир (Esc)" else "Скрыть панели Сцена, Детали, История и Мир",
             active = fullscreen,
         ) { AssetEditorFullscreen.toggle(document) }
         if (actions != null) {

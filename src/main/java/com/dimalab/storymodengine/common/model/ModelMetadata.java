@@ -1,6 +1,7 @@
 package com.dimalab.storymodengine.common.model;
 
 import com.dimalab.storymodengine.common.model.rig.RigBone;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 import java.util.Map;
@@ -8,9 +9,10 @@ import java.util.Map;
 public record ModelMetadata(List<RigBone> rig, Facing facing, Map<String, String> aliases,
                              Integer skinMaterialIndex, String animationController,
                              boolean disableInstanceCulling, List<String> hitboxExcludeNodes,
-                             RenderPath forceRenderPath, Map<String, List<AnimationEventDef>> events) {
+                             RenderPath forceRenderPath, Map<String, List<AnimationEventDef>> events,
+                             List<ResourceLocation> animationLibraries) {
 
-    public static final ModelMetadata EMPTY = new ModelMetadata(List.of(), Facing.AUTO, Map.of(), null, null, false, List.of(), null, Map.of());
+    public static final ModelMetadata EMPTY = new ModelMetadata(List.of(), Facing.AUTO, Map.of(), null, null, false, List.of(), null, Map.of(), List.of());
 
     public static final String EXTENSION = ".smemeta";
 
@@ -42,6 +44,10 @@ public record ModelMetadata(List<RigBone> rig, Facing facing, Map<String, String
 
     public boolean hasEvents() {
         return !events.isEmpty();
+    }
+
+    public boolean hasAnimationLibraries() {
+        return !animationLibraries.isEmpty();
     }
 
     public boolean hasForceRenderPath() {

@@ -152,6 +152,7 @@ private fun Header(document: CutsceneDocument) {
         IconButton("save", { document.save() }, enabled = document.editable && document.dirty, tooltip = document.saveHint)
         IconButton("play", { CutsceneEditing.playInGame() }, enabled = document.compiled != null, tooltip = "Сохранить и проиграть в игре")
         IconButton("render", { RenderDialog.show() }, enabled = document.compiled != null, tooltip = "Рендер в MP4")
+        IconButton("record", { com.dimalab.storymodengine.client.replay.ReplayRecordFlow.open() }, tooltip = "Записать дубль (replay) — потом он ляжет в эту катсцену")
         IconButton("close", { CutsceneEditing.requestClose() }, tooltip = "Закрыть катсцену")
     }
 }

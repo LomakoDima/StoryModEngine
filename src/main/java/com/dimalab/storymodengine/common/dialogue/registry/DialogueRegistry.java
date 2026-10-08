@@ -17,6 +17,10 @@ public final class DialogueRegistry {
         DIALOGUES.put(definition.id(), definition);
     }
 
+    public static java.util.Set<ResourceLocation> ids() {
+        return java.util.Set.copyOf(DIALOGUES.keySet());
+    }
+
     public static DialogueDefinition get(ResourceLocation id) {
         return DIALOGUES.get(id);
     }
