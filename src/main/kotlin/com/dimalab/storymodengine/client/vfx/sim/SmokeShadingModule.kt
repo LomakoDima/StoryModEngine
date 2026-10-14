@@ -113,9 +113,35 @@ class CurlNoiseModule(
     private val frequency: Float,
     private val speed: Float,
     private val octaves: Int,
-) : ParticleModule {
+) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
 
     override val phase = ModulePhase.UPDATE
+
+    override val gpuSignature = "curl_noise"
+    override val gpuParamCount = 4
+
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        if (${p[0]} != 0.0) {
+            vec3 cp = vec3(pos.x, pos.y + ${p[1]}, pos.z);
+            int oct = int(${p[3]});
+            float e = 0.35;
+            float p1y = curlPotential(vec3(cp.x, cp.y + e, cp.z), 0.0, ${p[2]}, oct);
+            float p2y = curlPotential(vec3(cp.x, cp.y - e, cp.z), 0.0, ${p[2]}, oct);
+            float p1z = curlPotential(vec3(cp.x, cp.y, cp.z + e), 71.0, ${p[2]}, oct);
+            float p2z = curlPotential(vec3(cp.x, cp.y, cp.z - e), 71.0, ${p[2]}, oct);
+            float p1x = curlPotential(vec3(cp.x + e, cp.y, cp.z), 137.0, ${p[2]}, oct);
+            float p2x = curlPotential(vec3(cp.x - e, cp.y, cp.z), 137.0, ${p[2]}, oct);
+            vec3 curl = vec3((p1y - p2y) - (p1z - p2z), (p1z - p2z) - (p1x - p2x), (p1x - p2x) - (p1y - p2y));
+            vel += curl * (${p[0]} / (2.0 * e));
+        }
+    """.trimIndent()
+
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        out[at] = strength.eval(emitter.effect.eval, emitter.rng) * dt
+        out[at + 1] = emitter.time * speed
+        out[at + 2] = frequency
+        out[at + 3] = octaves.toFloat()
+    }
 
     private fun potential(x: Float, y: Float, z: Float, offset: Float): Float {
         var total = 0f

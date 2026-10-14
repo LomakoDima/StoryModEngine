@@ -1,0 +1,90 @@
+#version 430 core
+
+layout (local_size_x = 64) in;
+
+layout (std430, binding = 0) readonly buffer Joints { int joints[]; };
+layout (std430, binding = 1) readonly buffer Weights { float weights[]; };
+layout (std430, binding = 2) readonly buffer Positions { float positions[]; };
+layout (std430, binding = 3) readonly buffer Normals { float normals[]; };
+layout (std430, binding = 4) readonly buffer Tangents { float tangents[]; };
+layout (std430, binding = 5) writeonly buffer OutPositions { float outPositions[]; };
+layout (std430, binding = 6) writeonly buffer OutNormals { float outNormals[]; };
+layout (std430, binding = 7) writeonly buffer OutTangents { float outTangents[]; };
+
+uniform samplerBuffer jointMatrices;
+uniform samplerBuffer morphDeltasPosition;
+uniform samplerBuffer morphDeltasNormal;
+uniform float morphWeights[64];
+uniform int activeMorphCount;
+uniform int vertexCount;
+
+uniform mat4 poseMatrix;
+uniform mat3 poseNormalMatrix;
+
+vec3 safeNormalize(vec3 v, vec3 fallback) {
+    float lenSq = dot(v, v);
+    return lenSq > 1.0e-12 ? v * inversesqrt(lenSq) : fallback;
+}
+
+mat4 jointMatrix(int joint) {
+    int base = joint * 4;
+    return mat4(
+        texelFetch(jointMatrices, base), texelFetch(jointMatrices, base + 1),
+        texelFetch(jointMatrices, base + 2), texelFetch(jointMatrices, base + 3)
+    );
+}
+
+void main() {
+    int vertId = int(gl_GlobalInvocationID.x);
+    if (vertId >= vertexCount) return;
+
+    vec3 morphedPos = vec3(positions[vertId * 3], positions[vertId * 3 + 1], positions[vertId * 3 + 2]);
+    vec3 morphedNor = vec3(normals[vertId * 3], normals[vertId * 3 + 1], normals[vertId * 3 + 2]);
+    vec4 tangent = vec4(tangents[vertId * 4], tangents[vertId * 4 + 1], tangents[vertId * 4 + 2], tangents[vertId * 4 + 3]);
+    ivec4 joint = ivec4(joints[vertId * 4], joints[vertId * 4 + 1], joints[vertId * 4 + 2], joints[vertId * 4 + 3]);
+    vec4 weight = vec4(weights[vertId * 4], weights[vertId * 4 + 1], weights[vertId * 4 + 2], weights[vertId * 4 + 3]);
+
+    for (int i = 0; i < activeMorphCount; i++) {
+        float w = morphWeights[i];
+        if (abs(w) > 0.0001) {
+            int bufferIndex = (i * vertexCount) + vertId;
+            morphedPos += texelFetch(morphDeltasPosition, bufferIndex).xyz * w;
+            morphedNor += texelFetch(morphDeltasNormal, bufferIndex).xyz * w;
+        }
+    }
+
+    mat4 skinMatrix = weight.x * jointMatrix(joint.x) + weight.y * jointMatrix(joint.y)
+        + weight.z * jointMatrix(joint.z) + weight.w * jointMatrix(joint.w);
+
+    float weightSum = weight.x + weight.y + weight.z + weight.w;
+    vec3 skinnedPosition;
+    mat3 linearMatrix;
+    if (weightSum > 1.0e-6) {
+        vec4 skinnedPos = skinMatrix * vec4(morphedPos, 1.0);
+        skinnedPosition = skinnedPos.xyz / skinnedPos.w;
+        linearMatrix = mat3(skinMatrix);
+    } else {
+        skinnedPosition = morphedPos;
+        linearMatrix = mat3(1.0);
+    }
+
+    float det = determinant(linearMatrix);
+    mat3 normalMatrix = abs(det) > 1.0e-8 ? transpose(inverse(linearMatrix)) : mat3(1.0);
+    vec3 skinnedNormal = safeNormalize(normalMatrix * morphedNor, vec3(0.0, 1.0, 0.0));
+    vec3 skinnedTangent = safeNormalize(linearMatrix * tangent.xyz, vec3(1.0, 0.0, 0.0));
+
+    vec3 outPosition = (poseMatrix * vec4(skinnedPosition, 1.0)).xyz;
+    vec3 outNormal = normalize(poseNormalMatrix * skinnedNormal);
+    vec3 outTangent = normalize(poseNormalMatrix * skinnedTangent);
+
+    outPositions[vertId * 3] = outPosition.x;
+    outPositions[vertId * 3 + 1] = outPosition.y;
+    outPositions[vertId * 3 + 2] = outPosition.z;
+    outNormals[vertId * 3] = outNormal.x;
+    outNormals[vertId * 3 + 1] = outNormal.y;
+    outNormals[vertId * 3 + 2] = outNormal.z;
+    outTangents[vertId * 4] = outTangent.x;
+    outTangents[vertId * 4 + 1] = outTangent.y;
+    outTangents[vertId * 4 + 2] = outTangent.z;
+    outTangents[vertId * 4 + 3] = tangent.w;
+}

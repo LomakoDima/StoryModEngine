@@ -159,6 +159,8 @@ public final class QueryTable {
         livingCtx(t, "row_right", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.rowPhase(e, 1, c.partialTick));
         living(t, "trident_throw_right", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.tridentThrow(e, true));
         living(t, "trident_throw_left", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.tridentThrow(e, false));
+        living(t, "bow_release_right", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.bowRelease(e, true));
+        living(t, "bow_release_left", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.bowRelease(e, false));
         living(t, "respawn_progress", com.dimalab.storymodengine.client.playermodel.VanillaPoseState::respawnProgress);
         living(t, "dodge_progress", com.dimalab.storymodengine.client.playermodel.Dodge::progress);
         living(t, "dodge_dir", com.dimalab.storymodengine.client.playermodel.Dodge::direction);

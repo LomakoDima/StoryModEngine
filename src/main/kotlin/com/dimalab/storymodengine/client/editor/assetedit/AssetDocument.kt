@@ -176,6 +176,8 @@ object AssetDocuments {
         AssetKind.VIDEO -> com.dimalab.storymodengine.client.editor.assetedit.docs.VideoDocument(entry)
         AssetKind.REPLAY -> com.dimalab.storymodengine.client.editor.assetedit.docs.ReplayDocument(entry)
         AssetKind.SCRIPT -> com.dimalab.storymodengine.client.editor.assetedit.docs.ScriptDocument(entry)
+        AssetKind.CUSTOM_ITEM -> com.dimalab.storymodengine.client.editor.assetedit.docs.ItemDocument(entry)
+        AssetKind.CREATIVE_TABS -> com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument(entry)
         AssetKind.ITEM, AssetKind.BLOCK -> ItemBlockDocument(entry)
         else -> TextDocument(entry)
     }

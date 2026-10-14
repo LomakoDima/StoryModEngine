@@ -116,6 +116,7 @@ public final class ModelSelfTest {
         results.add(run("additive layering", ModelSelfTest::testAdditiveLayering));
         results.add(run("skin + animation math", ModelSelfTest::testSkinningMath));
         results.add(run("GPU skinning matches the CPU formula", ModelSelfTest::testGpuSkinningMatchesCpu));
+        results.add(run("compute skinning matches transform feedback", ModelSelfTest::testComputeSkinningMatchesTransformFeedback));
         results.add(run("model texture generates a real mip chain", ModelSelfTest::testModelTextureGeneratesMipmaps));
         results.add(run("Iris/Oculus soft dependency fails safe when absent", ModelSelfTest::testIrisCompatFailsSafeWhenAbsent));
         results.add(run("CUBICSPLINE track matches the glTF Hermite formula", ModelSelfTest::testCubicSplineTrackMatchesHermiteFormula));
@@ -984,6 +985,73 @@ public final class ModelSelfTest {
         float lengthSq = mid.x * mid.x + mid.y * mid.y + mid.z * mid.z + mid.w * mid.w;
         if (Math.abs(lengthSq - 1f) > 1e-3f) {
             return "expected the cubic-spline quaternion sample to be normalized, got squared length " + lengthSq;
+        }
+        return null;
+    }
+
+    private static String testComputeSkinningMatchesTransformFeedback() {
+        if (!com.dimalab.storymodengine.client.gpu.SmeGpuCaps.computeSupported()) return null;
+        Skin skin = new Skin(new int[]{0, 1}, new Matrix4f[]{new Matrix4f(), new Matrix4f().translate(0f, -1f, 0f)});
+        Matrix4f[] skinMatrices = {
+                new Matrix4f().rotateZ(0.3f),
+                new Matrix4f().translate(0.5f, 1f, 0f).rotateX(0.7f).scale(1.2f, 0.9f, 1.1f),
+        };
+        int count = 4;
+        float[] positions = {0f, 0f, 0f, 1f, 0.5f, 0f, 0f, 1f, 1f, -1f, 2f, 0.3f};
+        float[] normals = {0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0.6f, 0.8f, 0f};
+        float[] tangents = {1f, 0f, 0f, 1f, 0f, 1f, 0f, -1f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 1f};
+        int[] joints = {0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0};
+        float[] weights = {0.5f, 0.5f, 0f, 0f, 1f, 0f, 0f, 0f, 0.25f, 0.75f, 0f, 0f, 0f, 0f, 0f, 0f};
+        float[] morphPositions = {0.1f, 0f, 0f, 0f, 0.2f, 0f, 0f, 0f, 0.3f, -0.1f, 0f, 0.1f};
+        float[] morphNormals = {0f, 0.1f, 0f, 0.1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0.2f};
+        VertexData vertices = new VertexData(positions, normals, tangents, new float[0], new float[0], joints, weights, count);
+        Primitive primitive = new Primitive(vertices, new int[]{0, 1, 2, 0, 2, 3}, MaterialData.untextured(),
+                List.of(new Primitive.MorphTarget(morphPositions, morphNormals)));
+        float[] morphWeights = {0.6f};
+        Matrix4f pose = new Matrix4f().translate(0.2f, -0.4f, 1f).rotateY(0.5f);
+        Matrix3f poseNormal = new Matrix3f(pose).invert().transpose();
+
+        GpuSkinBuffers buffers = new GpuSkinBuffers(primitive, skin);
+        try {
+            buffers.updateJointMatrices(skinMatrices);
+            buffers.skinTransformFeedback(morphWeights, pose, poseNormal);
+            float[] tfPositions = readFloats(buffers.outPositionBufferId(), count * 3);
+            float[] tfNormals = readFloats(buffers.outNormalBufferId(), count * 3);
+            float[] tfTangents = readFloats(buffers.outTangentBufferId(), count * 4);
+            clearBuffer(buffers.outPositionBufferId(), count * 3);
+            clearBuffer(buffers.outNormalBufferId(), count * 3);
+            clearBuffer(buffers.outTangentBufferId(), count * 4);
+            buffers.skinCompute(morphWeights, pose, poseNormal);
+            String positionsMismatch = compareFloats("position", tfPositions, readFloats(buffers.outPositionBufferId(), count * 3));
+            if (positionsMismatch != null) return positionsMismatch;
+            String normalsMismatch = compareFloats("normal", tfNormals, readFloats(buffers.outNormalBufferId(), count * 3));
+            if (normalsMismatch != null) return normalsMismatch;
+            return compareFloats("tangent", tfTangents, readFloats(buffers.outTangentBufferId(), count * 4));
+        } finally {
+            buffers.destroy();
+        }
+    }
+
+    private static float[] readFloats(int bufferId, int count) {
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, bufferId);
+        FloatBuffer readBack = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        GL15.glGetBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, readBack);
+        float[] out = new float[count];
+        readBack.get(out);
+        return out;
+    }
+
+    private static void clearBuffer(int bufferId, int count) {
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, bufferId);
+        FloatBuffer zeros = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        GL15.glBufferSubData(GL15.GL_ARRAY_BUFFER, 0L, zeros);
+    }
+
+    private static String compareFloats(String label, float[] expected, float[] actual) {
+        for (int i = 0; i < expected.length; i++) {
+            if (!Float.isFinite(actual[i]) || Math.abs(expected[i] - actual[i]) > 1e-4f) {
+                return "compute " + label + "[" + i + "] = " + actual[i] + ", transform feedback gave " + expected[i];
+            }
         }
         return null;
     }

@@ -26,8 +26,13 @@ class ScriptDocument(entry: AssetEntry) : AssetDocument(entry) {
     override val saveHint: String get() = "Сохранить и применить сценарий (Ctrl+S)"
     override val startsDirty: Boolean get() = seeded
 
+    var onEdited: (() -> Unit)? = null
+
     init {
-        buffer.onChange = { if (!dirty) changed() }
+        buffer.onChange = {
+            if (!dirty) changed()
+            onEdited?.invoke()
+        }
     }
 
     override fun read() {
@@ -81,5 +86,7 @@ class ScriptDocument(entry: AssetEntry) : AssetDocument(entry) {
         fun putDraft(id: ResourceLocation, text: String) {
             drafts[id] = text
         }
+
+        fun hasDraft(id: ResourceLocation): Boolean = drafts.containsKey(id)
     }
 }

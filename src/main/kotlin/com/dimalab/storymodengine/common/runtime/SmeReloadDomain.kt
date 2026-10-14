@@ -8,7 +8,7 @@ enum class SmeSide { CLIENT, SERVER }
 
 enum class SmeApply { NOT_MINE, APPLIED, NEEDS_FULL, FAILED }
 
-class SmeChange(
+class SmeChange @JvmOverloads constructor(
     val id: ResourceLocation,
     val packType: PackType,
     val path: Path? = null,
@@ -16,10 +16,13 @@ class SmeChange(
     val stamp: Long = System.currentTimeMillis(),
     val payload: Any? = null,
     val live: Boolean = false,
+    val attempt: Int = 0,
 ) {
     val side: SmeSide get() = if (packType == PackType.CLIENT_RESOURCES) SmeSide.CLIENT else SmeSide.SERVER
 
     val key: String get() = packType.name + "|" + id
+
+    fun retry(at: Long): SmeChange = SmeChange(id, packType, path, deleted, at, payload, live, attempt + 1)
 
     override fun toString(): String = id.toString()
 }
@@ -32,6 +35,12 @@ interface SmeReloadDomain {
     fun apply(change: SmeChange): SmeApply
 }
 
+interface SmeApplyGroup {
+    val id: String
+    val title: String
+    fun run(changes: List<SmeChange>)
+}
+
 class SmeRuntimeReport(
     val applied: Int,
     val domains: Set<String>,
@@ -39,6 +48,8 @@ class SmeRuntimeReport(
     val needsFull: List<SmeChange>,
     val side: SmeSide,
     val conflicts: List<SmeChange> = emptyList(),
+    val groups: Set<String> = emptySet(),
+    val retrying: Int = 0,
 )
 
 interface SmeRuntimeReporter {

@@ -97,17 +97,32 @@ object VfxRegistry : SimpleJsonResourceReloadListener(Gson(), "sme_vfx") {
         register(definition)
     }
 
-    fun register(definition: EffectDefinition) {
+    fun register(definition: EffectDefinition): String? {
         runtime[definition.id] = definition
         val compiled = HashMap(effects)
-        try {
-            compiled[definition.id] = EffectCompiler.compile(definition)
+        val effect = try {
+            EffectCompiler.compile(definition)
         } catch (e: VfxDefinitionException) {
             EngineLog.channel("Vfx").error("VFX {} failed to compile: {}", definition.id, e.message)
-            return
+            return "VFX не компилируется: ${e.message}"
         }
+        compiled[definition.id] = effect
         effects = compiled
+        val nextFailures = HashMap(failures)
+        nextFailures.remove(definition.id)
+        failures = nextFailures
         rebuildAtlas(Minecraft.getInstance().resourceManager)
+        val swapped = com.dimalab.storymodengine.client.vfx.sim.VfxSimulator.rebind(definition.id, effect)
+        if (swapped > 0) EngineLog.channel("Vfx").info("VFX {}: {} живых эффектов переключены на новую версию", definition.id, swapped)
+        return null
+    }
+
+    fun unregister(id: ResourceLocation) {
+        runtime.remove(id)
+        val next = HashMap(effects)
+        next.remove(id)
+        effects = next
+        com.dimalab.storymodengine.client.vfx.sim.VfxSimulator.discard(id)
     }
 
     private fun install(definitions: Map<ResourceLocation, EffectDefinition>, errors: MutableMap<ResourceLocation, String>, manager: ResourceManager) {

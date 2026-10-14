@@ -24,7 +24,28 @@ public final class ReferenceResolutionPass {
                 StmtWalker.walk(s.body(), visitor(ctx));
             } else if (decl instanceof NpcDeclNode n) {
                 StmtWalker.walk(n.onInteract(), visitor(ctx));
+            } else if (decl instanceof ItemDeclNode i) {
+                checkItem(ctx, i);
+                i.handlers().values().forEach(body -> StmtWalker.walk(body, visitor(ctx)));
             }
+        }
+    }
+
+    private static void checkItem(ValidationContext ctx, ItemDeclNode item) {
+        ResourceLocation id = ResourceLocation.tryParse(item.id().contains(":") ? item.id() : "storymodengine:" + item.id());
+        if (id == null) {
+            ctx.error(item.pos(), "SME304", "Invalid item id '" + item.id() + "'");
+            return;
+        }
+        boolean known;
+        try {
+            known = com.dimalab.storymodengine.common.item.ItemDefinitions.contains(id)
+                    || net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(id);
+        } catch (RuntimeException | LinkageError e) {
+            known = com.dimalab.storymodengine.common.item.ItemDefinitions.contains(id);
+        }
+        if (!known) {
+            ctx.warn(item.pos(), "SME304", "Item '" + id + "' is not defined — create it in the item editor (storymodengine/items/" + id.getPath() + ".json)");
         }
     }
 

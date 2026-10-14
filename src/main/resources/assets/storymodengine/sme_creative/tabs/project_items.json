@@ -1,0 +1,9 @@
+{
+  "title": "SME: предметы проекта",
+  "items": [],
+  "rules": [
+    {
+      "type": "project_items"
+    }
+  ]
+}

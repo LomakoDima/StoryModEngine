@@ -86,6 +86,7 @@ class CompiledEmitter(
     val trailEvery: Int = 1,
     val shaded: Boolean = false,
     var nodeIndex: Int = -1,
+    val simulation: com.dimalab.storymodengine.client.vfx.definition.SimulationBackend = com.dimalab.storymodengine.client.vfx.definition.SimulationBackend.AUTO,
 ) {
     var onSpawn: List<EventIR> = emptyList()
         internal set

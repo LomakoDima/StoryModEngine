@@ -390,6 +390,7 @@ object VfxJson {
             modules = modules,
             renderer = rendererKind.parse(rendererReader),
             sort = reader.bool("sort", false),
+            simulation = reader.enum("simulation", SimulationBackend.AUTO),
         )
     }
 

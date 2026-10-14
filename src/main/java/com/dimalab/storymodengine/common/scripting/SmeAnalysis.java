@@ -98,6 +98,7 @@ public final class SmeAnalysis {
         if (node instanceof ShopDeclNode s) return new Declaration("shop", s.name(), line, 1);
         if (node instanceof ContainerDeclNode c) return new Declaration("container", c.name(), line, 1);
         if (node instanceof TradeDeclNode t) return new Declaration("trade", t.name(), line, 1);
+        if (node instanceof com.dimalab.storymodengine.common.scripting.ast.ItemDeclNode i) return new Declaration("item", i.id(), line, 1);
         return null;
     }
 

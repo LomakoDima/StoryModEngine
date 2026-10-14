@@ -292,9 +292,10 @@ object VfxFieldSchema {
         float("delay", "Задержка", 0.0, 0.0),
         float("duration", "Длительность", 1.0, 0.0),
         bool("loop", "Зациклен"),
-        int("max", "Лимит частиц", 500.0, 1.0, 20000.0),
+        int("max", "Лимит частиц", 500.0, 1.0, 200000.0),
         choice("space", "Пространство", "world", SPACE),
         bool("sort", "Сортировать по глубине"),
+        choice("simulation", "Симуляция", "auto", mapOf("auto" to "Авто (GPU, если можно)", "cpu" to "CPU", "gpu" to "GPU (compute)")),
     )
 
     val spawnFields: List<VfxField> = listOf(scalar("rate", "Частиц в секунду", 0.0, 0.0))

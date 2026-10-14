@@ -174,12 +174,25 @@ object ContentCreation {
     }
 }
 
+fun openCreativeTabs(createTab: Boolean) {
+    val entry = com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument.entry(
+        com.dimalab.storymodengine.client.editor.settings.EditorSettings.projectNamespace,
+    )
+    com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.openEditor(entry)
+    if (!createTab) return
+    val document = com.dimalab.storymodengine.client.editor.assetedit.AssetDocuments.acquire(entry)
+    (document as? com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument)?.createTab()
+    com.dimalab.storymodengine.client.editor.assetedit.AssetDocuments.release(entry.key)
+}
+
 fun UiMenuBuilder.contentAddEntries(folderKey: String, selected: AssetEntry?) {
     item("Импортировать файлы…", image = "import") { AssetImport.openPackFolder() }
     item("Открыть папку ресурспака", image = "folder") { AssetImport.openPackFolder() }
     separator()
     item("Новая папка", image = "folder", enabled = ContentCreation.canCreateFolder(folderKey)) { ContentCreation.openFolder(folderKey) }
     item("VFX-эффект…", image = "star_filled") { VfxCreation.open() }
+    item("Предмет…", image = "item") { ItemCreation.open() }
+    item("Вкладка креатива…", image = "grid_view") { openCreativeTabs(createTab = true) }
     item("Сценарий…", image = "script") { ScriptCreation.open() }
     item("Катсцена…", image = "sequencer") { com.dimalab.storymodengine.client.editor.cutscene.CutsceneCreation.open() }
     item("Рецепт…", image = "grid") { com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCreation.open() }

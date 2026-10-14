@@ -40,7 +40,7 @@ data class SpriteRendererDef(
     override val type: String = "sprite"
 }
 
-class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
+class SpriteRenderer(val def: SpriteRendererDef) : ParticleRenderer {
 
     private val request = TextureRequest(def.texture, def.linear)
     private var sprite = VfxSprite(0, 0f, 0f, 0f, 0f)
@@ -64,6 +64,11 @@ class SpriteRenderer(private val def: SpriteRendererDef) : ParticleRenderer {
 
     private fun resolve() {
         if (generation != VfxAtlas.generation) bind()
+    }
+
+    fun gpuSprite(): VfxSprite {
+        resolve()
+        return sprite
     }
 
     override fun render(emitter: EmitterInstance, buf: ParticleBuffer, view: VfxView, batches: VfxBatches) {

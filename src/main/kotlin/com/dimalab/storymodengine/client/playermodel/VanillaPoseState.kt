@@ -118,13 +118,13 @@ object VanillaPoseState {
     @JvmStatic
     fun aimRight(entity: LivingEntity): Float {
         val poses = poses(entity)
-        return if (aiming(poses.right) || poses.left == ArmPose.BOW_AND_ARROW || poses.left == ArmPose.CROSSBOW_HOLD) 1f else 0f
+        return if (aiming(poses.right) || poses.left == ArmPose.BOW_AND_ARROW || poses.left == ArmPose.CROSSBOW_HOLD || bowReleasing(entity)) 1f else 0f
     }
 
     @JvmStatic
     fun aimLeft(entity: LivingEntity): Float {
         val poses = poses(entity)
-        return if (aiming(poses.left) || poses.right == ArmPose.BOW_AND_ARROW || poses.right == ArmPose.CROSSBOW_HOLD) 1f else 0f
+        return if (aiming(poses.left) || poses.right == ArmPose.BOW_AND_ARROW || poses.right == ArmPose.CROSSBOW_HOLD || bowReleasing(entity)) 1f else 0f
     }
 
     @JvmStatic
@@ -239,6 +239,18 @@ object VanillaPoseState {
         var frame = -1L
     }
 
+    private class BowShot {
+        var drawing = false
+        var right = true
+        var charge = 0
+        var start = -1L
+        var frame = -1L
+    }
+
+    private val shots = HashMap<Int, BowShot>()
+    private const val BOW_RELEASE_NANOS = 450_000_000L
+    private const val BOW_MIN_CHARGE_TICKS = 3
+
     private val throws = HashMap<Int, Throw>()
     private const val THROW_NANOS = 500_000_000L
     private const val RESPAWN_NANOS = 1_600_000_000L
@@ -255,6 +267,48 @@ object VanillaPoseState {
         val progress = (System.nanoTime() - respawnStart).toFloat() / RESPAWN_NANOS
         if (progress >= 1f) respawnStart = -1L
         return progress.coerceIn(0f, 1f)
+    }
+
+    private fun bowShot(entity: LivingEntity): BowShot {
+        val state = shots.getOrPut(entity.id) { BowShot() }
+        val frame = RenderFrameClock.currentFrame()
+        if (state.frame != frame) {
+            state.frame = frame
+            val drawing = entity.isUsingItem && entity.useItem.useAnimation == UseAnim.BOW
+            if (drawing) {
+                state.drawing = true
+                state.right = (if (entity.usedItemHand == InteractionHand.MAIN_HAND) entity.mainArm else entity.mainArm.opposite) == HumanoidArm.RIGHT
+                state.charge = entity.ticksUsingItem
+                state.start = -1L
+            } else if (state.drawing) {
+                state.drawing = false
+                if (state.charge >= BOW_MIN_CHARGE_TICKS) state.start = System.nanoTime()
+            }
+            if (shots.size > 256) shots.keys.retainAll { it == entity.id }
+        }
+        return state
+    }
+
+    private fun bowProgress(state: BowShot): Float {
+        if (state.start < 0L) return 0f
+        val progress = (System.nanoTime() - state.start).toFloat() / BOW_RELEASE_NANOS
+        if (progress >= 1f) {
+            state.start = -1L
+            return 0f
+        }
+        return progress.coerceAtLeast(0.0001f)
+    }
+
+    @JvmStatic
+    fun bowRelease(entity: LivingEntity, rightArm: Boolean): Float {
+        val state = bowShot(entity)
+        if (state.right != rightArm) return 0f
+        return bowProgress(state)
+    }
+
+    private fun bowReleasing(entity: LivingEntity): Boolean {
+        val state = bowShot(entity)
+        return state.start >= 0L && bowProgress(state) > 0f
     }
 
     @JvmStatic

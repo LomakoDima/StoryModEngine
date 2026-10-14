@@ -126,6 +126,30 @@ object ProjectPack {
         return out
     }
 
+    fun listAssets(folder: String): List<ResourceLocation> {
+        val root = directory().resolve("assets")
+        if (!Files.exists(root)) return emptyList()
+        val out = ArrayList<ResourceLocation>()
+        try {
+            Files.newDirectoryStream(root).use { namespaces ->
+                for (namespace in namespaces) {
+                    if (!Files.isDirectory(namespace)) continue
+                    val base = namespace.resolve(folder)
+                    if (!Files.exists(base)) continue
+                    Files.walk(base).use { stream ->
+                        stream.filter { path -> Files.isRegularFile(path) && path.toString().endsWith(".json") }.forEach { file ->
+                            val relative = namespace.relativize(file).joinToString("/") { part -> part.toString() }
+                            ResourceLocation.tryParse(namespace.fileName.toString() + ":" + relative)?.let { out += it }
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            return out
+        }
+        return out
+    }
+
     fun delete(id: ResourceLocation) {
         Files.deleteIfExists(directory().resolve("assets").resolve(id.namespace).resolve(id.path))
     }
@@ -142,10 +166,22 @@ object ProjectPack {
         val minecraft = Minecraft.getInstance()
         val repository = minecraft.resourcePackRepository
         if (ID in repository.selectedIds) return
+        if (selectSilently()) com.dimalab.storymodengine.client.runtime.SmeResourceReloader.refresh()
+    }
+
+    fun selectSilently(): Boolean {
+        val minecraft = Minecraft.getInstance()
+        val repository = minecraft.resourcePackRepository
+        if (ID in repository.selectedIds) return false
+        if (!Files.exists(directory())) return false
         repository.reload()
-        if (repository.addPack(ID)) {
-            minecraft.options.updateResourcePacks(repository)
+        if (!repository.addPack(ID)) return false
+        val options = minecraft.options
+        if (ID !in options.resourcePacks) {
+            options.resourcePacks.add(ID)
+            options.save()
         }
+        return true
     }
 
     fun reload(after: () -> Unit = {}) {

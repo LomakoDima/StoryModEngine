@@ -379,67 +379,11 @@ private fun SlotFrame(
 
 @Composable
 private fun RecipePalette(document: RecipeDocument) {
-    val colors = LocalUiTheme.current.colors
-    var query by remember { mutableStateOf("") }
-    val snapshot = AssetIndex.snapshot
-    val entries = remember(query, snapshot) {
-        val needle = query.trim().lowercase()
-        (snapshot?.all ?: emptyList())
-            .asSequence()
-            .filter { it.kind == AssetKind.ITEM || it.kind == AssetKind.BLOCK }
-            .filter { needle.isEmpty() || it.id.toString().contains(needle) || displayName(it.id.toString()).lowercase().contains(needle) }
-            .toList()
-    }
-    Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).gap(UiSpacing.XS)) {
-        TextField(
-            query,
-            { query = it },
-            placeholder = "Поиск предмета",
-            modifier = Modifier.width(UiLength.Percent(100f)).padding(UiSpacing.XS, UiSpacing.XS),
-        )
-        if (entries.isEmpty()) {
-            Text("Ничего не найдено", modifier = Modifier.padding(UiSpacing.SM).textStyle(UiTextRole.CAPTION, colors.textMuted))
-        } else {
-            LazyColumn(gap = 1f, modifier = Modifier.width(UiLength.Percent(100f)).grow(1f)) {
-                items(entries.size, key = { index -> entries[index].id.toString() }) { index ->
-                    PaletteRow(document, entries[index].id.toString(), entries[index].id.path)
-                }
-            }
+    ItemPalette { id ->
+        val slot = document.selectedSlot
+        if (slot in 0 until 9) {
+            document.setSlot(slot, document.slot(slot).withPrimary(RecipeChoice.item(id)))
         }
-    }
-}
-
-@Composable
-private fun PaletteRow(document: RecipeDocument, id: String, name: String) {
-    val colors = LocalUiTheme.current.colors
-    Row(
-        modifier = Modifier
-            .width(UiLength.Percent(100f))
-            .padding(UiSpacing.XS, 1f)
-            .gap(UiSpacing.XS)
-            .alignItems(UiAlign.START, UiAlign.CENTER)
-            .cursor(UiCursorShape.POINTER)
-            .hovered { background(colors.surfaceHover) }
-            .dragSource { start ->
-                if (start.button != 0) return@dragSource null
-                UiDragOffer(ItemDrag(id)) {
-                    Box(modifier = Modifier.padding(3f).borderRadius(3f).background(0xE0202630.toInt())) {
-                        Item(id, tooltip = false, decorations = false)
-                    }
-                }
-            }
-            .onClick {
-                val slot = document.selectedSlot
-                if (slot in 0 until 9) {
-                    document.setSlot(slot, document.slot(slot).withPrimary(RecipeChoice.item(id)))
-                }
-            },
-    ) {
-        Item(id, tooltip = true, decorations = false)
-        Text(
-            name,
-            modifier = Modifier.grow(1f).textStyle(UiTextRole.CAPTION).textOverflow(UiTextOverflow.ELLIPSIS),
-        )
     }
 }
 
@@ -742,14 +686,6 @@ private fun ChoiceList(ingredient: RecipeIngredient, onSet: (RecipeIngredient) -
             )
         }
     }
-}
-
-private val displayNames = HashMap<String, String>()
-
-private fun displayName(id: String): String = displayNames.getOrPut(id) {
-    val location = net.minecraft.resources.ResourceLocation.tryParse(id) ?: return@getOrPut id
-    val item = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(location) ?: return@getOrPut id
-    item.getDescription().string
 }
 
 private fun categoryTitle(id: String): String = when (id) {

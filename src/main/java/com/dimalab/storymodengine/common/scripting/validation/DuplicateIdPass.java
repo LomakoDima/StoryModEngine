@@ -23,6 +23,8 @@ public final class DuplicateIdPass {
                 check(ctx, "trigger", t.id(), t.pos(), seenInFile.trigger);
             } else if (decl instanceof SequenceDeclNode s && s.id() != null) {
                 check(ctx, "sequence", s.id(), s.pos(), seenInFile.sequence);
+            } else if (decl instanceof ItemDeclNode i) {
+                check(ctx, "item", i.id(), i.pos(), seenInFile.item);
             }
         }
     }
@@ -44,5 +46,6 @@ public final class DuplicateIdPass {
         private final Set<String> quest = new HashSet<>();
         private final Set<String> trigger = new HashSet<>();
         private final Set<String> sequence = new HashSet<>();
+        private final Set<String> item = new HashSet<>();
     }
 }

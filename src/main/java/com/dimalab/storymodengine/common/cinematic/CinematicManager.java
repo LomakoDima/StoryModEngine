@@ -75,6 +75,39 @@ public final class CinematicManager {
         EngineLog.channel("Cinematic").info("Cutscene '{}' cancelled for {}", active.definition.id(), player.getGameProfile().getName());
     }
 
+    public static int hotSwap(ResourceLocation id) {
+        CutsceneDefinition definition = CutsceneRegistry.get(id);
+        int swapped = 0;
+        for (ActiveCutscene active : ACTIVE.values().toArray(new ActiveCutscene[0])) {
+            if (!active.definition.id().equals(id)) {
+                continue;
+            }
+            if (definition == null) {
+                stop(active.player);
+                swapped++;
+                continue;
+            }
+            int lastTick = Math.max(0, definition.timeline().durationTicks() - 1);
+            int tick = Math.min(active.elapsedTicks, lastTick);
+            ActiveCutscene next = new ActiveCutscene(active.player, definition, active.actorEntityIds, active.anchor);
+            next.elapsedTicks = tick;
+            next.cinematicTime = tick;
+            next.lastFiredTick = tick;
+            next.paused = active.paused;
+            next.speed = active.speed;
+            ACTIVE.put(active.player.getUUID(), next);
+            Network.sendToPlayer(active.player, new PlayCutscenePacket(id, active.actorEntityIds, tick, active.anchor));
+            if (next.paused || next.speed != 1f) {
+                Network.sendToPlayer(active.player, new SyncCutscenePlaybackPacket(id, tick, next.speed, next.paused));
+            }
+            swapped++;
+        }
+        if (swapped > 0) {
+            EngineLog.channel("Cinematic").info("Катсцена '{}' заменена на лету у {} игроков без остановки", id, swapped);
+        }
+        return swapped;
+    }
+
     public static void playSequence(ServerPlayer player, List<CutsceneDefinition> definitions) {
         if (definitions.isEmpty()) {
             return;

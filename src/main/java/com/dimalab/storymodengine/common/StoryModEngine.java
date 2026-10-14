@@ -42,6 +42,7 @@ public class StoryModEngine {
         ModEntities.register(modEventBus);
         ModelBlocks.register(modEventBus);
         SmeMenus.register(modEventBus);
+        com.dimalab.storymodengine.common.item.ItemRegistration.init(modEventBus);
     }
 
     @Mod.EventBusSubscriber(modid = MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)

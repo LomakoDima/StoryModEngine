@@ -36,6 +36,7 @@ object SmeHighlighter {
         "persistent", "play", "player", "pos", "prerequisite", "price", "quest", "raycast", "reward", "rows", "set",
         "shared", "shop", "skin", "start", "stationary", "story", "talk_to", "time", "title", "trade", "trigger",
         "unlock_quest", "uses", "var", "x", "xp", "y", "yaw", "z", "sequence", "enters", "onInteract", "onShiftInteract",
+        "cooldown", "tick", "onUse", "onHit", "onMine", "onEat", "onTick",
     )
 
     val CONTROL: Set<String> = setOf(

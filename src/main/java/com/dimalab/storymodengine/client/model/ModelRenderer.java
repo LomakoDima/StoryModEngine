@@ -103,7 +103,8 @@ public final class ModelRenderer {
                 nodeMatrix.set(node.globalMatrix());
                 RenderPath renderPath = instance.definition().renderPath();
                 if (renderPath == RenderPath.PIPELINE
-                        && ((IrisCompat.isShaderPackActive() && !IrisCompat.hasReadyOverride())
+                        && (!LevelRenderState.active()
+                        || (IrisCompat.isShaderPackActive() && !IrisCompat.hasReadyOverride())
                         || this.cachedShadowPass || (override != null && override.tinted()))) {
                     renderPath = RenderPath.BATCHING;
                 }

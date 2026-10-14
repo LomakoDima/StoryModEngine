@@ -149,10 +149,48 @@ private fun EmitterInstance.toLocal(worldX: Double, worldY: Double, worldZ: Doub
 
 private class VortexModule(
     val axisIr: VectorIR, val centerIr: VectorIR, val speed: ScalarIR, val pull: ScalarIR, val lift: ScalarIR, val response: Float,
-) : ParticleModule {
+) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.UPDATE
     private val axis = FloatArray(3)
     private val center = FloatArray(3)
+
+    override val gpuSignature = "vortex"
+    override val gpuParamCount = 11
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        if (${p[10]} > 0.5 && (flags & FLAG_RESTING) == 0u) {
+            vec3 ax = vec3(${p[0]}, ${p[1]}, ${p[2]});
+            vec3 rv = pos - vec3(${p[3]}, ${p[4]}, ${p[5]});
+            float along = dot(rv, ax);
+            vec3 pp = rv - ax * along;
+            float r = length(pp);
+            if (r >= 1.0e-4) {
+                vec3 n = pp / r;
+                vec3 t = cross(ax, n);
+                float delta = (${p[6]} - dot(vel, t)) * ${p[9]};
+                vel += t * delta - n * ${p[7]} + ax * ${p[8]};
+            }
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        val eval = emitter.effect.eval
+        axisIr.eval(eval, emitter.rng, axis)
+        if (!normalize(axis)) {
+            out[at + 10] = 0f
+            return
+        }
+        emitter.rotateYaw(axis)
+        centerIr.eval(eval, emitter.rng, center)
+        emitter.rotateYaw(center)
+        out[at] = axis[0]; out[at + 1] = axis[1]; out[at + 2] = axis[2]
+        out[at + 3] = emitter.centerX() + center[0]
+        out[at + 4] = emitter.centerY() + center[1]
+        out[at + 5] = emitter.centerZ() + center[2]
+        out[at + 6] = speed.eval(eval, emitter.rng)
+        out[at + 7] = pull.eval(eval, emitter.rng) * dt
+        out[at + 8] = lift.eval(eval, emitter.rng) * dt
+        out[at + 9] = (response * dt).coerceIn(0f, 1f)
+        out[at + 10] = 1f
+    }
 
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         val eval = emitter.effect.eval
@@ -195,9 +233,49 @@ private class VortexModule(
 
 private class AttractorModule(
     val pointIr: VectorIR, val strength: ScalarIR, val radius: Float, val falloff: FalloffMode, val killRadius: Float,
-) : ParticleModule {
+) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.UPDATE
     private val point = FloatArray(3)
+
+    override val gpuSignature = "attractor"
+    override val gpuParamCount = 7
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        {
+            vec3 dv = vec3(${p[0]}, ${p[1]}, ${p[2]}) - pos;
+            float d2 = dot(dv, dv);
+            if (${p[6]} > 0.0 && d2 < ${p[6]} * ${p[6]}) {
+                dead = true;
+            } else {
+                float d = sqrt(d2);
+                float radius = ${p[4]};
+                if (d > 1.0e-4 && (radius <= 0.0 || d < radius)) {
+                    int falloff = int(${p[5]});
+                    float weight = 1.0;
+                    if (falloff == 1) {
+                        weight = radius > 0.0 ? 1.0 - d / radius : 1.0;
+                    } else if (falloff == 2) {
+                        float sm = 1.0 - d / radius;
+                        weight = radius > 0.0 ? sm * sm * (3.0 - 2.0 * sm) : 1.0;
+                    } else if (falloff == 3) {
+                        weight = min(1.0 / (d2 + 0.25), 4.0);
+                    }
+                    vel += dv * (${p[3]} * weight / d);
+                    flags &= ~FLAG_RESTING;
+                }
+            }
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        pointIr.eval(emitter.effect.eval, emitter.rng, point)
+        emitter.rotateYaw(point)
+        out[at] = emitter.centerX() + point[0]
+        out[at + 1] = emitter.centerY() + point[1]
+        out[at + 2] = emitter.centerZ() + point[2]
+        out[at + 3] = strength.eval(emitter.effect.eval, emitter.rng) * dt
+        out[at + 4] = radius
+        out[at + 5] = falloff.ordinal.toFloat()
+        out[at + 6] = killRadius
+    }
 
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         pointIr.eval(emitter.effect.eval, emitter.rng, point)
@@ -243,9 +321,55 @@ private class AttractorModule(
 private class WindModule(
     val directionIr: VectorIR, val strength: ScalarIR, val turbulence: ScalarIR,
     val gust: Float, val gustFrequency: Float, val response: Float, val rainBoost: Float, val global: Boolean,
-) : ParticleModule {
+) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.UPDATE
     private val direction = FloatArray(3)
+
+    override val gpuSignature = "wind"
+    override val gpuParamCount = 7
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        if (${p[0]} > 0.5 && (flags & FLAG_RESTING) == 0u) {
+            vel.x += (${p[1]} - vel.x) * ${p[4]};
+            vel.z += (${p[3]} - vel.z) * ${p[4]};
+            vel.y += ${p[2]} * ${p[4]};
+            if (${p[5]} != 0.0) {
+                float o = seed * 23.0;
+                vel.x += (valueNoise(vec3(pos.x * 0.6 + ${p[6]}, o, pos.z * 0.6)) * 2.0 - 1.0) * ${p[5]};
+                vel.y += (valueNoise(vec3(o, pos.y * 0.6 + ${p[6]}, 5.0)) * 2.0 - 1.0) * ${p[5]};
+                vel.z += (valueNoise(vec3(pos.x * 0.6, o + 9.0, pos.z * 0.6 + ${p[6]})) * 2.0 - 1.0) * ${p[5]};
+            }
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        out[at] = 0f
+        val eval = emitter.effect.eval
+        if (global) {
+            direction[0] = com.dimalab.storymodengine.client.vfx.VfxWind.dirX
+            direction[1] = 0f
+            direction[2] = com.dimalab.storymodengine.client.vfx.VfxWind.dirZ
+        } else {
+            directionIr.eval(eval, emitter.rng, direction)
+        }
+        if (!normalize(direction)) return
+        var s = strength.eval(eval, emitter.rng)
+        if (global) {
+            s *= com.dimalab.storymodengine.client.vfx.VfxWind.strength
+            if (s <= 0.001f) return
+        }
+        if (rainBoost != 0f) {
+            val level = Minecraft.getInstance()?.level
+            if (level != null) s *= 1f + rainBoost * level.getRainLevel(1f)
+        }
+        val t = emitter.effect.time
+        val target = s * (1f + gust * (ValueNoise.sample(t * gustFrequency, 3.7f, 11.1f) * 2f - 1f))
+        out[at] = 1f
+        out[at + 1] = direction[0] * target
+        out[at + 2] = direction[1] * target
+        out[at + 3] = direction[2] * target
+        out[at + 4] = (response * dt).coerceIn(0f, 1f)
+        out[at + 5] = turbulence.eval(eval, emitter.rng) * dt
+        out[at + 6] = t
+    }
 
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         val eval = emitter.effect.eval
@@ -291,8 +415,38 @@ private class WindModule(
 
 private class WorldWindModule(
     val strength: ScalarIR, val turbulence: ScalarIR, val response: Float, val weather: Float, val lift: Float,
-) : ParticleModule {
+) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.UPDATE
+
+    override val gpuSignature = "world_wind"
+    override val gpuParamCount = 7
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        if (${p[0]} > 0.5 && (flags & (FLAG_RESTING | FLAG_STUCK)) == 0u) {
+            vel.x += (${p[1]} - vel.x) * ${p[3]};
+            vel.z += (${p[2]} - vel.z) * ${p[3]};
+            vel.y += ${p[4]};
+            if (${p[5]} != 0.0) {
+                float o = seed * 23.0;
+                vel.x += (valueNoise(vec3(pos.x * 0.5 + ${p[6]}, o, pos.z * 0.5)) * 2.0 - 1.0) * ${p[5]};
+                vel.y += (valueNoise(vec3(o, pos.y * 0.5 + ${p[6]}, 5.0)) * 2.0 - 1.0) * ${p[5]};
+                vel.z += (valueNoise(vec3(pos.x * 0.5, o + 9.0, pos.z * 0.5 + ${p[6]})) * 2.0 - 1.0) * ${p[5]};
+            }
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        val wind = com.dimalab.storymodengine.client.vfx.VfxWind
+        val eval = emitter.effect.eval
+        val t = emitter.effect.time
+        val target = wind.current(t, weather) * strength.eval(eval, emitter.rng)
+        val turb = turbulence.eval(eval, emitter.rng) * dt * (0.4f + target * 0.3f)
+        out[at] = if (target <= 0.001f && turb == 0f) 0f else 1f
+        out[at + 1] = wind.dirX * target
+        out[at + 2] = wind.dirZ * target
+        out[at + 3] = (response * dt).coerceIn(0f, 1f)
+        out[at + 4] = lift * target * dt
+        out[at + 5] = turb
+        out[at + 6] = t
+    }
 
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         val wind = com.dimalab.storymodengine.client.vfx.VfxWind
@@ -384,8 +538,26 @@ private class FollowTargetModule(val def: FollowTargetDef, val pointIr: VectorIR
     }
 }
 
-private class SpeedLimitModule(val max: ScalarIR, val min: ScalarIR) : ParticleModule {
+private class SpeedLimitModule(val max: ScalarIR, val min: ScalarIR) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.UPDATE
+    override val gpuSignature = "speed_limit"
+    override val gpuParamCount = 2
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        {
+            float s2 = dot(vel, vel);
+            float hi = ${p[0]};
+            float lo = ${p[1]};
+            if (s2 > hi * hi && s2 > 1.0e-8) {
+                vel *= hi / sqrt(s2);
+            } else if (lo > 0.0 && s2 < lo * lo && s2 > 1.0e-8) {
+                vel *= lo / sqrt(s2);
+            }
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        out[at] = max.eval(emitter.effect.eval, emitter.rng)
+        out[at + 1] = min.eval(emitter.effect.eval, emitter.rng)
+    }
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         val hi = max.eval(emitter.effect.eval, emitter.rng)
         val lo = min.eval(emitter.effect.eval, emitter.rng)
@@ -403,8 +575,32 @@ private class SpeedLimitModule(val max: ScalarIR, val min: ScalarIR) : ParticleM
     }
 }
 
-private class ColorBySpeedModule(val lut: ColorLut, val minSpeed: Float, val maxSpeed: Float, val alpha: Boolean) : ParticleModule {
+private class ColorBySpeedModule(val lut: ColorLut, val minSpeed: Float, val maxSpeed: Float, val alpha: Boolean) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.POST
+    private val rAt = 3
+    private val gAt = rAt + com.dimalab.storymodengine.client.vfx.gpu.GpuLut.size(lut.r)
+    private val bAt = gAt + com.dimalab.storymodengine.client.vfx.gpu.GpuLut.size(lut.g)
+    private val aAt = bAt + com.dimalab.storymodengine.client.vfx.gpu.GpuLut.size(lut.b)
+    override val gpuSignature = "color_by_speed"
+    override val gpuParamCount = aAt + com.dimalab.storymodengine.client.vfx.gpu.GpuLut.size(lut.a)
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        {
+            float t = (length(vel) - ${p[0]}) / ${p[1]};
+            color.r = lutSample(${p.at(rAt)}, t);
+            color.g = lutSample(${p.at(gAt)}, t);
+            color.b = lutSample(${p.at(bAt)}, t);
+            if (${p[2]} > 0.5) color.a = lutSample(${p.at(aAt)}, t);
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        out[at] = minSpeed
+        out[at + 1] = (maxSpeed - minSpeed).coerceAtLeast(1e-4f)
+        out[at + 2] = if (alpha) 1f else 0f
+        com.dimalab.storymodengine.client.vfx.gpu.GpuLut.write(lut.r, out, at + rAt)
+        com.dimalab.storymodengine.client.vfx.gpu.GpuLut.write(lut.g, out, at + gAt)
+        com.dimalab.storymodengine.client.vfx.gpu.GpuLut.write(lut.b, out, at + bAt)
+        com.dimalab.storymodengine.client.vfx.gpu.GpuLut.write(lut.a, out, at + aAt)
+    }
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         val span = (maxSpeed - minSpeed).coerceAtLeast(1e-4f)
         for (i in 0 until buf.count) {
@@ -418,11 +614,59 @@ private class ColorBySpeedModule(val lut: ColorLut, val minSpeed: Float, val max
     }
 }
 
-private class KillZoneModule(val def: KillZoneDef, val centerIr: VectorIR, val sizeIr: VectorIR) : ParticleModule {
+private class KillZoneModule(val def: KillZoneDef, val centerIr: VectorIR, val sizeIr: VectorIR) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.POST
     private val center = FloatArray(3)
     private val size = FloatArray(3)
     private val scratch = FloatArray(3)
+
+    override val gpuSignature = "kill_zone"
+    override val gpuParamCount = 10
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        {
+            int zone = int(${p[0]});
+            bool inside = ${p[1]} > 0.5;
+            vec3 c = vec3(${p[2]}, ${p[3]}, ${p[4]});
+            bool kill = false;
+            if (zone == 0) {
+                kill = pos.y < ${p[9]};
+            } else if (zone == 1) {
+                kill = pos.y > ${p[9]};
+            } else if (zone == 2) {
+                kill = (abs(pos.x - c.x) <= ${p[5]} && abs(pos.y - c.y) <= ${p[6]} && abs(pos.z - c.z) <= ${p[7]}) == inside;
+            } else {
+                vec3 d = pos - c;
+                kill = (dot(d, d) <= ${p[8]}) == inside;
+            }
+            if (kill) dead = true;
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        centerIr.eval(emitter.effect.eval, emitter.rng, center)
+        sizeIr.eval(emitter.effect.eval, emitter.rng, size)
+        if (def.world) {
+            emitter.toLocal(center[0].toDouble(), center[1].toDouble(), center[2].toDouble(), scratch)
+            out[at + 2] = scratch[0]; out[at + 3] = scratch[1]; out[at + 4] = scratch[2]
+        } else {
+            emitter.rotateYaw(center)
+            out[at + 2] = emitter.centerX() + center[0]; out[at + 3] = emitter.centerY() + center[1]; out[at + 4] = emitter.centerZ() + center[2]
+        }
+        out[at + 9] = if (def.world) {
+            emitter.toLocal(0.0, def.height.toDouble(), 0.0, scratch)
+            scratch[1]
+        } else {
+            emitter.centerY() + def.height
+        }
+        out[at] = when (def.zone) {
+            KillZoneType.BELOW -> 0f
+            KillZoneType.ABOVE -> 1f
+            KillZoneType.BOX -> 2f
+            KillZoneType.SPHERE -> 3f
+        }
+        out[at + 1] = if (def.inside) 1f else 0f
+        out[at + 5] = size[0] * 0.5f; out[at + 6] = size[1] * 0.5f; out[at + 7] = size[2] * 0.5f
+        out[at + 8] = def.radius * def.radius
+    }
 
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         centerIr.eval(emitter.effect.eval, emitter.rng, center)
@@ -469,9 +713,33 @@ private class KillZoneModule(val def: KillZoneDef, val centerIr: VectorIR, val s
     }
 }
 
-private class OscillateModule(val axisIr: VectorIR, val amplitude: ScalarIR, val frequency: Float, val randomPhase: Boolean) : ParticleModule {
+private class OscillateModule(val axisIr: VectorIR, val amplitude: ScalarIR, val frequency: Float, val randomPhase: Boolean) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.POST
     private val axis = FloatArray(3)
+
+    override val gpuSignature = "oscillate"
+    override val gpuParamCount = 8
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = """
+        if (${p[0]} > 0.5) {
+            float phase = ${p[6]} > 0.5 ? seed * 6.2831855 : 0.0;
+            float shift = (sin(age * ${p[5]} + phase) - sin((age - ${p[7]}) * ${p[5]} + phase)) * ${p[4]};
+            pos += vec3(${p[1]}, ${p[2]}, ${p[3]}) * shift;
+        }
+    """.trimIndent()
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        axisIr.eval(emitter.effect.eval, emitter.rng, axis)
+        if (!normalize(axis)) {
+            out[at] = 0f
+            return
+        }
+        emitter.rotateYaw(axis)
+        out[at] = 1f
+        out[at + 1] = axis[0]; out[at + 2] = axis[1]; out[at + 3] = axis[2]
+        out[at + 4] = amplitude.eval(emitter.effect.eval, emitter.rng)
+        out[at + 5] = (Math.PI * 2.0 * frequency).toFloat()
+        out[at + 6] = if (randomPhase) 1f else 0f
+        out[at + 7] = dt
+    }
 
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         axisIr.eval(emitter.effect.eval, emitter.rng, axis)
@@ -491,8 +759,18 @@ private class OscillateModule(val axisIr: VectorIR, val amplitude: ScalarIR, val
     }
 }
 
-private class FollowEmitterModule(val amount: Float) : ParticleModule {
+private class FollowEmitterModule(val amount: Float) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.POST
+    override val gpuSignature = "follow_emitter"
+    override val gpuParamCount = 3
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = "{ vec3 d = vec3(${p[0]}, ${p[1]}, ${p[2]}); pos += d; prev += d; }"
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        val effect = emitter.effect
+        val local = emitter.def.space == SimulationSpace.LOCAL
+        out[at] = if (local) 0f else ((effect.posX - effect.prevPosX) * amount).toFloat()
+        out[at + 1] = if (local) 0f else ((effect.posY - effect.prevPosY) * amount).toFloat()
+        out[at + 2] = if (local) 0f else ((effect.posZ - effect.prevPosZ) * amount).toFloat()
+    }
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         if (emitter.def.space == SimulationSpace.LOCAL) return
         val effect = emitter.effect
@@ -507,8 +785,14 @@ private class FollowEmitterModule(val amount: Float) : ParticleModule {
     }
 }
 
-private class SpinBySpeedModule(val factor: Float) : ParticleModule {
+private class SpinBySpeedModule(val factor: Float) : ParticleModule, com.dimalab.storymodengine.client.vfx.gpu.GpuParticleModule {
     override val phase = ModulePhase.UPDATE
+    override val gpuSignature = "spin_by_speed"
+    override val gpuParamCount = 1
+    override fun gpuCode(p: com.dimalab.storymodengine.client.vfx.gpu.GpuParams) = "spin = length(vel) * ${p[0]} * (seed > 0.5 ? 1.0 : -1.0);"
+    override fun gpuParams(emitter: EmitterInstance, dt: Float, out: FloatArray, at: Int) {
+        out[at] = factor
+    }
     override fun update(emitter: EmitterInstance, buf: ParticleBuffer, dt: Float) {
         for (i in 0 until buf.count) {
             val s = sqrt(buf.vx[i] * buf.vx[i] + buf.vy[i] * buf.vy[i] + buf.vz[i] * buf.vz[i])

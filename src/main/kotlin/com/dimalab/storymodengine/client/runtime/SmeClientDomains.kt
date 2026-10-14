@@ -11,12 +11,14 @@ import com.dimalab.storymodengine.common.model.ModelRegistry
 import com.dimalab.storymodengine.common.runtime.SmeApply
 import com.dimalab.storymodengine.common.runtime.SmeChange
 import com.dimalab.storymodengine.common.runtime.SmeReloadDomain
+import com.dimalab.storymodengine.common.runtime.SmeRuntime
 import com.dimalab.storymodengine.common.runtime.SmeSide
 import com.google.gson.JsonParser
 import net.minecraft.client.Minecraft
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.PackType
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain(client = true)
 object VfxDomain : SmeReloadDomain {
 
     override val id = "vfx"
@@ -33,9 +35,11 @@ object VfxDomain : SmeReloadDomain {
             change.id.namespace + ":" + change.id.path.removePrefix("sme_vfx/").removeSuffix(".json").removeSuffix(".${SmeVfx.EXTENSION}"),
         ) ?: return SmeApply.FAILED
         if (change.deleted) {
-            return SmeApply.NEEDS_FULL
+            VfxRegistry.unregister(effectId)
+            AssetIndex.invalidate()
+            return SmeApply.APPLIED
         }
-        val bytes = readBytes(change) ?: return SmeApply.FAILED
+        val bytes = readBytes(change) ?: return SmeRuntime.fail("файл не читается")
         val root = if (SmeVfx.isContainer(bytes)) {
             val file = SmeVfx.decode(bytes)
             VfxEmbeddedTextures.put(file.textures)
@@ -43,11 +47,12 @@ object VfxDomain : SmeReloadDomain {
         } else {
             JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
         }
-        VfxRegistry.register(VfxJson.parse(effectId, root))
+        VfxRegistry.register(VfxJson.parse(effectId, root))?.let { return SmeRuntime.fail(it) }
         return SmeApply.APPLIED
     }
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain(client = true)
 object PrefabDomain : SmeReloadDomain {
 
     override val id = "prefab"
@@ -64,6 +69,7 @@ object PrefabDomain : SmeReloadDomain {
     }
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain(client = true)
 object TextureDomain : SmeReloadDomain {
 
     override val id = "texture"
@@ -71,11 +77,13 @@ object TextureDomain : SmeReloadDomain {
     override val side = SmeSide.CLIENT
 
     override fun accepts(change: SmeChange): Boolean =
-        change.packType == PackType.CLIENT_RESOURCES && change.id.path.endsWith(".png")
+        change.packType == PackType.CLIENT_RESOURCES && (change.id.path.endsWith(".png") || change.id.path.endsWith(".png.mcmeta"))
 
     override fun apply(change: SmeChange): SmeApply {
         val minecraft = Minecraft.getInstance()
-        minecraft.textureManager.release(change.id)
+        val textureId = net.minecraft.resources.ResourceLocation(change.id.namespace, change.id.path.removeSuffix(".mcmeta"))
+        minecraft.textureManager.release(textureId)
+        if (SmeAssetPaths.isAtlasTexture(change.id.path)) SmeResourceReloader.requestFromRuntime(SmeResourceGroup.MODELS)
         ModelTextureLoader.releaseAll()
         VfxRegistry.refreshAtlas()
         AssetIndex.invalidate()
@@ -83,6 +91,7 @@ object TextureDomain : SmeReloadDomain {
     }
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain(client = true)
 object ModelDomain : SmeReloadDomain {
 
     override val id = "model"
@@ -107,6 +116,7 @@ object ModelDomain : SmeReloadDomain {
     }
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain(client = true)
 object AnimationLibraryDomain : SmeReloadDomain {
 
     override val id = "animation"

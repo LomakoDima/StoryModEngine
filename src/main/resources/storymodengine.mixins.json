@@ -6,6 +6,7 @@
   "refmap": "storymodengine.refmap.json",
   "mixins": [],
   "client": [
+    "client.runtime.ReloadableResourceManagerAccessor",
     "client.RenderTypeMixin",
     "client.VertexBufferMixin",
     "client.LivingEntityRendererMixin",
@@ -29,7 +30,10 @@
     "client.playermodel.EntityPositionAccessor",
     "client.playermodel.ItemInHandRendererAccessor",
     "client.playermodel.KeyboardHandlerPerspectiveMixin",
-    "client.playermodel.CameraDodgeMixin"
+    "client.playermodel.CameraDodgeMixin",
+    "client.creative.CreativeModeTabRegistryMixin",
+    "client.creative.CreativeModeTabsAccessor",
+    "client.creative.CreativeModeInventoryScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

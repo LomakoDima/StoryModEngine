@@ -27,6 +27,8 @@ public final class CommandArityPass {
                 StmtWalker.walk(s.body(), visitor);
             } else if (decl instanceof NpcDeclNode n) {
                 StmtWalker.walk(n.onInteract(), visitor);
+            } else if (decl instanceof ItemDeclNode i) {
+                i.handlers().values().forEach(body -> StmtWalker.walk(body, visitor));
             } else if (decl instanceof DialogueDeclNode d) {
                 for (DialogueNodeNode node : d.nodes()) {
                     for (DialogueEntryNode entry : node.entries()) {

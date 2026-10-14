@@ -45,13 +45,22 @@ private fun activeRecipe(): com.dimalab.storymodengine.client.editor.assetedit.d
         ?: com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.activeDocument()
             as? com.dimalab.storymodengine.client.editor.assetedit.docs.RecipeDocument
 
+private fun activeCreativeTabs(): com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument? =
+    com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.activeDocument()
+        as? com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument
+
 private fun documentHistory(): com.dimalab.storymodengine.client.editor.assetedit.DocumentHistory? =
-    com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()?.history ?: activeRecipe()?.history
+    com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()?.history ?: activeRecipe()?.history ?: activeCreativeTabs()?.history
 
 private fun undoHere() {
     val cutscene = com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()
     if (cutscene != null && cutscene.history.canUndo) {
         com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.undo()
+        return
+    }
+    val creative = activeCreativeTabs()
+    if (creative != null && creative.history.canUndo) {
+        creative.undo()
         return
     }
     val document = activeRecipe()
@@ -62,6 +71,11 @@ private fun redoHere() {
     val cutscene = com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()
     if (cutscene != null && cutscene.history.canRedo) {
         com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.redo()
+        return
+    }
+    val creative = activeCreativeTabs()
+    if (creative != null && creative.history.canRedo) {
+        creative.redo()
         return
     }
     val document = activeRecipe()

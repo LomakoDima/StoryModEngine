@@ -14,7 +14,9 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.concurrent.ThreadLocalRandom
 
-class EffectHandle internal constructor(internal val instance: EffectInstance?) {
+class EffectHandle internal constructor(private val origin: EffectInstance?) {
+
+    internal val instance: EffectInstance? get() = VfxEngine.resolve(origin)
 
     val isAlive: Boolean get() = instance?.alive == true
 
@@ -201,6 +203,27 @@ object VfxEngine {
 
     fun onEffectRemoved(effect: EffectInstance) {
         if (effect.netId >= 0) networked.remove(effect.netId, effect)
+    }
+
+    private val replacements = java.util.WeakHashMap<EffectInstance, EffectInstance>()
+
+    fun onEffectReplaced(old: EffectInstance, next: EffectInstance) {
+        replacements[old] = next
+        if (old.netId >= 0) {
+            next.netId = old.netId
+            networked[old.netId] = next
+        }
+    }
+
+    internal fun resolve(origin: EffectInstance?): EffectInstance? {
+        var current = origin ?: return null
+        var hops = 0
+        while (hops < 32) {
+            val next = replacements[current] ?: return current
+            current = next
+            hops++
+        }
+        return current
     }
 
     fun clear() {

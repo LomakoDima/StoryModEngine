@@ -21,6 +21,8 @@ public final class VariableUsagePass {
                 StmtWalker.walk(s.body(), visitorFor(ctx));
             } else if (decl instanceof NpcDeclNode n) {
                 StmtWalker.walk(n.onInteract(), visitorFor(ctx));
+            } else if (decl instanceof ItemDeclNode i) {
+                i.handlers().values().forEach(body -> StmtWalker.walk(body, visitorFor(ctx)));
             }
         }
     }
@@ -35,6 +37,8 @@ public final class VariableUsagePass {
                 collectDeclsInStmts(ctx, s.body());
             } else if (decl instanceof NpcDeclNode n) {
                 collectDeclsInStmts(ctx, n.onInteract());
+            } else if (decl instanceof ItemDeclNode i) {
+                i.handlers().values().forEach(body -> collectDeclsInStmts(ctx, body));
             } else if (decl instanceof DialogueDeclNode d) {
                 for (DialogueNodeNode node : d.nodes()) {
                     for (DialogueEntryNode entry : node.entries()) {

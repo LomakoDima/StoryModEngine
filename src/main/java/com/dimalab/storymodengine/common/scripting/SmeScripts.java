@@ -51,6 +51,7 @@ public final class SmeScripts {
 
     public static LoadSummary loadAll(Map<ResourceLocation, String> sources) {
         SmeSourceRegistry.reset();
+        com.dimalab.storymodengine.common.item.ItemEvents.reset();
 
         List<ParsedFile> parsedFiles = new ArrayList<>();
         int errorCount = 0;

@@ -86,8 +86,11 @@ object VfxSimulator {
             val old = list[i]
             if (old.effect.id != id) continue
             val next = EffectInstance(compiled, old.seed, old.originX, old.originY, old.originZ, old.attach, old.depth)
+            for (name in old.effect.params.names) {
+                if (compiled.params.slotOf(name) >= 0) next.setParam(name, old.param(name))
+            }
             old.kill()
-            VfxEngine.onEffectRemoved(old)
+            VfxEngine.onEffectReplaced(old, next)
             list[i] = next
             count++
         }

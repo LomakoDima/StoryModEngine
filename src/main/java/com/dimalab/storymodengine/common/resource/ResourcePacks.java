@@ -34,7 +34,8 @@ public final class ResourcePacks {
             event.addRepositorySource(consumer -> consumer.accept(buildPack(
                     modId, PackType.CLIENT_RESOURCES, "auto_content_generated",
                     () -> {
-                        var generated = AssetGenerator.generate(modId, ContentDiscovery.getDiscovered());
+                        var generated = new java.util.HashMap<>(AssetGenerator.generate(modId, ContentDiscovery.getDiscovered()));
+                        ItemAssetGenerator.addTo(generated);
                         LOGGER.info("[{}] Generated {} resource-pack entr(y/ies) for @AutoContent", modId, generated.size());
                         return generated;
                     })));

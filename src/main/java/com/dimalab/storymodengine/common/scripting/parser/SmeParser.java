@@ -7,12 +7,14 @@ import com.dimalab.storymodengine.common.scripting.lexer.Token;
 import com.dimalab.storymodengine.common.scripting.lexer.TokenType;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
 public final class SmeParser {
 
-    private static final Set<String> TOP_DECL_KEYWORDS = Set.of("var", "dialogue", "quest", "trigger", "sequence", "include", "play", "npc", "shop", "container", "trade");
+    private static final Set<String> TOP_DECL_KEYWORDS = Set.of("var", "dialogue", "quest", "trigger", "sequence", "include", "play", "npc", "shop", "container", "trade", "item");
     private static final Set<String> STMT_KEYWORDS = Set.of(
             "set", "var", "if", "raycast", "wait", "jump", "call", "return", "end",
             "start", "play", "dialogue", "cinematic");
@@ -131,8 +133,9 @@ public final class SmeParser {
             case "shop" -> parseShopDecl(tags);
             case "container" -> parseContainerDecl(tags);
             case "trade" -> parseTradeDecl(tags);
+            case "item" -> parseItemDecl(tags);
             default -> {
-                error(t, "SME102", "Expected a declaration (var/dialogue/quest/trigger/sequence/include/npc/shop/container/trade), found '" + t.text() + "'");
+                error(t, "SME102", "Expected a declaration (var/dialogue/quest/trigger/sequence/include/npc/shop/container/trade/item), found '" + t.text() + "'");
                 panicRecover(TOP_DECL_KEYWORDS);
                 yield null;
             }
@@ -654,6 +657,48 @@ public final class SmeParser {
     }
 
     private static final Set<String> NPC_BEHAVIOR_KEYWORDS = Set.of("passive", "hostile", "stationary");
+
+    private static final Set<String> ITEM_EVENTS = Set.of("onUse", "onHit", "onMine", "onEat", "onTick");
+
+    private ItemDeclNode parseItemDecl(List<MetadataTag> tags) {
+        SourcePos pos = peekPos();
+        advance();
+        String id = check(TokenType.STRING) ? expectString("item id") : expectAnyIdent("item id");
+        expect(TokenType.LBRACE, "'{'");
+        int cooldown = 0;
+        int tickInterval = 20;
+        Map<String, List<StmtNode>> handlers = new LinkedHashMap<>();
+        while (!check(TokenType.RBRACE) && !check(TokenType.EOF)) {
+            Token t = peek();
+            if (checkIdent("cooldown")) {
+                advance();
+                cooldown = ticks("item cooldown");
+            } else if (checkIdent("tick")) {
+                advance();
+                tickInterval = Math.max(1, ticks("item tick interval"));
+            } else if (t.type() == TokenType.IDENT && ITEM_EVENTS.contains(t.text())) {
+                advance();
+                if (handlers.containsKey(t.text())) {
+                    error(t, "SME129", "item '" + id + "' already has " + t.text());
+                }
+                handlers.put(t.text(), parseBlock());
+            } else {
+                error(t, "SME128", "Expected cooldown/tick/onUse/onHit/onMine/onEat/onTick in item '" + id + "'");
+                panicRecoverStmt();
+            }
+        }
+        expect(TokenType.RBRACE, "'}'");
+        return new ItemDeclNode(pos, id, tags, cooldown, tickInterval, handlers);
+    }
+
+    private int ticks(String what) {
+        Token t = peek();
+        if (t.type() == TokenType.DURATION) {
+            advance();
+            return (Integer) t.value();
+        }
+        return (int) (long) (Long) expect(TokenType.INT, what).value();
+    }
 
     private NpcDeclNode parseNpcDecl(List<MetadataTag> tags) {
         SourcePos pos = peekPos();

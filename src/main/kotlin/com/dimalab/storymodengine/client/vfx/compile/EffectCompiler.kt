@@ -164,7 +164,8 @@ class EmitterCompileContext(private val params: ParamTable, private val path: St
 
 object EffectCompiler {
 
-    private const val HARD_MAX = 20_000
+    const val HARD_MAX = 20_000
+    const val GPU_HARD_MAX = com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem.MAX_CAPACITY
 
     fun compile(def: EffectDefinition): CompiledEffect {
         val params = paramTable(def)
@@ -558,7 +559,10 @@ object EffectCompiler {
 
     private fun compileEmitter(effect: EffectDefinition, def: EmitterDef, index: Int, params: ParamTable): CompiledEmitter {
         val ctx = EmitterCompileContext(params, "${effect.id}.emitters[$index:${def.name}]")
-        if (def.max < 1 || def.max > HARD_MAX) ctx.fail("max", "must be between 1 and $HARD_MAX")
+        val maxLimit = if (def.simulation == com.dimalab.storymodengine.client.vfx.definition.SimulationBackend.CPU) HARD_MAX else GPU_HARD_MAX
+        if (def.max < 1 || def.max > maxLimit) {
+            ctx.fail("max", if (maxLimit == HARD_MAX) "must be between 1 and $HARD_MAX (GPU emitters allow up to $GPU_HARD_MAX)" else "must be between 1 and $maxLimit")
+        }
         if (def.loop && def.duration <= 0f) ctx.fail("duration", "a looping emitter needs a positive duration")
         val shape = VfxShapes.compile(def.shape, ctx)
         val velocity = def.init.velocity
@@ -623,6 +627,7 @@ object EffectCompiler {
             trailLength = ctx.trailLength,
             trailEvery = ctx.trailEvery.coerceAtLeast(1),
             shaded = ctx.shaded,
+            simulation = def.simulation,
         )
     }
 

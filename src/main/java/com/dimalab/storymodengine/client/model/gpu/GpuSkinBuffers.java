@@ -159,7 +159,65 @@ public final class GpuSkinBuffers {
 
     public void updateAndSkin(Matrix4f[] skinMatrices, float[] morphWeights, Matrix4f pose, Matrix3f poseNormal) {
         updateJointMatrices(skinMatrices);
+        if (GpuSkinBackend.useCompute()) {
+            try {
+                skinCompute(morphWeights, pose, poseNormal);
+                return;
+            } catch (RuntimeException e) {
+                GpuSkinBackend.failed(e);
+            }
+        }
+        skinTransformFeedback(morphWeights, pose, poseNormal);
+    }
 
+    public void skinCompute(float[] morphWeights, Matrix4f pose, Matrix3f poseNormal) {
+        com.dimalab.storymodengine.client.gpu.ComputeProgram program = GpuSkinBackend.program();
+        boolean verifying = GpuSkinBackend.verifying();
+        if (verifying) GpuSkinBackend.clearErrors();
+        try (com.dimalab.storymodengine.client.gpu.GlStateGuard ignored = com.dimalab.storymodengine.client.gpu.GlStateGuard.save(8, 0, 1, 2)) {
+            program.use();
+            poseScratch.clear();
+            pose.get(poseScratch);
+            GL20.glUniformMatrix4fv(program.uniform("poseMatrix"), false, poseScratch);
+            poseNormalScratch.clear();
+            poseNormal.get(poseNormalScratch);
+            GL20.glUniformMatrix3fv(program.uniform("poseNormalMatrix"), false, poseNormalScratch);
+
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, jointMatrixTexture);
+            GL20.glUniform1i(program.uniform("jointMatrices"), 0);
+            int activeMorphCount = 0;
+            if (morphCount > 0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE1);
+                GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, morphPosTexture);
+                GL20.glUniform1i(program.uniform("morphDeltasPosition"), 1);
+                GL13.glActiveTexture(GL13.GL_TEXTURE2);
+                GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, morphNorTexture);
+                GL20.glUniform1i(program.uniform("morphDeltasNormal"), 2);
+                activeMorphCount = morphCount;
+                if (morphWeights != null && morphWeights.length > 0) {
+                    GL20.glUniform1fv(program.uniform("morphWeights"), padWeights(morphWeights));
+                }
+            }
+            GL20.glUniform1i(program.uniform("activeMorphCount"), activeMorphCount);
+            GL20.glUniform1i(program.uniform("vertexCount"), vertexCount);
+
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 0, jointsVbo);
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 1, weightsVbo);
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 2, srcPositionVbo);
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 3, srcNormalVbo);
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 4, srcTangentVbo);
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 5, outPositionVbo);
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 6, outNormalVbo);
+            GL30.glBindBufferBase(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 7, outTangentVbo);
+
+            com.dimalab.storymodengine.client.gpu.GpuDispatch.dispatch(program, vertexCount);
+            com.dimalab.storymodengine.client.gpu.GpuDispatch.vertexBarrier();
+        }
+        if (verifying) GpuSkinBackend.verify();
+    }
+
+    public void skinTransformFeedback(float[] morphWeights, Matrix4f pose, Matrix3f poseNormal) {
         GpuSkinProgram program = GpuSkinProgram.get();
         GL20.glUseProgram(program.programId());
 
@@ -235,6 +293,10 @@ public final class GpuSkinBuffers {
 
     public int outNormalBufferId() {
         return outNormalVbo;
+    }
+
+    public int outTangentBufferId() {
+        return outTangentVbo;
     }
 
     public int vertexCount() {
@@ -383,7 +445,7 @@ public final class GpuSkinBuffers {
         GL33.glBufferSubData(GL33.GL_ARRAY_BUFFER, 0L, overlayLightScratch);
     }
 
-    private void updateJointMatrices(Matrix4f[] matrices) {
+    public void updateJointMatrices(Matrix4f[] matrices) {
         jointMatrixScratch.clear();
         for (Matrix4f matrix : matrices) {
             matrix.get(jointMatrixColumn);

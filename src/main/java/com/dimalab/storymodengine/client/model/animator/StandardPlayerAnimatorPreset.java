@@ -72,9 +72,17 @@ public final class StandardPlayerAnimatorPreset {
         armLayers(layers, "left", TP_LEFT, "query.arm_pose_left");
 
         layers.add(clip("bow_right", "bow_right", LayerBlendMode.OVERRIDE, 32,
-                "(query.two_hand_pose == 3 && query.two_hand_left == 0) * " + TP_BOTH, PITCH_PHASE, false));
+                bowWeight("right"), PITCH_PHASE, false));
         layers.add(clip("bow_left", "bow_left", LayerBlendMode.OVERRIDE, 32,
-                "(query.two_hand_pose == 3 && query.two_hand_left == 1) * " + TP_BOTH, PITCH_PHASE, false));
+                bowWeight("left"), PITCH_PHASE, false));
+        layers.add(clip("bow_draw_right", "bow_draw_right", LayerBlendMode.ADDITIVE, 34,
+                "(query.two_hand_pose == 3 && query.two_hand_left == 0) * " + TP_BOTH, "query.bow_pull", false));
+        layers.add(clip("bow_draw_left", "bow_draw_left", LayerBlendMode.ADDITIVE, 34,
+                "(query.two_hand_pose == 3 && query.two_hand_left == 1) * " + TP_BOTH, "query.bow_pull", false));
+        layers.add(clip("bow_release_right", "bow_release_right", LayerBlendMode.ADDITIVE, 35,
+                "(query.bow_release_right > 0) * " + TP_BOTH, "query.bow_release_right", false));
+        layers.add(clip("bow_release_left", "bow_release_left", LayerBlendMode.ADDITIVE, 35,
+                "(query.bow_release_left > 0) * " + TP_BOTH, "query.bow_release_left", false));
         layers.add(clip("crossbow_hold_right", "crossbow_hold_right", LayerBlendMode.OVERRIDE, 32,
                 "(query.two_hand_pose == 6 && query.two_hand_left == 0) * " + TP_BOTH, PITCH_PHASE, false));
         layers.add(clip("crossbow_hold_left", "crossbow_hold_left", LayerBlendMode.OVERRIDE, 32,
@@ -151,6 +159,12 @@ public final class StandardPlayerAnimatorPreset {
         layers.add(clip("brush_" + side, "brush_" + side, LayerBlendMode.ADDITIVE, 30, "(" + pose + " == 9) * " + thirdPerson, null, false));
         layers.add(clip("spyglass_" + side, "spyglass_" + side, LayerBlendMode.OVERRIDE, 31, "(" + pose + " == 7) * " + thirdPerson, PITCH_PHASE, false));
         layers.add(clip("horn_" + side, "horn_" + side, LayerBlendMode.OVERRIDE, 31, "(" + pose + " == 8) * " + thirdPerson, PITCH_PHASE, false));
+    }
+
+    private static String bowWeight(String side) {
+        String drawing = "(query.two_hand_pose == 3 && query.two_hand_left == " + (side.equals("left") ? "1" : "0") + ")";
+        String release = "query.bow_release_" + side;
+        return "(" + drawing + " + (1 - " + drawing + ") * (" + release + " > 0) * clamp(2 - 2 * " + release + ", 0, 1)) * " + TP_BOTH;
     }
 
     private static AnimatorLayerSpec aimYaw(String bone, String weight) {

@@ -31,7 +31,14 @@ object SmeLanguage {
     private val WORD = Regex("[\\p{L}\\p{N}_.:/]+")
 
     private val DECLARING = setOf("story", "trigger", "sequence", "node", "var", "npc", "shop", "container", "trade")
-    private val STATEMENT_BLOCKS = setOf("run", "if", "else", "elseif", "sequence", "onInteract", "onShiftInteract", "option", "raycast", "action")
+    private val STATEMENT_BLOCKS = setOf(
+        "run", "if", "else", "elseif", "sequence", "onInteract", "onShiftInteract", "option", "raycast", "action",
+        "onUse", "onHit", "onMine", "onEat", "onTick",
+    )
+    private val ITEM_EVENTS = listOf(
+        "onUse" to "ПКМ предметом", "onHit" to "удар по существу", "onMine" to "сломан блок",
+        "onEat" to "съеден", "onTick" to "пока в руке или надет",
+    )
     private val ITEM_WORDS = setOf("collect", "item", "gives", "currency")
 
     val BEHAVIORS = listOf("passive", "hostile", "stationary")
@@ -279,10 +286,16 @@ object SmeLanguage {
                 out += snippet("dialogue", "диалог", "dialogue $0 {\n\tNarrator: \"\"\n\tend\n}")
                 out += snippet("quest", "квест", "quest $0 {\n\ttitle \"\"\n\tdescription \"\"\n\tobjective kill zombie 1\n\treward {\n\t\txp 10\n\t}\n}")
                 out += snippet("sequence", "последовательность", "sequence $0 {\n}")
+                out += snippet("item", "логика предмета", "item $0 {\n\tcooldown 20\n\tonUse {\n\t}\n}")
                 out += snippet("npc", "NPC", "npc \"$0\" {\n\tmodel \"player_model\"\n\tbehavior stationary\n\tpos 0 0 0\n}")
                 out += keyword("var", "переменная", "var $0 = 0")
                 out += keyword("include", "подключить файл", "include \"$0\"")
                 listOf("shop", "container", "trade").forEach { out += keyword(it, "", "$it \"$0\" {\n}") }
+            }
+            "item" -> {
+                out += keyword("cooldown", "перезарядка ПКМ в тиках", "cooldown $0")
+                out += keyword("tick", "интервал onTick в тиках", "tick $0")
+                for ((event, detail) in ITEM_EVENTS) out += snippet(event, detail, "$event {\n\t$0\n}")
             }
             "trigger" -> {
                 out += keyword("when", "условие", retrigger = true)

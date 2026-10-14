@@ -16,6 +16,10 @@ public final class QuestRegistry {
         DEFINITIONS.put(definition.id(), definition);
     }
 
+    public static void unregister(ResourceLocation id) {
+        DEFINITIONS.remove(id);
+    }
+
     public static QuestDefinition get(ResourceLocation id) {
         return DEFINITIONS.get(id);
     }

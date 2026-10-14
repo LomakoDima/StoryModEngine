@@ -1,6 +1,7 @@
 package com.dimalab.storymodengine.common.scripting.registry;
 
 import com.dimalab.storymodengine.common.scripting.ast.DialogueDeclNode;
+import com.dimalab.storymodengine.common.scripting.ast.ItemDeclNode;
 import com.dimalab.storymodengine.common.scripting.ast.QuestDeclNode;
 import com.dimalab.storymodengine.common.scripting.ast.SequenceDeclNode;
 import com.dimalab.storymodengine.common.scripting.ast.SmeNode;
@@ -54,6 +55,8 @@ public final class SmeSourceRegistry {
                 claim("trigger", ScriptingRegistryFacade.storyId(t.id()), file);
             } else if (decl instanceof SequenceDeclNode s && s.id() != null) {
                 claim("sequence", ScriptingRegistryFacade.storyId(s.id()), file);
+            } else if (decl instanceof ItemDeclNode i) {
+                claim("item", ScriptingRegistryFacade.storyId(i.id()), file);
             }
         }
     }

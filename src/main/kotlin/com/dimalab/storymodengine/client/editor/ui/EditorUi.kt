@@ -794,6 +794,66 @@ private fun EditorDialogs() {
             )
         }
     }
+    val items = com.dimalab.storymodengine.client.editor.assets.ItemCreation
+    Dialog(
+        open = items.dialogOpen,
+        onDismiss = { items.dialogOpen = false },
+        onConfirm = { items.create() },
+        title = "Новый предмет",
+        confirmText = "Создать",
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                items.displayName,
+                { items.displayName = it },
+                placeholder = "Название в игре, например «Огненный меч»",
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            TextField(
+                items.fileName,
+                { items.fileName = it },
+                placeholder = "id латиницей, например fire_sword",
+                onSubmit = { items.create() },
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            Text("Шаблон", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS)) {
+                for (template in com.dimalab.storymodengine.client.editor.assets.ItemTemplate.entries) {
+                    TileButton(
+                        title = template.title,
+                        icon = template.icon,
+                        selected = items.template == template,
+                        onClick = { items.template = template },
+                    )
+                }
+            }
+            if (items.template == com.dimalab.storymodengine.client.editor.assets.ItemTemplate.ARMOR) {
+                Text("Слот брони", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+                FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS)) {
+                    for (slot in listOf("armor_head", "armor_chest", "armor_legs", "armor_feet")) {
+                        TileButton(
+                            title = com.dimalab.storymodengine.client.editor.assetedit.docs.ItemDocument.KIND_TITLES[slot] ?: slot,
+                            icon = "item",
+                            selected = items.armorSlot == slot,
+                            onClick = { items.armorSlot = slot },
+                        )
+                    }
+                }
+            }
+            Text("Пространство имён", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            TextField(
+                items.namespace,
+                { items.namespace = it },
+                placeholder = "storymodengine",
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            Text(
+                "id: ${items.sanitizeNamespace(items.namespace)}:${items.sanitize(items.fileName.ifBlank { items.displayName })}. Новый предмет появится в игре после перезапуска; свойства, вид и логика потом меняются сразу.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
     val scripts = com.dimalab.storymodengine.client.editor.assets.ScriptCreation
     Dialog(
         open = scripts.dialogOpen,

@@ -47,6 +47,7 @@ public final class SmeSymbols {
     public static final String COMMAND = "command";
     public static final String EVENT = "event";
     public static final String ZONE = "zone";
+    public static final String ITEM = "item";
 
     private static final String DEFAULT_NAMESPACE = "storymodengine";
 
@@ -92,6 +93,8 @@ public final class SmeSymbols {
                     add(out, CONTAINER, c.name(), "", file, c.pos());
                 } else if (node instanceof TradeDeclNode t) {
                     add(out, TRADE, t.name(), "", file, t.pos());
+                } else if (node instanceof com.dimalab.storymodengine.common.scripting.ast.ItemDeclNode i) {
+                    add(out, ITEM, i.id(), String.join(", ", i.handlers().keySet()), file, i.pos());
                 }
             }
         }

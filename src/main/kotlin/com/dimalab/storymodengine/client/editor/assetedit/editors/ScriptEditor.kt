@@ -31,6 +31,7 @@ import com.dimalab.storymodengine.client.ui.code.SmeHighlighter
 import com.dimalab.storymodengine.client.ui.cursor
 import com.dimalab.storymodengine.client.ui.gap
 import com.dimalab.storymodengine.client.ui.grow
+import com.dimalab.storymodengine.client.ui.height
 import com.dimalab.storymodengine.client.ui.hovered
 import com.dimalab.storymodengine.client.ui.items
 import com.dimalab.storymodengine.client.ui.onClick
@@ -161,6 +162,27 @@ fun rememberScriptParts(document: ScriptDocument): AssetEditorParts {
         bottom = { ScriptProblems(ui) },
         bottomTitle = "Проблемы",
     )
+}
+
+@Composable
+fun ScriptCodePane(document: ScriptDocument) {
+    val ui = remember(document) { ScriptUi(document) }
+    val colors = LocalUiTheme.current.colors
+    com.dimalab.storymodengine.client.ui.Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+        Row(
+            modifier = Modifier
+                .width(UiLength.Percent(100f))
+                .padding(4f, 2f)
+                .gap(4f)
+                .alignItems(UiAlign.START, UiAlign.CENTER)
+                .background(colors.surfaceRaised),
+        ) { ScriptHeader(ui) }
+        Box(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f)) { CodeEditor(ui.editor) }
+        val problems = ui.result?.diagnostics().orEmpty()
+        if (problems.isNotEmpty()) {
+            Box(modifier = Modifier.width(UiLength.Percent(100f)).height(UiLength.Px(84f)).background(colors.surface)) { ScriptProblems(ui) }
+        }
+    }
 }
 
 @Composable

@@ -5,7 +5,7 @@ public sealed interface SmeNode
         DialogueDeclNode, DialogueNodeNode, DialogueEntryNode, ChoiceNode,
         QuestDeclNode, ObjectiveNode, RewardNode,
         TriggerDeclNode, TriggerConditionNode,
-        SequenceDeclNode, IncludeNode, NpcDeclNode, ShopDeclNode, ContainerDeclNode, TradeDeclNode {
+        SequenceDeclNode, IncludeNode, NpcDeclNode, ShopDeclNode, ContainerDeclNode, TradeDeclNode, ItemDeclNode {
 
     SourcePos pos();
 }

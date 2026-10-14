@@ -118,6 +118,8 @@ private object ContentBrowserState {
     var tileSize by mutableStateOf(48f)
     var treeWidth by mutableStateOf(140f)
     var selected by mutableStateOf<AssetEntry?>(null)
+    var hoveredFolder by mutableStateOf<String?>(null)
+    var pendingReveal by mutableStateOf<net.minecraft.resources.ResourceLocation?>(null)
     val backStack = mutableStateListOf<String>()
     val forwardStack = mutableStateListOf<String>()
 }
@@ -137,6 +139,23 @@ object ContentBrowserView {
 }
 
 object ContentBrowserNavigation {
+
+    val currentFolder: String get() = ContentBrowserState.folderKey
+
+    fun dropTarget(): String = ContentBrowserState.hoveredFolder ?: ContentBrowserState.folderKey
+
+    fun revealWhenIndexed(id: net.minecraft.resources.ResourceLocation) {
+        ContentBrowserState.pendingReveal = id
+    }
+
+    internal fun resolvePendingReveal(snapshot: AssetSnapshot?) {
+        val id = ContentBrowserState.pendingReveal ?: return
+        if (snapshot == null) return
+        ContentBrowserState.pendingReveal = null
+        val entry = snapshot.all.firstOrNull { it.id == id } ?: return
+        go(entry.folderKey)
+        ContentBrowserState.selected = entry
+    }
 
     val canGoBack: Boolean get() = ContentBrowserState.backStack.isNotEmpty()
     val canGoForward: Boolean get() = ContentBrowserState.forwardStack.isNotEmpty()
@@ -238,6 +257,7 @@ fun ContentBrowserPanel() {
     val colors = LocalUiTheme.current.colors
     val state = ContentBrowserState
     val snapshot = AssetIndex.snapshot
+    if (state.pendingReveal != null) ContentBrowserNavigation.resolvePendingReveal(snapshot)
     var centerWidth by remember { mutableStateOf(320f) }
     var menuAt by remember { mutableStateOf<UiPoint?>(null) }
     var menuEntry by remember { mutableStateOf<AssetEntry?>(null) }
@@ -642,7 +662,12 @@ private fun AssetTile(item: BrowserItem, tile: Float, onMenu: (UiPoint, AssetEnt
             .background(if (selected) withAlpha(colors.accent, 0x60) else withAlpha(0xFF000000.toInt(), 0x28))
             .cursor(UiCursorShape.POINTER)
             .hovered { background(if (selected) withAlpha(colors.accent, 0x80) else colors.surfaceHover) }
-            .onHoverChange { hovered = it }
+            .onHoverChange {
+                hovered = it
+                if (item is BrowserItem.Folder) {
+                    if (it) state.hoveredFolder = item.folder.key else if (state.hoveredFolder == item.folder.key) state.hoveredFolder = null
+                }
+            }
             .onClick { event ->
                 when (item) {
                     is BrowserItem.Folder -> if (event.clickCount >= 2) ContentBrowserNavigation.go(item.folder.key)
@@ -705,8 +730,12 @@ private fun modelDragSource(entry: AssetEntry?): Modifier {
             }
         }
     }
-    if (entry != null && (entry.kind == AssetKind.ITEM || entry.kind == AssetKind.BLOCK)) {
-        val id = entry.id.toString()
+    if (entry != null && (entry.kind == AssetKind.ITEM || entry.kind == AssetKind.BLOCK || entry.kind == AssetKind.CUSTOM_ITEM)) {
+        val id = if (entry.kind == AssetKind.CUSTOM_ITEM) {
+            (com.dimalab.storymodengine.common.item.ItemDefinitions.itemIdOfFile(entry.id) ?: entry.id).toString()
+        } else {
+            entry.id.toString()
+        }
         return Modifier.dragSource { start ->
             if (start.button != 0) return@dragSource null
             UiDragOffer(com.dimalab.storymodengine.client.editor.assetedit.recipe.ItemDrag(id)) {

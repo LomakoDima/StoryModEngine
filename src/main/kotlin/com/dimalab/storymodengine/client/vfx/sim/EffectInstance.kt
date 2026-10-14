@@ -44,6 +44,7 @@ class EffectInstance(
     val originX = x
     val originY = y
     val originZ = z
+    var cpuOnly = false
     var posX = x
         private set
     var posY = y
@@ -324,6 +325,17 @@ class EffectInstance(
         var maxY = Float.NEGATIVE_INFINITY
         var maxZ = Float.NEGATIVE_INFINITY
         for (emitter in emitters) {
+            if (emitter.gpu != null) {
+                if (emitter.count == 0) continue
+                val r = maxOf(effect.boundsHint, GPU_BOUNDS)
+                if (offsetX() - r < minX) minX = offsetX() - r
+                if (offsetY() - r < minY) minY = offsetY() - r
+                if (offsetZ() - r < minZ) minZ = offsetZ() - r
+                if (offsetX() + r > maxX) maxX = offsetX() + r
+                if (offsetY() + r > maxY) maxY = offsetY() + r
+                if (offsetZ() + r > maxZ) maxZ = offsetZ() + r
+                continue
+            }
             val buffer = emitter.buffer ?: continue
             if (buffer.count == 0) continue
             val local = emitter.def.space == SimulationSpace.LOCAL
@@ -358,12 +370,17 @@ class EffectInstance(
 
     companion object {
         const val MISSING_ATTACH_LIMIT = 90
+        const val GPU_BOUNDS = 24f
     }
 }
 
 class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val rng: SplittableRandom) {
 
     var buffer: ParticleBuffer? = null
+        private set
+    var gpu: com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem? = null
+        private set
+    var backendReason = ""
         private set
     var time = -def.delay
         private set
@@ -379,7 +396,7 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
     private val color = FloatArray(4)
     private val vector = FloatArray(3)
 
-    val count: Int get() = buffer?.count ?: 0
+    val count: Int get() = gpu?.aliveEstimate ?: (buffer?.count ?: 0)
 
     val progress: Float
         get() {
@@ -390,12 +407,58 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
 
     val finished: Boolean get() = !emitting && count == 0 && time >= 0f
 
-    fun ensureBuffer(): ParticleBuffer = buffer ?: ParticleBufferPool.acquire(def.max).also {
-        if (def.trailLength > 1) it.trail = TrailHistory(it.capacity, def.trailLength)
-        buffer = it
+    fun ensureBuffer(): ParticleBuffer = buffer ?: run {
+        val system = createGpu()
+        gpu = system
+        val cpuCapacity = def.max.coerceAtMost(com.dimalab.storymodengine.client.vfx.compile.EffectCompiler.HARD_MAX)
+        if (system == null && cpuCapacity < def.max) {
+            com.dimalab.storymodengine.common.logging.EngineLog.channel("Vfx").warn(
+                "Эмиттер {} на CPU: лимит {} урезан до {} ({})", def.name, def.max, cpuCapacity, backendReason,
+            )
+        }
+        ParticleBufferPool.acquire(system?.stagingCapacity ?: cpuCapacity).also {
+            if (system == null && def.trailLength > 1) it.trail = TrailHistory(it.capacity, def.trailLength)
+            buffer = it
+        }
+    }
+
+    private fun createGpu(): com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem? {
+        if (effect.cpuOnly) {
+            backendReason = "превью редактора"
+            return null
+        }
+        val decision = com.dimalab.storymodengine.client.vfx.gpu.GpuEmitterLayout.decide(def)
+        backendReason = decision.reason
+        val layout = decision.layout ?: return null
+        return try {
+            com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem(this, layout)
+        } catch (e: RuntimeException) {
+            com.dimalab.storymodengine.client.vfx.gpu.GpuEmitterLayout.markFailed(def, e)
+            backendReason = "ошибка GPU: ${e.message}"
+            null
+        }
+    }
+
+    fun gpuFailed(error: RuntimeException) {
+        com.dimalab.storymodengine.client.vfx.gpu.GpuEmitterLayout.markFailed(def, error)
+        backendReason = "ошибка GPU: ${error.message}"
+        dropGpu()
+    }
+
+    private fun dropGpu() {
+        val system = gpu ?: return
+        system.release()
+        gpu = null
+        buffer?.let {
+            it.clear()
+            ParticleBufferPool.release(it)
+        }
+        buffer = null
     }
 
     fun release() {
+        gpu?.release()
+        gpu = null
         buffer?.let {
             VfxSimulator.onParticlesRemoved(it.count)
             ParticleBufferPool.release(it)
@@ -411,8 +474,12 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         } else {
             time += dt
         }
+        if (gpu != null && !com.dimalab.storymodengine.client.vfx.gpu.GpuVfx.enabledNow()) {
+            backendReason = "GPU выключен на лету"
+            dropGpu()
+        }
         val buf = buffer
-        if (buf != null && buf.count > 0) {
+        if (gpu == null && buf != null && buf.count > 0) {
             simulate(buf, dt, sim)
         }
         if (emitting) {
@@ -422,7 +489,21 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
                 spawnScheduled(dt, sim)
             }
         }
-        if (buffer != null && buffer!!.count == 0 && !emitting) release()
+        val system = gpu
+        val staging = buffer
+        if (system != null && staging != null) {
+            effect.eval.emitterProgress = progress
+            effect.eval.time = time
+            effect.eval.effectTime = effect.time
+            try {
+                system.step(dt, staging)
+            } catch (e: RuntimeException) {
+                com.dimalab.storymodengine.client.vfx.gpu.GpuEmitterLayout.markFailed(def, e)
+                backendReason = "ошибка GPU: ${e.message}"
+                dropGpu()
+            }
+        }
+        if (buffer != null && count == 0 && !emitting) release()
     }
 
     private fun simulate(buf: ParticleBuffer, dt: Float, sim: VfxSimulator) {
@@ -500,7 +581,10 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
             }
         }
         if (wanted > 0) {
-            val granted = sim.grant(effect, this, wanted)
+            if (buffer == null) ensureBuffer()
+            val system = gpu
+            val staging = buffer
+            val granted = if (system != null && staging != null) minOf(wanted, system.spawnRoom(staging)) else sim.grant(effect, this, wanted)
             if (granted > 0) spawn(granted, null)
         }
         if (def.duration > 0f && time - cycleStart >= def.duration) {
@@ -596,7 +680,7 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
             buf.flags[i] = 0
             buf.count = i + 1
         }
-        VfxSimulator.particlesSpawned(count)
+        if (gpu == null) VfxSimulator.particlesSpawned(count)
         for (module in def.initModules) module.init(this, buf, from, buf.count)
         buf.trail?.let { trail -> for (k in from until buf.count) trail.reset(k, buf.x[k], buf.y[k], buf.z[k]) }
         if (def.onSpawn.isNotEmpty()) {

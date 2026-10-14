@@ -1,15 +1,14 @@
 package com.dimalab.storymodengine.client.editor.assets
 
 import com.dimalab.storymodengine.client.editor.assetedit.ProjectPack
+import com.dimalab.storymodengine.client.editor.ui.EditorNotifications
 import com.dimalab.storymodengine.common.logging.EngineLog
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import net.minecraft.Util
-import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.components.toasts.SystemToast
-import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -18,27 +17,75 @@ import kotlin.io.path.extension
 import kotlin.io.path.isDirectory
 import kotlin.io.path.nameWithoutExtension
 
+data class ImportTarget(val top: String, val namespace: String, val directory: String)
+
+object ImportRouting {
+
+    private val JSON_AREAS = listOf("sme_vfx", "sme_postfx", "sme_layouts", "sme_prefabs", "lang", "models", "blockstates", "particles", "font", "atlases")
+
+    fun folderLocation(folderKey: String): Pair<String, String>? {
+        if (folderKey.startsWith("ns:")) {
+            val rest = folderKey.removePrefix("ns:")
+            val namespace = rest.substringBefore('/')
+            val path = if (rest.contains('/')) rest.substringAfter('/') else ""
+            return namespace to path
+        }
+        val parts = folderKey.split('/')
+        if (parts.size < 2) return null
+        val namespace = parts[1]
+        val sub = parts.drop(2).joinToString("/")
+        val base = when (parts[0]) {
+            AssetIndex.SCRIPTS_KEY -> "data:storymodengine/stories"
+            "cutscenes" -> "data:storymodengine/cutscenes"
+            "replays" -> "replays"
+            "videos" -> "videos"
+            "vfx" -> "sme_vfx"
+            else -> return null
+        }
+        return namespace to (if (sub.isEmpty()) base else "$base/$sub")
+    }
+
+    fun route(folderKey: String, fileName: String, defaultNamespace: String): ImportTarget? {
+        val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val location = folderLocation(folderKey)
+        val namespace = location?.first ?: defaultNamespace
+        val folder = location?.second ?: ""
+        val dataFolder = folder.startsWith("data:")
+        val folderPath = folder.removePrefix("data:")
+        fun assets(defaultDir: String, accepts: (String) -> Boolean) =
+            ImportTarget("assets", namespace, if (!dataFolder && accepts(folderPath)) folderPath else defaultDir)
+        fun data(defaultDir: String, accepts: (String) -> Boolean) =
+            ImportTarget("data", namespace, if (dataFolder && accepts(folderPath)) folderPath else defaultDir)
+        return when (extension) {
+            "png" -> assets("textures/imported") { it.startsWith("textures") }
+            "ogg" -> assets("sounds/imported") { it.startsWith("sounds") }
+            "glb", "gltf" -> assets("storymodengine/models") { it.startsWith("storymodengine/models") }
+            "mp4", "m4v", "mov" -> assets("videos") { it.startsWith("videos") }
+            "ttf", "otf" -> assets("fonts") { it.startsWith("fonts") || it.startsWith("font") }
+            "smevfx" -> assets("sme_vfx") { it.startsWith("sme_vfx") }
+            "smereplay" -> assets("replays") { it.startsWith("replays") }
+            "sme" -> data("storymodengine/stories") { it.startsWith("storymodengine/stories") }
+            "smecutscene" -> data("storymodengine/cutscenes") { it.startsWith("storymodengine/cutscenes") }
+            "nbt" -> data("structures") { it.startsWith("structures") }
+            "json" -> if (!dataFolder && JSON_AREAS.any { folderPath == it || folderPath.startsWith("$it/") }) ImportTarget("assets", namespace, folderPath) else null
+            else -> null
+        }
+    }
+
+    fun sanitize(name: String): String {
+        val cleaned = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_.-]"), "_").trim('_')
+        return cleaned.ifEmpty { "asset" }
+    }
+}
+
 object AssetImport {
 
     const val PACK_NAME = ProjectPack.NAME
-    private const val NAMESPACE = "storymodengine"
 
     fun packDirectory(): Path = ProjectPack.directory()
 
     fun openPackFolder() {
-        val directory = ensurePack()
-        Util.getPlatform().openFile(directory.toFile())
-    }
-
-    private fun ensurePack(): Path {
-        val directory = ProjectPack.ensure()
-        Files.createDirectories(directory.resolve("assets").resolve(NAMESPACE))
-        return directory
-    }
-
-    private fun sanitize(name: String): String {
-        val cleaned = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9_]"), "_").trim('_')
-        return cleaned.ifEmpty { "asset" }
+        Util.getPlatform().openFile(ProjectPack.ensure().toFile())
     }
 
     private fun uniqueTarget(directory: Path, base: String, extension: String): Path {
@@ -51,91 +98,86 @@ object AssetImport {
         return candidate
     }
 
-    fun import(paths: List<Path>) {
+    fun import(paths: List<Path>, folderKey: String = ContentBrowserNavigation.dropTarget()) {
         val files = paths.flatMap { path ->
             if (path.isDirectory()) Files.walk(path).use { stream -> stream.filter { !it.isDirectory() }.toList() } else listOf(path)
         }
         if (files.isEmpty()) return
         val log = EngineLog.channel("Editor")
-        val pack = try {
-            ensurePack()
+        val root = try {
+            ProjectPack.ensure()
         } catch (e: Exception) {
             log.error("Не удалось создать ресурспак «$PACK_NAME»", e)
             return
         }
-        val assets = pack.resolve("assets").resolve(NAMESPACE)
-        var imported = 0
+        val defaultNamespace = com.dimalab.storymodengine.client.editor.settings.EditorSettings.projectNamespace
+        val imported = ArrayList<Path>()
         val skipped = ArrayList<String>()
+        var reveal: ResourceLocation? = null
         for (file in files) {
             val extension = file.extension.lowercase(Locale.ROOT)
+            if (extension == "mcmeta" || extension == "bin") continue
+            val target = ImportRouting.route(folderKey, file.fileName.toString(), defaultNamespace)
+            if (target == null) {
+                skipped += file.fileName.toString()
+                continue
+            }
             try {
-                when (extension) {
-                    "png" -> {
-                        val directory = Files.createDirectories(assets.resolve("textures").resolve("imported"))
-                        val target = uniqueTarget(directory, sanitize(file.nameWithoutExtension), "png")
-                        Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
-                        val meta = file.resolveSibling(file.fileName.toString() + ".mcmeta")
-                        if (Files.exists(meta)) {
-                            Files.copy(meta, target.resolveSibling(target.fileName.toString() + ".mcmeta"), StandardCopyOption.REPLACE_EXISTING)
-                        }
-                        log.success("Текстура → {}:textures/imported/{}", NAMESPACE, target.fileName)
-                        imported++
+                val directory = Files.createDirectories(root.resolve(target.top).resolve(target.namespace).resolve(target.directory))
+                val copied = uniqueTarget(directory, ImportRouting.sanitize(file.nameWithoutExtension), extension)
+                Files.copy(file, copied, StandardCopyOption.REPLACE_EXISTING)
+                imported.add(copied)
+                if (extension == "png") {
+                    val meta = file.resolveSibling(file.fileName.toString() + ".mcmeta")
+                    if (Files.exists(meta)) {
+                        val metaTarget = copied.resolveSibling(copied.fileName.toString() + ".mcmeta")
+                        Files.copy(meta, metaTarget, StandardCopyOption.REPLACE_EXISTING)
+                        imported.add(metaTarget)
                     }
-                    "ogg" -> {
-                        val directory = Files.createDirectories(assets.resolve("sounds").resolve("imported"))
-                        val target = uniqueTarget(directory, sanitize(file.nameWithoutExtension), "ogg")
-                        Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
-                        val soundName = target.fileName.toString().removeSuffix(".ogg")
-                        registerSound(assets, soundName)
-                        log.success("Звук → событие {}:imported.{}", NAMESPACE, soundName)
-                        imported++
-                    }
-                    "glb", "gltf" -> {
-                        val directory = Files.createDirectories(assets.resolve("storymodengine").resolve("models"))
-                        val target = uniqueTarget(directory, sanitize(file.nameWithoutExtension), extension)
-                        Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
-                        if (extension == "gltf") copyGltfDependencies(file, directory)
-                        log.success("Модель → {}", target.fileName.toString().substringBeforeLast('.'))
-                        imported++
-                    }
-                    "mp4", "m4v", "mov" -> {
-                        val directory = Files.createDirectories(assets.resolve("videos"))
-                        val target = uniqueTarget(directory, sanitize(file.nameWithoutExtension), extension)
-                        Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING)
-                        log.success("Видео → {}:videos/{}", NAMESPACE, target.fileName)
-                        imported++
-                    }
-                    "mcmeta", "bin" -> Unit
-                    else -> skipped += file.fileName.toString()
+                }
+                if (extension == "gltf") imported.addAll(copyGltfDependencies(file, directory))
+                if (extension == "ogg") imported.addAll(registerSound(root.resolve("assets").resolve(target.namespace), target, copied))
+                if (reveal == null) {
+                    val relative = root.resolve(target.top).resolve(target.namespace).relativize(copied).joinToString("/") { it.toString() }
+                    reveal = ResourceLocation.tryParse(target.namespace + ":" + relative)
                 }
             } catch (e: Exception) {
                 log.error("Не удалось импортировать ${file.fileName}", e)
             }
         }
         if (skipped.isNotEmpty()) {
-            log.warn("Не поддерживается (нужны PNG, OGG, GLB, glTF, MP4): {}", skipped.joinToString(", "))
+            log.warn("Не поддерживается: {}", skipped.joinToString(", "))
+            EditorNotifications.warning("Пропущено: ${skipped.size}", skipped.joinToString(limit = 4))
         }
-        if (imported == 0) return
-        val minecraft = Minecraft.getInstance()
-        SystemToast.add(
-            minecraft.toasts, SystemToast.SystemToastIds.PERIODIC_NOTIFICATION,
-            Component.literal("Импортировано файлов: $imported"), Component.literal("Ресурспак «$PACK_NAME», перезагрузка ресурсов…"),
-        )
-        enablePackAndReload()
+        if (imported.isEmpty()) return
+        for (path in imported) {
+            com.dimalab.storymodengine.client.runtime.SmeProjectWatcher.toChange(root, path, false)?.let {
+                com.dimalab.storymodengine.common.runtime.SmeRuntime.notify(it)
+            }
+        }
+        AssetIndex.invalidate()
+        AssetIndex.ensureBuilt()
+        reveal?.let { ContentBrowserNavigation.revealWhenIndexed(it) }
+        val main = imported.count { !it.fileName.toString().endsWith(".mcmeta") && it.fileName.toString() != "sounds.json" }
+        EditorNotifications.success("Импортировано: $main", "без перезагрузки — применяется на лету")
     }
 
-    private fun registerSound(assets: Path, soundName: String) {
+    private fun registerSound(assets: Path, target: ImportTarget, copied: Path): List<Path> {
         val file = assets.resolve("sounds.json")
         val root = if (Files.exists(file)) JsonParser.parseString(Files.readString(file)).asJsonObject else JsonObject()
+        val relative = target.directory.removePrefix("sounds").trim('/')
+        val soundName = copied.fileName.toString().removeSuffix(".ogg")
+        val soundPath = if (relative.isEmpty()) soundName else "$relative/$soundName"
         val event = JsonObject()
         val sounds = JsonArray()
-        sounds.add("$NAMESPACE:imported/$soundName")
+        sounds.add("${target.namespace}:$soundPath")
         event.add("sounds", sounds)
-        root.add("imported.$soundName", event)
+        root.add(soundPath.replace('/', '.'), event)
         Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(root))
+        return listOf(file)
     }
 
-    private fun copyGltfDependencies(source: Path, targetDirectory: Path) {
+    private fun copyGltfDependencies(source: Path, targetDirectory: Path): List<Path> {
         val json = JsonParser.parseString(Files.readString(source)).asJsonObject
         val uris = ArrayList<String>()
         for (section in listOf("buffers", "images")) {
@@ -143,6 +185,7 @@ object AssetImport {
                 element.asJsonObject.get("uri")?.asString?.let { uris += it }
             }
         }
+        val copied = ArrayList<Path>()
         for (uri in uris) {
             if (uri.startsWith("data:") || uri.contains("..")) continue
             val dependency = source.resolveSibling(uri)
@@ -150,10 +193,8 @@ object AssetImport {
             val target = targetDirectory.resolve(uri)
             Files.createDirectories(target.parent)
             Files.copy(dependency, target, StandardCopyOption.REPLACE_EXISTING)
+            copied.add(target)
         }
-    }
-
-    private fun enablePackAndReload() {
-        ProjectPack.reload()
+        return copied
     }
 }

@@ -45,6 +45,8 @@ public final class SmeCompiler {
                 ShopDefinitionRegistry.register(SmeShopCompiler.compile(s));
             } else if (decl instanceof ContainerDeclNode c) {
                 ContainerDefinitionRegistry.register(new ContainerDefinition(c.name(), c.title() != null ? c.title() : c.name(), c.rows(), c.perPlayer()));
+            } else if (decl instanceof ItemDeclNode i) {
+                SmeItemCompiler.compile(i, ctx);
             } else if (decl instanceof TradeDeclNode t) {
                 TradeDefinitionRegistry.register(SmeTradeCompiler.compile(t));
             } else if (decl instanceof IncludeNode inc) {

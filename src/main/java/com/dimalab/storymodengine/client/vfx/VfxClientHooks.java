@@ -41,6 +41,7 @@ public final class VfxClientHooks {
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
+            com.dimalab.storymodengine.client.vfx.gpu.GpuVfx.INSTANCE.frame();
             com.dimalab.storymodengine.client.vfx.screen.VfxScreenEffects.INSTANCE.install();
             VfxSimulator.INSTANCE.frame();
             VfxPreview.INSTANCE.frame();
@@ -337,6 +338,9 @@ public final class VfxClientHooks {
 
     private static int stats(CommandContext<CommandSourceStack> context) {
         for (String line : VfxStats.INSTANCE.lines()) {
+            reply(context, line);
+        }
+        for (String line : VfxStats.INSTANCE.backendLines()) {
             reply(context, line);
         }
         return 1;

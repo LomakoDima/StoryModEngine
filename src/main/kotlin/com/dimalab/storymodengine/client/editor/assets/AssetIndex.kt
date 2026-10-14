@@ -38,6 +38,8 @@ enum class AssetKind(val title: String, val icon: String) {
     VIDEO("Видео", "video"),
     REPLAY("Запись", "replay"),
     SCRIPT("Сценарий", "script"),
+    CUSTOM_ITEM("Предмет проекта", "item"),
+    CREATIVE_TABS("Вкладки креатива", "grid_view"),
     OTHER("Файл", "file"),
 }
 
@@ -79,6 +81,8 @@ object AssetIndex {
     const val FAVORITES_KEY = "★"
     const val ALL_KEY = "all"
     const val SCRIPTS_KEY = "scripts"
+    const val ITEMS_KEY = "project_items"
+    const val CREATIVE_KEY = "creative_tabs"
 
     var snapshot by mutableStateOf<AssetSnapshot?>(null)
         private set
@@ -194,6 +198,8 @@ object AssetIndex {
         val replaysRoot = AssetFolder("replays", "Записи", "replay")
         val recipesRoot = AssetFolder("recipes", "Рецепты", "grid")
         val scriptsRoot = AssetFolder(SCRIPTS_KEY, "Сценарии", "script")
+        val projectItemsRoot = AssetFolder(ITEMS_KEY, "Предметы проекта", "item")
+        val creativeRoot = AssetFolder(CREATIVE_KEY, "Вкладки креатива", "grid_view")
         val loadedRecipesRoot = AssetFolder("recipes_loaded", "Рецепты (загруженные)", "grid")
         val itemsRoot = AssetFolder("items", "Предметы", "item")
         val blocksRoot = AssetFolder("blocks", "Блоки", "block")
@@ -287,6 +293,27 @@ object AssetIndex {
             all += scriptEntry(id, scriptsRoot, if (packId == com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID) AssetSource.RESOURCE_PACK else sourceOf(id.namespace, packId), packId)
         }
 
+        val itemFiles = java.util.TreeMap<ResourceLocation, String>()
+        for (definition in com.dimalab.storymodengine.common.item.ItemDefinitions.all()) {
+            itemFiles[com.dimalab.storymodengine.common.item.ItemDefinitions.fileId(definition.id())] = definition.name()
+        }
+        for (file in com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.listData(com.dimalab.storymodengine.common.item.ItemDefinitions.FOLDER)) {
+            if (file !in itemFiles) {
+                val itemId = com.dimalab.storymodengine.common.item.ItemDefinitions.itemIdOfFile(file) ?: continue
+                itemFiles[file] = itemId.path
+            }
+        }
+        for ((file, name) in itemFiles) {
+            all += itemEntry(file, name, projectItemsRoot)
+        }
+
+        val creative = com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument.entry(
+            com.dimalab.storymodengine.client.editor.settings.EditorSettings.projectNamespace,
+        )
+        val creativeEntry = AssetEntry(creative.id, creative.kind, creative.source, creative.packId, creative.name, creativeRoot.key)
+        creativeRoot.assets += creativeEntry
+        all += creativeEntry
+
         for (entry in com.dimalab.storymodengine.client.editor.cutscene.CutsceneCatalog.entries(cutscenesRoot)) {
             all += entry
         }
@@ -301,13 +328,22 @@ object AssetIndex {
         applyProjectFolders(filesRoot, folderPaths)
         if (grouped) filesRoot.values.forEach { collapseSequences(it) }
         val allRoot = AssetFolder(ALL_KEY, "Все", "content")
-        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, scriptsRoot, cutscenesRoot, videosRoot, replaysRoot, recipesRoot, loadedRecipesRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
+        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, projectItemsRoot, creativeRoot, scriptsRoot, cutscenesRoot, videosRoot, replaysRoot, recipesRoot, loadedRecipesRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
             allRoot.folders[root.name] = root
         }
         val roots = listOf(favoritesRoot, allRoot)
         roots.forEach { register(it) }
         roots.forEach { countTotals(it) }
         return AssetSnapshot(roots, folders, all)
+    }
+
+    fun itemEntry(file: ResourceLocation, name: String, root: AssetFolder?): AssetEntry {
+        val itemId = com.dimalab.storymodengine.common.item.ItemDefinitions.itemIdOfFile(file) ?: file
+        val folder = root?.child(itemId.namespace, "folder")
+        val entry = AssetEntry(file, AssetKind.CUSTOM_ITEM, AssetSource.RESOURCE_PACK, com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID,
+            name, folder?.key ?: "$ITEMS_KEY/${itemId.namespace}")
+        folder?.assets?.add(entry)
+        return entry
     }
 
     fun scriptEntry(id: ResourceLocation, root: AssetFolder?, source: AssetSource, packId: String): AssetEntry {

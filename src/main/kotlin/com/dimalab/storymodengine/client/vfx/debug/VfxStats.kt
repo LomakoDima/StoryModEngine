@@ -102,7 +102,20 @@ object VfxStats {
             String.format(Locale.ROOT, "culled: distance %d · frustum %d", distanceCulled, frustumCulled),
             String.format(Locale.ROOT, "sim %.2f ms/frame · render %.2f ms/frame", simMillis, renderMillis),
             String.format(Locale.ROOT, "defs %d (%d errors) · atlas pages %d", VfxRegistry.count(), VfxRegistry.errors().size, VfxAtlas.pages.size),
-        )
+        ) + com.dimalab.storymodengine.client.vfx.gpu.GpuVfx.lines()
+    }
+
+    fun backendLines(): List<String> {
+        val out = ArrayList<String>()
+        for (effect in VfxSimulator.effects()) {
+            for (emitter in effect.emitters) {
+                if (emitter.backendReason.isEmpty()) continue
+                val backend = if (emitter.gpu != null) "GPU" else "CPU"
+                out += "  ${effect.effect.id} / ${emitter.def.name}: $backend (${emitter.backendReason}) · ~${emitter.count}"
+                if (out.size >= 12) return out
+            }
+        }
+        return out
     }
 }
 

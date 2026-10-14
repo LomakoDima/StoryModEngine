@@ -86,6 +86,7 @@ class VfxPreviewScene {
         dispose()
         val effect = compiled ?: return
         val instance = EffectInstance(effect, seed, originX, originY, originZ, null, 0)
+        instance.cpuOnly = true
         instances += instance
         time = 0f
         accumulator = 0f

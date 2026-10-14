@@ -112,6 +112,10 @@ fun AssetEditorHost(document: AssetDocument) {
             com.dimalab.storymodengine.client.editor.assetedit.editors.rememberReplayParts(document)
         is com.dimalab.storymodengine.client.editor.assetedit.docs.VideoDocument ->
             com.dimalab.storymodengine.client.editor.assetedit.editors.rememberVideoParts(document)
+        is com.dimalab.storymodengine.client.editor.assetedit.docs.ItemDocument ->
+            com.dimalab.storymodengine.client.editor.assetedit.editors.rememberItemParts(document)
+        is com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument ->
+            com.dimalab.storymodengine.client.editor.assetedit.editors.rememberCreativeTabsParts(document)
         is com.dimalab.storymodengine.client.editor.assetedit.docs.ScriptDocument ->
             com.dimalab.storymodengine.client.editor.assetedit.editors.rememberScriptParts(document)
         is TextDocument -> rememberTextParts(document)

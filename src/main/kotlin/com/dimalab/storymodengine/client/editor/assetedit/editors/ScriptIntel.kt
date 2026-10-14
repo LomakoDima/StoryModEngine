@@ -42,6 +42,7 @@ sealed class ScriptTarget {
     class Cutscene(val id: ResourceLocation) : ScriptTarget()
     class Usages(val word: String) : ScriptTarget()
     class Info(val title: String, val text: String) : ScriptTarget()
+    class ProjectItem(val id: ResourceLocation) : ScriptTarget()
 }
 
 class ScriptIntel(private val editor: CodeEditorState, private val symbols: () -> List<SmeSymbols.Symbol>) {
@@ -65,6 +66,13 @@ class ScriptIntel(private val editor: CodeEditorState, private val symbols: () -
         val all = symbols()
         fun find(kind: String): SmeSymbols.Symbol? =
             all.firstOrNull { it.kind() == kind && it.name() == word && it.local() } ?: all.firstOrNull { it.kind() == kind && it.name() == word }
+        if (context.slot == SmeSlot.ITEM) {
+            val id = ResourceLocation.tryParse(if (word.contains(':')) word else "minecraft:$word")
+            val project = id?.takeIf { com.dimalab.storymodengine.common.item.ItemDefinitions.contains(it) }
+                ?: ResourceLocation.tryParse(if (word.contains(':')) word else "storymodengine:$word")?.takeIf { com.dimalab.storymodengine.common.item.ItemDefinitions.contains(it) }
+            if (project != null) return range to ScriptTarget.ProjectItem(project)
+            return null
+        }
         val symbol = when (context.slot) {
             SmeSlot.DECLARATION_NAME -> return range to ScriptTarget.Usages(word)
             SmeSlot.DIALOGUE -> find(SmeSymbols.DIALOGUE)
@@ -101,6 +109,7 @@ class ScriptIntel(private val editor: CodeEditorState, private val symbols: () -
         is ScriptTarget.Cutscene -> "Катсцена ${target.id}\nCtrl+клик — открыть в редакторе"
         is ScriptTarget.Info -> "${target.title}\n${target.text}"
         is ScriptTarget.Usages -> null
+        is ScriptTarget.ProjectItem -> com.dimalab.storymodengine.common.item.ItemDefinitions.get(target.id)?.let { "Предмет «${it.name()}»\nCtrl+клик — открыть редактор предмета" }
     }
 
     fun goTo(pos: CodePos): Boolean {
@@ -128,6 +137,11 @@ class ScriptIntel(private val editor: CodeEditorState, private val symbols: () -
                 editor.findNext()
             }
             is ScriptTarget.Info -> EditorNotifications.info(target.title, target.text)
+            is ScriptTarget.ProjectItem -> {
+                val file = com.dimalab.storymodengine.common.item.ItemDefinitions.fileId(target.id)
+                val name = com.dimalab.storymodengine.common.item.ItemDefinitions.get(target.id)?.name() ?: target.id.path
+                EditorDocuments.openEditor(AssetIndex.itemEntry(file, name, null))
+            }
         }
         return true
     }
@@ -165,7 +179,11 @@ class ScriptIntel(private val editor: CodeEditorState, private val symbols: () -
         private var items: List<String>? = null
         private var entities: List<String>? = null
 
-        fun itemIds(): List<String> = items ?: ForgeRegistries.ITEMS.keys.map(::shortId).sorted().also { items = it }
+        fun itemIds(): List<String> {
+            val registered = items ?: ForgeRegistries.ITEMS.keys.map(::shortId).sorted().also { items = it }
+            val project = com.dimalab.storymodengine.common.item.ItemDefinitions.all().map { it.id().toString() }.filter { it !in registered }
+            return if (project.isEmpty()) registered else project.sorted() + registered
+        }
 
         fun entityIds(): List<String> = entities ?: ForgeRegistries.ENTITY_TYPES.keys.map(::shortId).sorted().also { entities = it }
 

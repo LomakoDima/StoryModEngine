@@ -17,6 +17,10 @@ public final class DialogueRegistry {
         DIALOGUES.put(definition.id(), definition);
     }
 
+    public static void unregister(ResourceLocation id) {
+        DIALOGUES.remove(id);
+    }
+
     public static java.util.Set<ResourceLocation> ids() {
         return java.util.Set.copyOf(DIALOGUES.keySet());
     }

@@ -1,0 +1,66 @@
+#define FLAG_COLLIDED 1u
+#define FLAG_RESTING 2u
+#define FLAG_STUCK 4u
+
+struct Particle {
+    vec4 posAge;
+    vec4 prevLife;
+    vec4 velSeed;
+    vec4 color;
+    vec4 rotation;
+    uvec4 extra;
+};
+
+layout (std430, binding = 4) readonly buffer Params { float P[]; };
+
+float hashCell(int x, int y, int z) {
+    int h = x * 374761393 + y * 668265263 + z * 1274126177;
+    h = (h ^ int(uint(h) >> 13u)) * 1274126177;
+    h = h ^ int(uint(h) >> 16u);
+    return float(h & 0xFFFF) / 65535.0;
+}
+
+float smoothCell(float t) {
+    return t * t * (3.0 - 2.0 * t);
+}
+
+float valueNoise(vec3 p) {
+    vec3 f = floor(p);
+    int xi = int(f.x);
+    int yi = int(f.y);
+    int zi = int(f.z);
+    float tx = smoothCell(p.x - f.x);
+    float ty = smoothCell(p.y - f.y);
+    float tz = smoothCell(p.z - f.z);
+    float c00 = mix(hashCell(xi, yi, zi), hashCell(xi + 1, yi, zi), tx);
+    float c10 = mix(hashCell(xi, yi + 1, zi), hashCell(xi + 1, yi + 1, zi), tx);
+    float c01 = mix(hashCell(xi, yi, zi + 1), hashCell(xi + 1, yi, zi + 1), tx);
+    float c11 = mix(hashCell(xi, yi + 1, zi + 1), hashCell(xi + 1, yi + 1, zi + 1), tx);
+    return mix(mix(c00, c10, ty), mix(c01, c11, ty), tz);
+}
+
+float curlPotential(vec3 p, float offset, float frequency, int octaves) {
+    float total = 0.0;
+    float amp = 1.0;
+    float norm = 0.0;
+    float freq = frequency;
+    for (int o = 0; o < octaves; o++) {
+        total += valueNoise(vec3(p.x * freq + offset, p.y * freq, p.z * freq + float(o) * 23.1)) * amp;
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.09;
+    }
+    return total / norm;
+}
+
+float lutSample(int base, float t) {
+    int count = int(P[base]);
+    int last = count - 1;
+    float f = clamp(t, 0.0, 1.0) * float(last);
+    int i = int(f);
+    if (i >= last) return P[base + 1 + last];
+    float frac = f - float(i);
+    float a = P[base + 1 + i];
+    float b = P[base + 2 + i];
+    return a + (b - a) * frac;
+}

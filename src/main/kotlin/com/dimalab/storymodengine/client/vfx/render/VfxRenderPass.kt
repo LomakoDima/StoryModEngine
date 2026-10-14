@@ -59,6 +59,18 @@ class VfxBatches {
 
     private val batches = LinkedHashMap<BatchKey, Batch>()
     private val glow = ArrayList<GlowDraw>()
+    private val gpuDraws = ArrayList<com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem>()
+    private val gpuGlow = ArrayList<com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem>()
+
+    fun gpu(system: com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem) {
+        gpuDraws += system
+    }
+
+    private fun gpuKey(system: com.dimalab.storymodengine.client.vfx.gpu.GpuParticleSystem): BatchKey {
+        val def = system.layout.renderer.def
+        val shaded = if (VfxParticleShader.usable()) def.soft.coerceAtLeast(0f) else 0f
+        return BatchKey(system.layout.renderer.gpuSprite().page, def.blend, shaded, def.glow.coerceAtLeast(0f), false)
+    }
     var vertices = 0
 
     fun builder(page: Int, blend: VfxBlend, soft: Float = 0f, glow: Float = 0f, entity: Boolean = false): BufferBuilder {
@@ -78,8 +90,10 @@ class VfxBatches {
     fun draw(): Int {
         var calls = 0
         glow.clear()
+        gpuGlow.clear()
         val pages = VfxAtlas.pages
-        val wantsShader = batches.values.any { it.open && (it.key.soft > 0f || it.key.glow > 0f) }
+        val wantsShader = batches.values.any { it.open && (it.key.soft > 0f || it.key.glow > 0f) } ||
+            gpuDraws.any { val key = gpuKey(it); key.soft > 0f || key.glow > 0f }
         val depthTexture = if (wantsShader) VfxSceneDepth.source() else 0
         val depth = depthTexture != 0
         for (blend in DRAW_ORDER) {
@@ -147,11 +161,51 @@ class VfxBatches {
                 releaseDrawBuffers(drawBuffers)
                 calls++
             }
+            for (system in gpuDraws) {
+                val key = gpuKey(system)
+                if (key.blend != blend) continue
+                val page = pages.getOrNull(key.page) ?: continue
+                RenderSystem.setShaderTexture(0, page.location)
+                val custom = applyShader(key, depth, depthTexture)
+                val drawBuffers = if (custom) restrictDrawBuffers() else null
+                applyBlend(blend)
+                RenderSystem.getShader()?.let { system.draw(it) }
+                releaseDrawBuffers(drawBuffers)
+                if (key.glow > 0f && VfxBloom.available()) gpuGlow += system
+                calls++
+            }
         }
+        gpuDraws.clear()
         return calls
     }
 
+    private fun applyBlend(blend: VfxBlend) {
+        when (blend) {
+            VfxBlend.ALPHA -> {
+                RenderSystem.enableBlend()
+                RenderSystem.defaultBlendFunc()
+                RenderSystem.depthMask(false)
+            }
+            VfxBlend.ADDITIVE -> {
+                RenderSystem.enableBlend()
+                RenderSystem.blendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE)
+                RenderSystem.depthMask(false)
+            }
+            VfxBlend.CUTOUT -> {
+                RenderSystem.disableBlend()
+                RenderSystem.depthMask(true)
+            }
+        }
+    }
+
     fun drawGlow() {
+        for (system in gpuGlow) {
+            val key = gpuKey(system)
+            val page = VfxAtlas.pages.getOrNull(key.page) ?: continue
+            RenderSystem.setShaderTexture(0, page.location)
+            applyShader(key, false)
+            RenderSystem.getShader()?.let { system.draw(it) }
+        }
         if (glow.isEmpty()) return
         for (entry in glow) {
             RenderSystem.setShaderTexture(0, entry.texture)
@@ -166,7 +220,7 @@ class VfxBatches {
         com.mojang.blaze3d.vertex.VertexBuffer.unbind()
     }
 
-    fun hasGlow(): Boolean = glow.isNotEmpty()
+    fun hasGlow(): Boolean = glow.isNotEmpty() || gpuGlow.isNotEmpty()
 
     private fun applyShader(key: BatchKey, depth: Boolean, depthTexture: Int = 0): Boolean {
         val shaderPack = com.dimalab.storymodengine.client.model.IrisCompat.isShaderPackActive()
@@ -220,6 +274,7 @@ class VfxBatches {
     }
 
     fun abandon() {
+        gpuDraws.clear()
         for (batch in batches.values) {
             if (batch.open) {
                 batch.open = false
@@ -265,6 +320,9 @@ object VfxRenderPass {
         view.partial = VfxSimulator.partial
         view.level = minecraft.level
         batches.vertices = 0
+        if (com.dimalab.storymodengine.client.vfx.gpu.GpuVfx.depthWanted()) {
+            com.dimalab.storymodengine.client.vfx.gpu.GpuDepthFrame.capture(poseStack.last().pose(), position.x, position.y, position.z)
+        }
 
         order.clear()
         var culled = 0
@@ -292,6 +350,17 @@ object VfxRenderPass {
         try {
             for (effect in order) {
                 for (emitter in effect.emitters) {
+                    val gpu = emitter.gpu
+                    if (gpu != null) {
+                        val ready = try {
+                            gpu.prepareDraw(view)
+                        } catch (e: com.dimalab.storymodengine.client.gpu.GpuShaderException) {
+                            emitter.gpuFailed(e)
+                            false
+                        }
+                        if (ready) batches.gpu(gpu)
+                        continue
+                    }
                     val buffer = emitter.buffer ?: continue
                     if (buffer.count == 0) continue
                     emitter.def.renderer.render(emitter, buffer, view, batches)

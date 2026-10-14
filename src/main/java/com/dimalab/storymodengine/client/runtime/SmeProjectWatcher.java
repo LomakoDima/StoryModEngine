@@ -3,6 +3,7 @@ package com.dimalab.storymodengine.client.runtime;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.runtime.SmeChange;
 import com.dimalab.storymodengine.common.runtime.SmeRuntime;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 
@@ -15,14 +16,24 @@ import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 public final class SmeProjectWatcher {
 
     private static final AtomicBoolean STARTED = new AtomicBoolean(false);
+    private static final long OVERFLOW_WINDOW_MILLIS = 10_000L;
+    private static final List<String> TEMP_SUFFIXES = List.of(".tmp", ".temp", ".part", ".crdownload", ".download", ".swp", ".swx", ".partial", "~");
+    private static final List<String> SYSTEM_FILES = List.of("thumbs.db", "desktop.ini", ".ds_store");
+
+    private static final Set<Path> FILES = ConcurrentHashMap.newKeySet();
+    private static final Set<Path> DIRECTORIES = ConcurrentHashMap.newKeySet();
 
     private static volatile WatchService service;
     private static volatile Thread thread;
@@ -37,8 +48,8 @@ public final class SmeProjectWatcher {
         }
         try {
             service = FileSystems.getDefault().newWatchService();
-            Map<WatchKey, Path> keys = new HashMap<>();
-            registerTree(root, keys);
+            Map<WatchKey, Path> keys = new ConcurrentHashMap<>();
+            registerTree(root, keys, false);
             running = true;
             thread = new Thread(() -> loop(root, keys), "SME project watcher");
             thread.setDaemon(true);
@@ -60,23 +71,54 @@ public final class SmeProjectWatcher {
             } catch (IOException ignored) {
             }
         }
-        Thread current_thread = thread;
+        Thread currentThread = thread;
         thread = null;
-        if (current_thread != null) {
-            current_thread.interrupt();
+        if (currentThread != null) {
+            currentThread.interrupt();
         }
+        FILES.clear();
+        DIRECTORIES.clear();
         STARTED.set(false);
     }
 
-    private static void registerTree(Path root, Map<WatchKey, Path> keys) throws IOException {
-        if (!Files.exists(root)) {
-            return;
+    public static boolean isTemporary(Path file) {
+        Path name = file.getFileName();
+        if (name == null) {
+            return true;
         }
-        try (Stream<Path> stream = Files.walk(root)) {
-            for (Path dir : stream.filter(Files::isDirectory).toList()) {
-                register(dir, keys);
+        String lower = name.toString().toLowerCase(Locale.ROOT);
+        if (lower.startsWith("~") || lower.startsWith(".~") || lower.startsWith(".#")) {
+            return true;
+        }
+        if (SYSTEM_FILES.contains(lower)) {
+            return true;
+        }
+        for (String suffix : TEMP_SUFFIXES) {
+            if (lower.endsWith(suffix)) {
+                return true;
             }
         }
+        return false;
+    }
+
+    private static List<Path> registerTree(Path root, Map<WatchKey, Path> keys, boolean collect) throws IOException {
+        List<Path> found = new ArrayList<>();
+        if (!Files.exists(root)) {
+            return found;
+        }
+        try (Stream<Path> stream = Files.walk(root)) {
+            for (Path path : stream.toList()) {
+                if (Files.isDirectory(path)) {
+                    register(path, keys);
+                } else if (!isTemporary(path)) {
+                    FILES.add(path);
+                    if (collect) {
+                        found.add(path);
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     private static void register(Path dir, Map<WatchKey, Path> keys) throws IOException {
@@ -84,6 +126,7 @@ public final class SmeProjectWatcher {
         if (current == null) {
             return;
         }
+        DIRECTORIES.add(dir);
         keys.put(dir.register(current, StandardWatchEventKinds.ENTRY_CREATE,
                 StandardWatchEventKinds.ENTRY_MODIFY, StandardWatchEventKinds.ENTRY_DELETE), dir);
     }
@@ -103,28 +146,97 @@ public final class SmeProjectWatcher {
             Path dir = keys.get(key);
             if (dir != null) {
                 for (WatchEvent<?> event : key.pollEvents()) {
-                    if (event.kind() == StandardWatchEventKinds.OVERFLOW) {
-                        continue;
+                    try {
+                        handle(root, dir, event, keys);
+                    } catch (Exception e) {
+                        EngineLog.channel("Runtime").warn("Вотчер: событие {} не обработано: {}", event.context(), e.toString());
                     }
-                    Object context = event.context();
-                    if (!(context instanceof Path name)) {
-                        continue;
-                    }
-                    Path file = dir.resolve(name);
-                    if (Files.isDirectory(file)) {
-                        try {
-                            registerTree(file, keys);
-                        } catch (IOException ignored) {
-                        }
-                        continue;
-                    }
-                    submit(root, file, event.kind() == StandardWatchEventKinds.ENTRY_DELETE);
                 }
             }
             if (!key.reset()) {
                 keys.remove(key);
             }
         }
+    }
+
+    private static void handle(Path root, Path dir, WatchEvent<?> event, Map<WatchKey, Path> keys) throws IOException {
+        if (event.kind() == StandardWatchEventKinds.OVERFLOW) {
+            rescan(root, dir, keys);
+            return;
+        }
+        if (!(event.context() instanceof Path name)) {
+            return;
+        }
+        Path file = dir.resolve(name);
+        if (event.kind() == StandardWatchEventKinds.ENTRY_DELETE) {
+            if (DIRECTORIES.remove(file)) {
+                List<Path> gone = new ArrayList<>();
+                for (Path known : FILES) {
+                    if (known.startsWith(file)) {
+                        gone.add(known);
+                    }
+                }
+                DIRECTORIES.removeIf(known -> known.startsWith(file));
+                for (Path known : gone) {
+                    FILES.remove(known);
+                    submit(root, known, true);
+                }
+                return;
+            }
+            if (FILES.remove(file) || !isTemporary(file)) {
+                submit(root, file, true);
+            }
+            return;
+        }
+        if (Files.isDirectory(file)) {
+            if (event.kind() != StandardWatchEventKinds.ENTRY_CREATE) {
+                return;
+            }
+            checkNamespace(root, file);
+            for (Path created : registerTree(file, keys, true)) {
+                submit(root, created, false);
+            }
+            return;
+        }
+        if (isTemporary(file)) {
+            return;
+        }
+        FILES.add(file);
+        checkNamespace(root, file);
+        submit(root, file, false);
+    }
+
+    private static void rescan(Path root, Path dir, Map<WatchKey, Path> keys) throws IOException {
+        long since = System.currentTimeMillis() - OVERFLOW_WINDOW_MILLIS;
+        for (Path file : registerTree(dir, keys, true)) {
+            try {
+                if (Files.getLastModifiedTime(file).toMillis() >= since) {
+                    submit(root, file, false);
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        EngineLog.channel("Runtime").warn("Вотчер: переполнение очереди событий в {}, папка пересканирована", root.relativize(dir));
+    }
+
+    private static void checkNamespace(Path root, Path path) {
+        Path relative;
+        try {
+            relative = root.relativize(path);
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+        if (relative.getNameCount() < 2 || !"assets".equals(relative.getName(0).toString())) {
+            return;
+        }
+        String namespace = relative.getName(1).toString();
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.execute(() -> {
+            if (!minecraft.getResourceManager().getNamespaces().contains(namespace)) {
+                EngineLog.channel("Runtime").info("Новое пространство имён «{}» — обновляю список паков без перезагрузки", namespace);
+                SmeResourceReloader.INSTANCE.refresh();
+            }
+        });
     }
 
     private static void submit(Path root, Path file, boolean deleted) {
@@ -134,7 +246,7 @@ public final class SmeProjectWatcher {
         }
     }
 
-    static SmeChange toChange(Path root, Path file, boolean deleted) {
+    public static SmeChange toChange(Path root, Path file, boolean deleted) {
         Path relative;
         try {
             relative = root.relativize(file);

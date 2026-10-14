@@ -19,11 +19,15 @@ object SmeServerRuntime {
 
     var server: MinecraftServer? = null
 
+    private var discovered = false
+
     fun install(instance: MinecraftServer) {
         server = instance
-        SmeRuntime.register(RecipeDomain)
-        SmeRuntime.register(StoryDomain)
-        SmeRuntime.register(ScriptDomain)
+        if (!discovered) {
+            discovered = true
+            val count = SmeDomainDiscovery.run(false)
+            EngineLog.channel("Runtime").info("Серверных доменов: {}", count)
+        }
     }
 
     fun shutdown() {
@@ -31,6 +35,7 @@ object SmeServerRuntime {
     }
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain
 object RecipeDomain : SmeReloadDomain {
 
     override val id = "recipe"
@@ -81,6 +86,7 @@ object RecipeDomain : SmeReloadDomain {
     }
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain
 object StoryDomain : SmeReloadDomain {
 
     override val id = "story"
@@ -104,12 +110,20 @@ object StoryDomain : SmeReloadDomain {
             return applyContainer(change)
         }
         if (change.deleted) {
-            if (!change.id.path.startsWith(CUTSCENES)) return SmeApply.NEEDS_FULL
+            if (change.id.path.startsWith(DIALOGUES)) {
+                DialogueRegistry.unregister(trimmed(change, DIALOGUES))
+                return SmeApply.APPLIED
+            }
+            if (change.id.path.startsWith(QUESTS)) {
+                QuestRegistry.unregister(trimmed(change, QUESTS))
+                return SmeApply.APPLIED
+            }
             val id = trimmed(change, CUTSCENES)
             CutsceneRegistry.unregister(id)
             com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.remove(id)
             com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.removeFile(change.id)
             com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, null)
+                com.dimalab.storymodengine.common.cinematic.CinematicManager.hotSwap(id)
             return SmeApply.APPLIED
         }
         val json = readJson(change) ?: return SmeApply.FAILED
@@ -129,6 +143,7 @@ object StoryDomain : SmeReloadDomain {
                 com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.put(id, json)
                 com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.putFile(change.id, listOf(id), null)
                 com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, json)
+                com.dimalab.storymodengine.common.cinematic.CinematicManager.hotSwap(id)
                 SmeApply.APPLIED
             }
             else -> SmeApply.NOT_MINE
@@ -142,6 +157,7 @@ object StoryDomain : SmeReloadDomain {
                 CutsceneRegistry.unregister(id)
                 com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.remove(id)
                 com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, null)
+                com.dimalab.storymodengine.common.cinematic.CinematicManager.hotSwap(id)
             }
             return SmeApply.APPLIED
         }
@@ -153,11 +169,13 @@ object StoryDomain : SmeReloadDomain {
             CutsceneRegistry.unregister(id)
             com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.remove(id)
             com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, null)
+                com.dimalab.storymodengine.common.cinematic.CinematicManager.hotSwap(id)
         }
         for ((id, json, definition) in definitions) {
             CutsceneRegistry.register(definition)
             com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.put(id, json)
             com.dimalab.storymodengine.common.cinematic.network.CutsceneSync.broadcast(id, json)
+                com.dimalab.storymodengine.common.cinematic.CinematicManager.hotSwap(id)
         }
         com.dimalab.storymodengine.common.cinematic.json.CutsceneSources.putFile(change.id, entries.keys.toList(), container)
         return SmeApply.APPLIED
@@ -182,6 +200,7 @@ object StoryDomain : SmeReloadDomain {
         ResourceLocation(change.id.namespace, change.id.path.removePrefix(prefix).removeSuffix(".json"))
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain
 object ScriptDomain : SmeReloadDomain {
 
     override val id = "script"
@@ -208,6 +227,45 @@ object ScriptDomain : SmeReloadDomain {
             if (text != null) sources[change.id] = text
         }
         com.dimalab.storymodengine.common.scripting.SmeScripts.loadAll(sources)
+        return SmeApply.APPLIED
+    }
+}
+
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain
+object ItemDomain : SmeReloadDomain {
+
+    override val id = "item"
+    override val title = "Предметы"
+    override val side = SmeSide.SERVER
+
+    override fun accepts(change: SmeChange): Boolean =
+        change.packType == PackType.SERVER_DATA &&
+            com.dimalab.storymodengine.common.item.ItemDefinitions.itemIdOfFile(change.id) != null
+
+    override fun apply(change: SmeChange): SmeApply {
+        val itemId = com.dimalab.storymodengine.common.item.ItemDefinitions.itemIdOfFile(change.id) ?: return SmeApply.NOT_MINE
+        if (change.deleted) {
+            com.dimalab.storymodengine.common.item.ItemDefinitions.remove(itemId)
+            return SmeApply.APPLIED
+        }
+        val text = (change.payload as? String) ?: change.path?.let {
+            try {
+                java.nio.file.Files.readString(it)
+            } catch (e: Exception) {
+                null
+            }
+        } ?: return SmeApply.FAILED
+        val definition = try {
+            com.dimalab.storymodengine.common.item.ItemDefinition.parse(itemId, text)
+        } catch (e: Exception) {
+            EngineLog.channel("Runtime").warn("Предмет {} не разобран: {}", itemId, e.toString())
+            return SmeApply.FAILED
+        }
+        com.dimalab.storymodengine.common.item.ItemDefinitions.put(definition)
+        com.dimalab.storymodengine.common.item.ItemSync.broadcast(definition)
+        if (com.dimalab.storymodengine.common.item.ItemDefinitions.needsRestart(definition)) {
+            EngineLog.channel("Runtime").info("Предмет {} сохранён; чтобы зарегистрировать его id или новый тип, перезапустите игру", itemId)
+        }
         return SmeApply.APPLIED
     }
 }

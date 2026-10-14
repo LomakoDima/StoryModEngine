@@ -112,7 +112,10 @@ data class EmitterDef(
     val modules: List<ModuleDef> = emptyList(),
     val renderer: RendererDef,
     val sort: Boolean = false,
+    val simulation: SimulationBackend = SimulationBackend.AUTO,
 )
+
+enum class SimulationBackend { AUTO, CPU, GPU }
 
 enum class EventTrigger { SPAWN, DEATH, COLLIDE }
 

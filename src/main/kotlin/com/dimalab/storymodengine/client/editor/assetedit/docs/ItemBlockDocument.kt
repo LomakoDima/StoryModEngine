@@ -48,7 +48,8 @@ class ItemBlockDocument(entry: AssetEntry) : AssetDocument(entry) {
         val stack = stack()
         if (stack.isEmpty) return emptyList()
         return try {
-            BuiltInRegistries.CREATIVE_MODE_TAB.filter { tab ->
+            com.dimalab.storymodengine.client.creative.CreativeTabs.ensureContents()
+            (BuiltInRegistries.CREATIVE_MODE_TAB + com.dimalab.storymodengine.client.creative.CreativeTabs.tabs().values).filter { tab ->
                 tab.type == net.minecraft.world.item.CreativeModeTab.Type.CATEGORY && tab.displayItems.any { ItemStack.isSameItem(it, stack) }
             }.map { it.displayName.string }
         } catch (e: Exception) {
