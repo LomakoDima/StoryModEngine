@@ -122,6 +122,7 @@ public final class ModelSelfTest {
         results.add(run("CUBICSPLINE track matches the glTF Hermite formula", ModelSelfTest::testCubicSplineTrackMatchesHermiteFormula));
         results.add(run("CUBICSPLINE quaternion track stays normalized", ModelSelfTest::testCubicSplineQuatTrackNormalizesResult));
         results.add(run("instanced submission combines node and pose transforms", ModelSelfTest::testInstancedSubmissionCombinesNodeAndPose));
+        results.add(run("instanced batches keep each entity texture", ModelSelfTest::testInstancedBatchesKeepTexturePerEntity));
         results.add(run("render path heuristic picks batching/pipeline per model", ModelSelfTest::testRenderPathHeuristic));
         results.add(run("triangles emitted as triangles", ModelSelfTest::testTriangleTopology));
         results.add(run("tangents recomputed from UVs when absent", ModelSelfTest::testTangentRecompute));
@@ -1063,6 +1064,30 @@ public final class ModelSelfTest {
         return new Vector3f(readBack.get(0), readBack.get(1), readBack.get(2));
     }
 
+    private static String testInstancedBatchesKeepTexturePerEntity() {
+        float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f};
+        VertexData vertices = new VertexData(positions, new float[0], new float[0], new float[0], new float[0], new int[0], new float[0], 3);
+        Primitive shared = new Primitive(vertices, new int[]{0, 1, 2}, MaterialData.untextured(), List.of());
+        ResourceLocation playerSkin = new ResourceLocation("storymodengine", "selftest/player_skin");
+        ResourceLocation npcSkin = new ResourceLocation("storymodengine", "selftest/npc_skin");
+        InstanceBatchCollector.drainAndClear();
+        InstanceBatchCollector.submit(shared, playerSkin, new Matrix4f(), new Matrix3f(), 0, 0xF000F0);
+        InstanceBatchCollector.submit(shared, npcSkin, new Matrix4f().translate(1f, 0f, 0f), new Matrix3f(), 0, 0xF000F0);
+        InstanceBatchCollector.submit(shared, playerSkin, new Matrix4f().translate(2f, 0f, 0f), new Matrix3f(), 0, 0xF000F0);
+        List<InstanceBatchCollector.Batch> batches = InstanceBatchCollector.drainAndClear();
+        if (batches.size() != 2) return "expected one batch per texture of the shared primitive, got " + batches.size();
+        int playerCount = 0;
+        int npcCount = 0;
+        for (InstanceBatchCollector.Batch batch : batches) {
+            if (batch.primitive() != shared) return "batch lost its primitive";
+            if (batch.texture().equals(playerSkin)) playerCount = batch.data().count();
+            else if (batch.texture().equals(npcSkin)) npcCount = batch.data().count();
+            else return "unexpected texture " + batch.texture();
+        }
+        if (playerCount != 2 || npcCount != 1) return "expected 2 player and 1 npc instances, got " + playerCount + " and " + npcCount;
+        return null;
+    }
+
     private static String testInstancedSubmissionCombinesNodeAndPose() {
         Vector3f nodeTranslation = new Vector3f(2f, 0f, 0f);
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f};
@@ -1081,11 +1106,11 @@ public final class ModelSelfTest {
         new com.dimalab.storymodengine.client.model.ModelRenderer()
                 .render(instance, poseStack, null, 0xF000F0, 0, "", Map.of());
 
-        Map<Primitive, InstanceBatchCollector.Batch> batches = InstanceBatchCollector.drainAndClear();
+        List<InstanceBatchCollector.Batch> batches = InstanceBatchCollector.drainAndClear();
         if (batches.size() != 1) {
             return "expected exactly one primitive submitted for instancing, got " + batches.size();
         }
-        InstanceBatchCollector.InstanceData instanceData = batches.values().iterator().next().data();
+        InstanceBatchCollector.InstanceData instanceData = batches.get(0).data();
         if (instanceData.count() != 1) {
             return "expected exactly one submission, got " + instanceData.count();
         }

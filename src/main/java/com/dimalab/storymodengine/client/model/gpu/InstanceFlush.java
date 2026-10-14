@@ -32,7 +32,7 @@ public final class InstanceFlush {
     }
 
     public static void flushPending() {
-        Map<Primitive, InstanceBatchCollector.Batch> batches = InstanceBatchCollector.drainAndClear();
+        java.util.List<InstanceBatchCollector.Batch> batches = InstanceBatchCollector.drainAndClear();
         if (batches.isEmpty()) {
             return;
         }
@@ -41,10 +41,10 @@ public final class InstanceFlush {
             return;
         }
 
-        for (Map.Entry<Primitive, InstanceBatchCollector.Batch> entry : batches.entrySet()) {
-            Primitive primitive = entry.getKey();
-            InstanceBatchCollector.InstanceData instanceData = entry.getValue().data();
-            ResourceLocation texture = entry.getValue().texture();
+        for (InstanceBatchCollector.Batch batch : batches) {
+            Primitive primitive = batch.primitive();
+            InstanceBatchCollector.InstanceData instanceData = batch.data();
+            ResourceLocation texture = batch.texture();
 
             InstanceBatchBuffers buffers = BUFFERS.computeIfAbsent(primitive, InstanceBatchBuffers::new);
 

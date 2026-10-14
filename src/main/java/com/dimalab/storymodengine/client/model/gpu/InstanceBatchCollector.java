@@ -6,8 +6,11 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class InstanceBatchCollector {
@@ -60,32 +63,34 @@ public final class InstanceBatchCollector {
         }
     }
 
-    public record Batch(ResourceLocation texture, InstanceData data) {
+    public record Batch(Primitive primitive, ResourceLocation texture, InstanceData data) {
     }
 
-    private static final Map<Primitive, InstanceData> SUBMISSIONS = new IdentityHashMap<>();
-    private static final Map<Primitive, ResourceLocation> TEXTURES = new IdentityHashMap<>();
+    private static final Map<Primitive, Map<ResourceLocation, InstanceData>> SUBMISSIONS = new IdentityHashMap<>();
 
     private InstanceBatchCollector() {
     }
 
     public static void submit(Primitive primitive, ResourceLocation texture, Matrix4f modelView, Matrix3f normalMatrix, int overlay, int light) {
         long currentFrame = RenderFrameClock.currentFrame();
-        SUBMISSIONS.computeIfAbsent(primitive, p -> new InstanceData()).add(currentFrame, modelView, normalMatrix, overlay, light);
-        TEXTURES.putIfAbsent(primitive, texture);
+        SUBMISSIONS.computeIfAbsent(primitive, p -> new HashMap<>())
+                .computeIfAbsent(texture, t -> new InstanceData())
+                .add(currentFrame, modelView, normalMatrix, overlay, light);
     }
 
-    public static Map<Primitive, Batch> drainAndClear() {
+    public static List<Batch> drainAndClear() {
         if (SUBMISSIONS.isEmpty()) {
-            return Map.of();
+            return List.of();
         }
         long currentFrame = RenderFrameClock.currentFrame();
-        Map<Primitive, Batch> drained = new IdentityHashMap<>();
-        for (Map.Entry<Primitive, InstanceData> entry : SUBMISSIONS.entrySet()) {
-            InstanceData data = entry.getValue();
-            if (data.frame() == currentFrame && data.count() > 0) {
-                drained.put(entry.getKey(), new Batch(TEXTURES.get(entry.getKey()), data));
-                data.frame = -1;
+        List<Batch> drained = new ArrayList<>();
+        for (Map.Entry<Primitive, Map<ResourceLocation, InstanceData>> entry : SUBMISSIONS.entrySet()) {
+            for (Map.Entry<ResourceLocation, InstanceData> byTexture : entry.getValue().entrySet()) {
+                InstanceData data = byTexture.getValue();
+                if (data.frame() == currentFrame && data.count() > 0) {
+                    drained.add(new Batch(entry.getKey(), byTexture.getKey(), data));
+                    data.frame = -1;
+                }
             }
         }
         return drained;
@@ -93,6 +98,5 @@ public final class InstanceBatchCollector {
 
     public static void clearCache() {
         SUBMISSIONS.clear();
-        TEXTURES.clear();
     }
 }
