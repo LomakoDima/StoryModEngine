@@ -184,7 +184,7 @@ fun NumberInput(
     var editing by remember { mutableStateOf(false) }
     var buffer by remember { mutableStateOf("") }
     fun commit() {
-        buffer.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }?.let(onCommit)
+        com.dimalab.storymodengine.client.ui.UiNumbers.parse(buffer)?.let(onCommit)
     }
     TextField(
         value = if (editing) buffer else formatNumber(value, decimals),

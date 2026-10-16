@@ -366,7 +366,7 @@ private fun ChannelField(label: String, value: Int, fieldWidth: Float, onChange:
             value = if (editing) buffer else value.toString(),
             onValueChange = { text ->
                 buffer = text
-                text.toIntOrNull()?.let { onChange(it.coerceIn(0, 255)) }
+                UiNumbers.parse(text)?.let { onChange(Math.round(it).toInt().coerceIn(0, 255)) }
             },
             onFocusChange = { focused ->
                 if (focused) buffer = value.toString()

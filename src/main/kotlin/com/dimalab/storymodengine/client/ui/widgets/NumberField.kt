@@ -36,7 +36,7 @@ fun NumberField(
     }
 
     fun commit() {
-        val next = clean(buffer.toDoubleOrNull() ?: value)
+        val next = clean(UiNumbers.parse(buffer) ?: value)
         if (next != value) {
             onValueChange(next)
         }
@@ -61,7 +61,7 @@ fun NumberField(
             value = if (editing) buffer else format(value),
             onValueChange = { typed ->
                 buffer = typed
-                typed.toDoubleOrNull()?.let { parsed ->
+                UiNumbers.parse(typed)?.let { parsed ->
                     if (parsed in min..max) {
                         onValueChange(parsed)
                     }

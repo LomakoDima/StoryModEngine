@@ -23,13 +23,11 @@ enum class UiTextFilter {
 
     fun accepts(text: String): Boolean = when (this) {
         ANY -> true
-        INTEGER -> text.isEmpty() || text == "-" || INTEGER_PATTERN.matches(text)
-        DECIMAL -> text.isEmpty() || DECIMAL_PATTERN.matches(text)
+        INTEGER, DECIMAL -> NUMBER_PATTERN.matches(text)
     }
 }
 
-private val INTEGER_PATTERN = Regex("-?\\d+")
-private val DECIMAL_PATTERN = Regex("-?\\d*\\.?\\d*")
+private val NUMBER_PATTERN = Regex("[0-9.,+\\-*/()%eE= ]*")
 
 data class UiTextLine(val start: Int, val end: Int)
 

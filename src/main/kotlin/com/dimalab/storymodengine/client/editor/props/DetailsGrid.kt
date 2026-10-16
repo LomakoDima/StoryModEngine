@@ -353,7 +353,7 @@ private fun NumberCell(value: Double, property: SmeProperty, enabled: Boolean, a
             onScrubEnd = { com.dimalab.storymodengine.client.editor.history.EditorHistory.breakMerge() },
         )
         CommitField(format(value, property.decimals), property.placeholder, enabled, numeric = true, scrub = scrub) { text ->
-            val parsed = text.replace(',', '.').trim().toDoubleOrNull() ?: return@CommitField
+            val parsed = com.dimalab.storymodengine.client.ui.UiNumbers.parse(text) ?: return@CommitField
             val clamped = parsed.coerceIn(property.min ?: -Double.MAX_VALUE, property.max ?: Double.MAX_VALUE)
             onCommit(clamped)
         }

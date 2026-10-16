@@ -195,7 +195,7 @@ private fun CommitNumber(value: Double, decimals: Int, enabled: Boolean, onCommi
     var buffer by remember { mutableStateOf("") }
     var dragged by remember { mutableStateOf<Double?>(null) }
     fun commit() {
-        buffer.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }?.let(onCommit)
+        com.dimalab.storymodengine.client.ui.UiNumbers.parse(buffer)?.let(onCommit)
     }
     TextField(
         value = if (editing) buffer else formatNumber(dragged ?: value, decimals),
