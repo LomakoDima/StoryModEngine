@@ -74,6 +74,7 @@ public enum ActorKind {
         list.add(ActorProp.decimal("sizeX", "Размер X", 6.0, 0.5, 256.0));
         list.add(ActorProp.decimal("sizeY", "Размер Y", 4.0, 0.5, 256.0));
         list.add(ActorProp.decimal("sizeZ", "Размер Z", 6.0, 0.5, 256.0));
+        list.add(ActorProp.bool("texture", "Текстура объёма", true));
         list.addAll(extra);
         return List.copyOf(list);
     }

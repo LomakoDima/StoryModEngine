@@ -242,7 +242,33 @@ object EntityProperties : SmePropertySource {
 
     private fun npc(entity: NpcEntity): List<SmeProperty> {
         val canEdit = editable()
+        val template = entity.templateId()
         return listOf(
+            SmeProperty(
+                id = "npc.editor",
+                label = "NPC-редактор",
+                category = NPC,
+                kind = SmePropertyKind.ACTION,
+                placeholder = "Открыть",
+                tooltip = "Все настройки этого NPC: внешность, ИИ, экипировка, взаимодействие",
+                action = { com.dimalab.storymodengine.client.editor.assetedit.docs.NpcInstanceDocument.open(entity) },
+            ),
+            SmeProperty(
+                id = "npc.template",
+                label = "Шаблон",
+                category = NPC,
+                kind = SmePropertyKind.ACTION,
+                placeholder = template?.toString() ?: "нет",
+                tooltip = "Открыть шаблон NPC",
+                readOnly = template == null,
+                action = {
+                    template?.let {
+                        com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.openEditor(
+                            com.dimalab.storymodengine.client.editor.assetedit.docs.NpcTemplateDocument.entry(it),
+                        )
+                    }
+                },
+            ),
             SmeProperty(
                 id = "npc.model",
                 label = "Модель",

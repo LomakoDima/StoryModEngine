@@ -144,13 +144,19 @@ public final class ModelCommand {
     private static int selftest() {
         List<ModelSelfTest.Result> results = ModelSelfTest.runAll();
         int passed = 0;
+        int skipped = 0;
         for (ModelSelfTest.Result result : results) {
+            if (result.skipped()) {
+                message("[SKIP] " + result.name() + " — " + result.detail());
+                skipped++;
+                continue;
+            }
             message((result.passed() ? "[PASS] " : "[FAIL] ") + result.name() + (result.passed() ? "" : " — " + result.detail()));
             if (result.passed()) {
                 passed++;
             }
         }
-        message(passed + "/" + results.size() + " checks passed.");
+        message(passed + "/" + (results.size() - skipped) + " checks passed" + (skipped > 0 ? ", " + skipped + " skipped." : "."));
         return passed;
     }
 

@@ -104,6 +104,16 @@ public final class SmeGpuCaps {
         return maxGroupX;
     }
 
+    public static String glVersion() {
+        ensureDetected();
+        return glMajor + "." + glMinor;
+    }
+
+    public static String renderer() {
+        ensureDetected();
+        return renderer;
+    }
+
     public static Tier tier() {
         if (compute && GpuConfig.compute() != GpuConfig.Compute.OFF) return Tier.COMPUTE;
         return Tier.TRANSFORM_FEEDBACK;

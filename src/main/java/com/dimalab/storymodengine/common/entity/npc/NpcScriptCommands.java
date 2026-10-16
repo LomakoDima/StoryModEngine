@@ -3,6 +3,9 @@ package com.dimalab.storymodengine.common.entity.npc;
 import com.dimalab.storymodengine.api.entity.NpcAnimationMode;
 import com.dimalab.storymodengine.api.scripting.annotation.StoryCommand;
 import com.dimalab.storymodengine.common.entity.ModEntities;
+import com.dimalab.storymodengine.common.entity.npc.template.NpcTemplate;
+import com.dimalab.storymodengine.common.entity.npc.template.NpcTemplateApplier;
+import com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.model.ModelDefinition;
 import com.dimalab.storymodengine.common.model.physics.ModelPhysics;
@@ -57,6 +60,12 @@ public final class NpcScriptCommands {
         }
         NpcDefinition definition = NpcDefinitionRegistry.get(templateName);
         if (definition == null) {
+            NpcTemplate json = NpcTemplates.resolve(templateName);
+            if (json != null) {
+                return spawnJsonTemplate(level, json, instanceName, pos, yaw);
+            }
+        }
+        if (definition == null) {
             EngineLog.channel("Npc").warn("npc_spawn: no npc declared under the name '{}'", templateName);
             return null;
         }
@@ -85,6 +94,24 @@ public final class NpcScriptCommands {
             applyAttribute(npc, spec.attributeId(), spec.value(), "npc_spawn");
         }
         npc.setInventorySize(definition.inventorySize());
+        level.addFreshEntity(npc);
+        NpcLookup.register(level, instanceName, npc.getUUID());
+        return npc;
+    }
+
+    public static NpcEntity spawnJsonTemplate(ServerLevel level, NpcTemplate template, String instanceName, Vec3 pos, float yaw) {
+        NpcEntity npc = ModEntities.NPC.get().create(level);
+        if (npc == null) {
+            EngineLog.channel("Npc").error("npc_spawn: '{}': could not create the entity", template.id());
+            return null;
+        }
+        npc.moveTo(pos.x, pos.y, pos.z, yaw, 0f);
+        npc.setYHeadRot(yaw);
+        npc.setYBodyRot(yaw);
+        npc.setTemplateId(template.id());
+        npc.setScriptName(instanceName);
+        npc.setHome(BlockPos.containing(pos));
+        NpcTemplateApplier.apply(npc, true);
         level.addFreshEntity(npc);
         NpcLookup.register(level, instanceName, npc.getUUID());
         return npc;

@@ -15,6 +15,7 @@ import com.dimalab.storymodengine.common.capabilities.Capabilities;
 import com.dimalab.storymodengine.common.entity.npc.NpcEntity;
 import com.dimalab.storymodengine.common.model.attachment.ModelAttachCapabilities;
 import com.dimalab.storymodengine.common.model.attachment.ModelAttachment;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -127,12 +128,21 @@ public class NpcRenderer extends LivingEntityRenderer<NpcEntity, GltfEntityModel
         }
         Matrix4f entityWorld = cullingWorldScratch.identity()
                 .translate((float) entity.getX(), (float) entity.getY(), (float) entity.getZ())
-                .rotateY((float) Math.toRadians(180.0f - entity.yBodyRot));
+                .rotateY((float) Math.toRadians(180.0f - entity.yBodyRot))
+                .scale(entity.npcScale());
         AABB box = instance.worldCullingBox(entityWorld);
         if (box == null) {
             return super.shouldRender(entity, frustum, camX, camY, camZ);
         }
         return frustum.isVisible(box.inflate(0.1D));
+    }
+
+    @Override
+    protected void scale(NpcEntity entity, PoseStack poseStack, float partialTick) {
+        float scale = entity.npcScale();
+        if (scale != 1.0F) {
+            poseStack.scale(scale, scale, scale);
+        }
     }
 
     @Override

@@ -762,10 +762,12 @@ public final class SmeParser {
             }
         }
         expect(TokenType.RBRACE, "'}'");
-        if (model == null) {
+        boolean logicOnly = model == null && !sawPos && skin == null && behavior == null && displayName == null
+                && attributes.isEmpty() && inventorySize == 0;
+        if (!logicOnly && model == null) {
             error(pos, "SME124", "npc '" + name + "' has no 'model'");
         }
-        if (!sawPos) {
+        if (!logicOnly && !sawPos) {
             error(pos, "SME124", "npc '" + name + "' has no 'pos'");
         }
         return new NpcDeclNode(pos, name, tags, model, skin, behavior, displayName, attributes, x, y, z, onInteract, onShiftInteract, inventorySize);

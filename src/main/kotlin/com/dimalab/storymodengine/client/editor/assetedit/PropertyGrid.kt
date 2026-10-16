@@ -29,6 +29,7 @@ import com.dimalab.storymodengine.client.ui.UiTextFilter
 import com.dimalab.storymodengine.client.ui.UiTextOverflow
 import com.dimalab.storymodengine.client.ui.alignItems
 import com.dimalab.storymodengine.client.ui.background
+import com.dimalab.storymodengine.client.ui.border
 import com.dimalab.storymodengine.client.ui.borderRadius
 import com.dimalab.storymodengine.client.ui.fontSize
 import com.dimalab.storymodengine.client.ui.foreground
@@ -97,7 +98,13 @@ private fun PropertyRow(property: AssetProperty, enabled: Boolean, labelWidth: F
     val colors = LocalUiTheme.current.colors
     val editable = enabled && !property.readOnly
     if (property.type == AssetPropertyType.BOOL) {
-        Checkbox(property.get() as? Boolean ?: false, { value -> if (editable) property.set?.invoke(value) }, label = property.label, enabled = editable)
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            OverrideMark(property)
+            Box(modifier = Modifier.grow(1f)) {
+                Checkbox(property.get() as? Boolean ?: false, { value -> if (editable) property.set?.invoke(value) }, label = property.label, enabled = editable)
+            }
+            ResetButton(property, editable)
+        }
         return
     }
     if (property.type == AssetPropertyType.TEXT) {
@@ -108,6 +115,7 @@ private fun PropertyRow(property: AssetProperty, enabled: Boolean, labelWidth: F
         return
     }
     Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+        OverrideMark(property)
         val label = @Composable {
             Text(property.label, modifier = Modifier.width(UiLength.Px(labelWidth)).textStyle(UiTextRole.BODY).textOverflow(UiTextOverflow.ELLIPSIS).foreground(colors.textMuted))
         }
@@ -136,7 +144,27 @@ private fun PropertyRow(property: AssetProperty, enabled: Boolean, labelWidth: F
                 else -> CommitTextField(property.get()?.toString() ?: "", editable) { property.set?.invoke(it) }
             }
         }
+        ResetButton(property, editable)
     }
+}
+
+@Composable
+private fun OverrideMark(property: AssetProperty) {
+    if (property.onReset == null) return
+    val colors = LocalUiTheme.current.colors
+    Box(
+        modifier = Modifier
+            .size(UiLength.Px(3f), UiLength.Px(12f))
+            .borderRadius(1f)
+            .background(if (property.modified) colors.accent else withAlpha(colors.border, 0x30)),
+    )
+}
+
+@Composable
+private fun ResetButton(property: AssetProperty, editable: Boolean) {
+    val reset = property.onReset ?: return
+    if (!property.modified) return
+    ToolbarButton("undo", null, "Вернуть значение шаблона", enabled = editable) { reset() }
 }
 
 fun formatNumber(value: Double, decimals: Int): String =
@@ -218,20 +246,27 @@ private fun MultilineField(value: String, enabled: Boolean, onCommit: (String) -
 fun SaveBar(document: AssetDocument) {
     val colors = LocalUiTheme.current.colors
     if (!document.dirty && !document.saving) return
-    Row(
+    Column(
         modifier = Modifier
             .width(UiLength.Percent(100f))
-            .padding(4f, 3f)
-            .gap(3f)
-            .alignItems(UiAlign.START, UiAlign.CENTER)
+            .padding(5f, 4f)
+            .gap(4f)
             .borderRadius(3f)
-            .background(withAlpha(0xFFF0B84A.toInt(), 0x28)),
+            .background(withAlpha(0xFFF0B84A.toInt(), 0x28))
+            .border(1f, withAlpha(0xFFF0B84A.toInt(), 0x50), 3f),
     ) {
-        Icon(if (document.saving) "refresh" else "warning", 9f, 0xFFF0B84A.toInt())
-        Text(if (document.saving) "Перезагрузка ресурсов…" else "Есть несохранённые изменения", modifier = Modifier.grow(1f).textStyle(UiTextRole.CAPTION).textWrap(true))
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Icon(if (document.saving) "refresh" else "warning", 9f, 0xFFF0B84A.toInt())
+            Text(
+                if (document.saving) "Перезагрузка ресурсов…" else "Есть несохранённые изменения",
+                modifier = Modifier.grow(1f).textStyle(UiTextRole.CAPTION),
+            )
+        }
         if (document.dirty) {
-            Button("Сохранить", { document.save() }, enabled = document.editable, variant = UiButtonVariant.PRIMARY)
-            Button("Откатить", { document.revert() }, variant = UiButtonVariant.GHOST)
+            Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                Button("Сохранить", { document.save() }, enabled = document.editable, variant = UiButtonVariant.PRIMARY, modifier = Modifier.grow(1f))
+                Button("Откатить", { document.revert() }, variant = UiButtonVariant.GHOST)
+            }
         }
     }
     document.saveHint?.takeIf { document.dirty }?.let {

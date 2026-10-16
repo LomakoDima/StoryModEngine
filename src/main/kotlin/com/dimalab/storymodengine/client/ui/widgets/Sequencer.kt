@@ -185,6 +185,7 @@ fun Sequencer(
     inspectorWidth: Float = 156f,
     actions: (@Composable () -> Unit)? = null,
     clipInspector: (@Composable (ClipLane, TrackClip) -> Unit)? = null,
+    inlineInspector: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalUiTheme.current.colors
@@ -265,6 +266,7 @@ fun Sequencer(
                 }
                 ScrollBar(controller, span, visible, laneWidth)
             }
+            if (!inlineInspector) return@Row
             Divider(vertical = true)
             val clip = controller.selectedClip()
             if (clip != null && clipInspector != null) {
@@ -1389,7 +1391,6 @@ private fun scrub(controller: TimelineController, range: Float, span: Float, vis
 @Composable
 private fun Inspector(controller: TimelineController, width: Float) {
     val colors = LocalUiTheme.current.colors
-    val entry = controller.selection.firstOrNull()
     Column(
         modifier = Modifier
             .size(UiLength.Px(width), UiLength.Percent(100f))
@@ -1398,92 +1399,99 @@ private fun Inspector(controller: TimelineController, width: Float) {
             .background(colors.surfaceSunken)
             .scrollable(vertical = true),
     ) {
-        Text("Ключевой кадр", modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY_STRONG, colors.accent))
-        if (entry == null) {
-            Text(
-                "Выберите ключ на дорожке.\n\nCtrl+Tab — кривые, F — вписать, S — сгладить, Ctrl+C/X/V/D — копировать, [ ] — к соседнему ключу.",
-                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
-            )
-            return@Column
-        }
-        val curve = entry.property.curves.getOrNull(entry.channel)
-        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS).alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)) {
-            Text("Канал", modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-            Text(
-                "${entry.property.name} · ${curve?.name.orEmpty()}",
-                modifier = Modifier.grow(1f).textOverflow(UiTextOverflow.ELLIPSIS),
-            )
-        }
-        if (controller.selection.size > 1) {
-            Text("Выбрано ключей: ${controller.selection.size}", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-        }
-        Text("Время", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        SequencerKeyInspector(controller)
+    }
+}
+
+@Composable
+fun SequencerKeyInspector(controller: TimelineController) {
+    val colors = LocalUiTheme.current.colors
+    val entry = controller.selection.firstOrNull()
+    Text("Ключевой кадр", modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY_STRONG, colors.accent))
+    if (entry == null) {
+        Text(
+            "Выберите ключ на дорожке.\n\nCtrl+Tab — кривые, F — вписать, S — сгладить, Ctrl+C/X/V/D — копировать, [ ] — к соседнему ключу.",
+            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+        )
+        return
+    }
+    val curve = entry.property.curves.getOrNull(entry.channel)
+    Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS).alignItems(UiAlign.SPACE_BETWEEN, UiAlign.CENTER)) {
+        Text("Канал", modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        Text(
+            "${entry.property.name} · ${curve?.name.orEmpty()}",
+            modifier = Modifier.grow(1f).textOverflow(UiTextOverflow.ELLIPSIS),
+        )
+    }
+    if (controller.selection.size > 1) {
+        Text("Выбрано ключей: ${controller.selection.size}", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+    }
+    Text("Время", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+    NumberField(
+        entry.key.time.toDouble(),
+        { value -> controller.setKeyTime(entry, value.toFloat()) },
+        min = 0.0,
+        max = controller.workAreaEnd.toDouble(),
+        step = 0.05,
+        decimals = 3,
+        modifier = Modifier.width(UiLength.Percent(100f)),
+    )
+    Text("Значение", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+    if (curve != null && curve.spec.valueOptions.isNotEmpty()) {
+        Dropdown(
+            options = curve.spec.valueOptions,
+            selected = curve.spec.valueOptions.minByOrNull { abs(it.value - entry.key.value) },
+            onSelect = { option -> controller.setKeyValue(entry, option.value) },
+            label = { it.label },
+            modifier = Modifier.width(UiLength.Percent(100f)),
+        )
+    } else {
         NumberField(
-            entry.key.time.toDouble(),
-            { value -> controller.setKeyTime(entry, value.toFloat()) },
-            min = 0.0,
-            max = controller.workAreaEnd.toDouble(),
+            entry.key.value.toDouble(),
+            { value -> controller.setKeyValue(entry, value.toFloat()) },
             step = 0.05,
             decimals = 3,
             modifier = Modifier.width(UiLength.Percent(100f)),
         )
-        Text("Значение", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-        if (curve != null && curve.spec.valueOptions.isNotEmpty()) {
-            Dropdown(
-                options = curve.spec.valueOptions,
-                selected = curve.spec.valueOptions.minByOrNull { abs(it.value - entry.key.value) },
-                onSelect = { option -> controller.setKeyValue(entry, option.value) },
-                label = { it.label },
-                modifier = Modifier.width(UiLength.Percent(100f)),
-            )
-        } else {
-            NumberField(
-                entry.key.value.toDouble(),
-                { value -> controller.setKeyValue(entry, value.toFloat()) },
-                step = 0.05,
-                decimals = 3,
-                modifier = Modifier.width(UiLength.Percent(100f)),
-            )
-            if (curve?.spec?.formatter != null) {
-                Text(curve.spec.format(entry.key.value), modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        if (curve?.spec?.formatter != null) {
+            Text(curve.spec.format(entry.key.value), modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        }
+    }
+    if (curve?.spec?.supportsCurve != false) {
+        Text("Интерполяция", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XXS)) {
+            for (interp in KeyInterpolation.values()) {
+                Pill(interp.title, entry.key.interpolation == interp) {
+                    controller.setInterpolation(controller.selection.toList(), interp)
+                }
             }
         }
-        if (curve?.spec?.supportsCurve != false) {
-            Text("Интерполяция", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        if (entry.key.interpolation == KeyInterpolation.BEZIER) {
+            Text("Направляющие", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
             FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XXS)) {
-                for (interp in KeyInterpolation.values()) {
-                    Pill(interp.title, entry.key.interpolation == interp) {
-                        controller.setInterpolation(controller.selection.toList(), interp)
+                for (mode in HandleMode.values()) {
+                    Pill(mode.title, entry.key.handleMode == mode) {
+                        controller.setHandleMode(controller.selection.toList(), mode)
                     }
                 }
             }
-            if (entry.key.interpolation == KeyInterpolation.BEZIER) {
-                Text("Направляющие", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-                FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XXS)) {
-                    for (mode in HandleMode.values()) {
-                        Pill(mode.title, entry.key.handleMode == mode) {
-                            controller.setHandleMode(controller.selection.toList(), mode)
-                        }
-                    }
-                }
-            }
-            Text("Пресет изинга", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-            Dropdown(
-                options = EasePreset.entries.toList(),
-                selected = null,
-                onSelect = { controller.applyPreset(it) },
-                label = { it.title },
-                placeholder = "Выбрать…",
-                modifier = Modifier.width(UiLength.Percent(100f)),
-            )
         }
-        Button(
-            "Удалить ключ",
-            { controller.removeKeys(controller.selection.toList()) },
-            variant = UiButtonVariant.DANGER,
+        Text("Пресет изинга", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        Dropdown(
+            options = EasePreset.entries.toList(),
+            selected = null,
+            onSelect = { controller.applyPreset(it) },
+            label = { it.title },
+            placeholder = "Выбрать…",
             modifier = Modifier.width(UiLength.Percent(100f)),
         )
     }
+    Button(
+        "Удалить ключ",
+        { controller.removeKeys(controller.selection.toList()) },
+        variant = UiButtonVariant.DANGER,
+        modifier = Modifier.width(UiLength.Percent(100f)),
+    )
 }
 
 @Composable

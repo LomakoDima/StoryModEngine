@@ -37,6 +37,7 @@ public final class EditorWorldHooks {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && EditorViewport.INSTANCE.isOpen() && !CameraPreview.getRendering()) {
             long start = System.nanoTime();
             PropPlacement.INSTANCE.renderGhost(event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
+            com.dimalab.storymodengine.client.editor.viewport.NpcOverlay.render(event.getPoseStack(), event.getCamera().getPosition());
             UiFrameStats.INSTANCE.addWorld(System.nanoTime() - start);
         }
     }

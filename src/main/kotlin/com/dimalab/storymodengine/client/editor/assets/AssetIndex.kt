@@ -40,6 +40,8 @@ enum class AssetKind(val title: String, val icon: String) {
     SCRIPT("Сценарий", "script"),
     CUSTOM_ITEM("Предмет проекта", "item"),
     CREATIVE_TABS("Вкладки креатива", "grid_view"),
+    NPC_TEMPLATE("NPC проекта", "npc"),
+    NPC_INSTANCE("NPC в мире", "npc"),
     OTHER("Файл", "file"),
 }
 
@@ -82,6 +84,7 @@ object AssetIndex {
     const val ALL_KEY = "all"
     const val SCRIPTS_KEY = "scripts"
     const val ITEMS_KEY = "project_items"
+    const val NPCS_KEY = "project_npcs"
     const val CREATIVE_KEY = "creative_tabs"
 
     var snapshot by mutableStateOf<AssetSnapshot?>(null)
@@ -200,6 +203,7 @@ object AssetIndex {
         val scriptsRoot = AssetFolder(SCRIPTS_KEY, "Сценарии", "script")
         val projectItemsRoot = AssetFolder(ITEMS_KEY, "Предметы проекта", "item")
         val creativeRoot = AssetFolder(CREATIVE_KEY, "Вкладки креатива", "grid_view")
+        val npcsRoot = AssetFolder(NPCS_KEY, "NPC проекта", "npc")
         val loadedRecipesRoot = AssetFolder("recipes_loaded", "Рецепты (загруженные)", "grid")
         val itemsRoot = AssetFolder("items", "Предметы", "item")
         val blocksRoot = AssetFolder("blocks", "Блоки", "block")
@@ -307,6 +311,20 @@ object AssetIndex {
             all += itemEntry(file, name, projectItemsRoot)
         }
 
+        val npcFiles = java.util.TreeMap<ResourceLocation, String>(compareBy { it.toString() })
+        for (template in com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.all()) {
+            npcFiles[com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.fileId(template.id())] = template.appearance().displayName().ifBlank { template.id().path }
+        }
+        for (file in com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.listData(com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.FOLDER)) {
+            if (file !in npcFiles) {
+                val templateId = com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.idOfFile(file) ?: continue
+                npcFiles[file] = templateId.path
+            }
+        }
+        for ((file, name) in npcFiles) {
+            all += npcEntry(file, name, npcsRoot)
+        }
+
         val creative = com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument.entry(
             com.dimalab.storymodengine.client.editor.settings.EditorSettings.projectNamespace,
         )
@@ -328,7 +346,7 @@ object AssetIndex {
         applyProjectFolders(filesRoot, folderPaths)
         if (grouped) filesRoot.values.forEach { collapseSequences(it) }
         val allRoot = AssetFolder(ALL_KEY, "Все", "content")
-        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, projectItemsRoot, creativeRoot, scriptsRoot, cutscenesRoot, videosRoot, replaysRoot, recipesRoot, loadedRecipesRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
+        for (root in listOf(modelsRoot, prefabsRoot, vfxRoot, projectItemsRoot, npcsRoot, creativeRoot, scriptsRoot, cutscenesRoot, videosRoot, replaysRoot, recipesRoot, loadedRecipesRoot, structuresRoot, featuresRoot, worldRoot, soundsRoot, itemsRoot, blocksRoot) + filesRoot.values) {
             allRoot.folders[root.name] = root
         }
         val roots = listOf(favoritesRoot, allRoot)
@@ -342,6 +360,15 @@ object AssetIndex {
         val folder = root?.child(itemId.namespace, "folder")
         val entry = AssetEntry(file, AssetKind.CUSTOM_ITEM, AssetSource.RESOURCE_PACK, com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID,
             name, folder?.key ?: "$ITEMS_KEY/${itemId.namespace}")
+        folder?.assets?.add(entry)
+        return entry
+    }
+
+    fun npcEntry(file: ResourceLocation, name: String, root: AssetFolder?): AssetEntry {
+        val templateId = com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.idOfFile(file) ?: file
+        val folder = root?.child(templateId.namespace, "folder")
+        val entry = AssetEntry(file, AssetKind.NPC_TEMPLATE, AssetSource.RESOURCE_PACK, com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID,
+            name, folder?.key ?: "$NPCS_KEY/${templateId.namespace}")
         folder?.assets?.add(entry)
         return entry
     }

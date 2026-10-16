@@ -73,6 +73,9 @@ public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
         float g = ((color >> 8) & 0xFF) / 255f;
         float b = (color & 0xFF) / 255f;
 
+        if ((kind == ActorKind.ZONE || kind == ActorKind.TRIGGER) && entity.propBoolOr("texture", true)) {
+            drawVolume(entity, kind, poseStack, buffers, color, selected);
+        }
         drawShapes(entity, kind, poseStack, buffers.getBuffer(RenderType.lines()), r, g, b, selected ? 1f : 0.8f);
         if (kind == ActorKind.VFX) {
             vfxHelpers(entity, selected, poseStack, buffers.getBuffer(RenderType.lines()), r, g, b);
@@ -152,6 +155,106 @@ public class SmeActorRenderer extends EntityRenderer<SmeActorEntity> {
             case CAMERA -> frustum(entity, poseStack, lines, r, g, b, a);
             case WAYPOINT -> waypointLink(entity, poseStack, lines, r, g, b, a);
         }
+    }
+
+    private void drawVolume(SmeActorEntity entity, ActorKind kind, PoseStack poseStack, MultiBufferSource buffers, int color, boolean selected) {
+        ZoneRegistry.Zone zone = entity.zone();
+        if (zone == null) {
+            return;
+        }
+        VertexConsumer consumer = buffers.getBuffer(RenderType.entityTranslucent(ActorVolumeTextures.texture(kind)));
+        float tiles = ActorVolumeTextures.tilesPerBlock(kind);
+        int alpha = selected ? 255 : 190;
+        Matrix4f matrix = poseStack.last().pose();
+        Matrix3f normal = poseStack.last().normal();
+        if (zone.box() != null) {
+            AABB box = zone.box().move(-entity.getX(), -entity.getY(), -entity.getZ());
+            float x0 = (float) box.minX;
+            float y0 = (float) box.minY;
+            float z0 = (float) box.minZ;
+            float dx = (float) box.getXsize();
+            float dy = (float) box.getYsize();
+            float dz = (float) box.getZsize();
+            face(consumer, matrix, normal, x0, y0, z0, 1, 0, 0, dx, 0, 0, 1, dz, 0, -1, 0, tiles, color, alpha);
+            face(consumer, matrix, normal, x0, y0 + dy, z0, 1, 0, 0, dx, 0, 0, 1, dz, 0, 1, 0, tiles, color, alpha);
+            face(consumer, matrix, normal, x0, y0, z0, 1, 0, 0, dx, 0, 1, 0, dy, 0, 0, -1, tiles, color, alpha);
+            face(consumer, matrix, normal, x0, y0, z0 + dz, 1, 0, 0, dx, 0, 1, 0, dy, 0, 0, 1, tiles, color, alpha);
+            face(consumer, matrix, normal, x0, y0, z0, 0, 0, 1, dz, 0, 1, 0, dy, -1, 0, 0, tiles, color, alpha);
+            face(consumer, matrix, normal, x0 + dx, y0, z0, 0, 0, 1, dz, 0, 1, 0, dy, 1, 0, 0, tiles, color, alpha);
+        } else {
+            sphere(consumer, matrix, normal, (float) zone.radius(), tiles, color, alpha);
+        }
+    }
+
+    private static void face(VertexConsumer consumer, Matrix4f matrix, Matrix3f normal,
+                             float ox, float oy, float oz,
+                             float ux, float uy, float uz, float uLength,
+                             float vx, float vy, float vz, float vLength,
+                             float nx, float ny, float nz, float tiles, int color, int alpha) {
+        float border = Math.min(0.35f, Math.min(uLength, vLength) / 3f);
+        float[] us = {0f, border, uLength - border, uLength};
+        float[] vs = {0f, border, vLength - border, vLength};
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                float u0 = us[i];
+                float u1 = us[i + 1];
+                float v0 = vs[j];
+                float v1 = vs[j + 1];
+                if (u1 - u0 <= 1.0e-4f || v1 - v0 <= 1.0e-4f) {
+                    continue;
+                }
+                volumeVertex(consumer, matrix, normal, ox, oy, oz, ux, uy, uz, vx, vy, vz, u0, v0, i, j, nx, ny, nz, tiles, color, alpha);
+                volumeVertex(consumer, matrix, normal, ox, oy, oz, ux, uy, uz, vx, vy, vz, u1, v0, i + 1, j, nx, ny, nz, tiles, color, alpha);
+                volumeVertex(consumer, matrix, normal, ox, oy, oz, ux, uy, uz, vx, vy, vz, u1, v1, i + 1, j + 1, nx, ny, nz, tiles, color, alpha);
+                volumeVertex(consumer, matrix, normal, ox, oy, oz, ux, uy, uz, vx, vy, vz, u0, v1, i, j + 1, nx, ny, nz, tiles, color, alpha);
+            }
+        }
+    }
+
+    private static void volumeVertex(VertexConsumer consumer, Matrix4f matrix, Matrix3f normal,
+                                     float ox, float oy, float oz, float ux, float uy, float uz, float vx, float vy, float vz,
+                                     float u, float v, int ui, int vi, float nx, float ny, float nz, float tiles, int color, int alpha) {
+        boolean edge = ui == 0 || ui == 3 || vi == 0 || vi == 3;
+        int a = edge ? alpha : Math.round(alpha * 0.45f);
+        consumer.vertex(matrix, ox + ux * u + vx * v, oy + uy * u + vy * v, oz + uz * u + vz * v)
+                .color((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, a)
+                .uv(u * tiles, v * tiles)
+                .overlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                .uv2(LightTexture.FULL_BRIGHT)
+                .normal(normal, nx, ny, nz)
+                .endVertex();
+    }
+
+    private static void sphere(VertexConsumer consumer, Matrix4f matrix, Matrix3f normal, float radius, float tiles, int color, int alpha) {
+        int stacks = 16;
+        int slices = 32;
+        int a = Math.round(alpha * 0.6f);
+        for (int i = 0; i < stacks; i++) {
+            double t0 = Math.PI * i / stacks;
+            double t1 = Math.PI * (i + 1) / stacks;
+            for (int j = 0; j < slices; j++) {
+                double p0 = Math.PI * 2.0 * j / slices;
+                double p1 = Math.PI * 2.0 * (j + 1) / slices;
+                sphereVertex(consumer, matrix, normal, radius, t0, p0, tiles, color, a);
+                sphereVertex(consumer, matrix, normal, radius, t0, p1, tiles, color, a);
+                sphereVertex(consumer, matrix, normal, radius, t1, p1, tiles, color, a);
+                sphereVertex(consumer, matrix, normal, radius, t1, p0, tiles, color, a);
+            }
+        }
+    }
+
+    private static void sphereVertex(VertexConsumer consumer, Matrix4f matrix, Matrix3f normal, float radius, double theta, double phi,
+                                     float tiles, int color, int alpha) {
+        float nx = (float) (Math.sin(theta) * Math.cos(phi));
+        float ny = (float) Math.cos(theta);
+        float nz = (float) (Math.sin(theta) * Math.sin(phi));
+        consumer.vertex(matrix, nx * radius, ny * radius, nz * radius)
+                .color((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, alpha)
+                .uv((float) (phi * radius * tiles), (float) (theta * radius * tiles))
+                .overlayCoords(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                .uv2(LightTexture.FULL_BRIGHT)
+                .normal(normal, nx, ny, nz)
+                .endVertex();
     }
 
     private void vfxHelpers(SmeActorEntity entity, boolean selected, PoseStack poseStack, VertexConsumer lines, float r, float g, float b) {

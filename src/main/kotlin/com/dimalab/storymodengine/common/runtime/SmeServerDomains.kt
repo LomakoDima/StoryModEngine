@@ -270,6 +270,38 @@ object ItemDomain : SmeReloadDomain {
     }
 }
 
+@com.dimalab.storymodengine.api.runtime.SmeRuntimeDomain
+object NpcTemplateDomain : SmeReloadDomain {
+
+    override val id = "npc_template"
+    override val title = "Шаблоны NPC"
+    override val side = SmeSide.SERVER
+
+    override fun accepts(change: SmeChange): Boolean =
+        change.packType == PackType.SERVER_DATA &&
+            com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.idOfFile(change.id) != null
+
+    override fun apply(change: SmeChange): SmeApply {
+        val templateId = com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.idOfFile(change.id) ?: return SmeApply.NOT_MINE
+        if (change.deleted) {
+            com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.remove(templateId)
+            com.dimalab.storymodengine.common.entity.npc.NpcTemplateSync.broadcast()
+            return SmeApply.APPLIED
+        }
+        val json = readJson(change) ?: return SmeApply.FAILED
+        val template = try {
+            com.dimalab.storymodengine.common.entity.npc.template.NpcTemplate.parse(templateId, json)
+        } catch (e: Exception) {
+            EngineLog.channel("Runtime").warn("Шаблон NPC {} не разобран: {}", templateId, e.toString())
+            return SmeApply.FAILED
+        }
+        com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.put(template)
+        com.dimalab.storymodengine.common.entity.npc.template.NpcTemplateApplier.refreshAll(templateId)
+        com.dimalab.storymodengine.common.entity.npc.NpcTemplateSync.broadcast()
+        return SmeApply.APPLIED
+    }
+}
+
 private fun readJson(change: SmeChange): JsonObject? {
     (change.payload as? JsonObject)?.let { return it }
     val path = change.path ?: return null

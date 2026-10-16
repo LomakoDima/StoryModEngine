@@ -53,7 +53,13 @@ fun DetailsPanel() {
             if (now - last < 100_000_000L) continue
             last = now
             revision++
+            com.dimalab.storymodengine.client.editor.cutscene.SequencerDetails.observe()
         }
+    }
+
+    if (com.dimalab.storymodengine.client.editor.cutscene.SequencerDetails.ownsDetails) {
+        com.dimalab.storymodengine.client.editor.cutscene.SequencerDetailsPanel()
+        return
     }
 
     val selection = remember(revision, EditorSelection.ids) {
@@ -61,6 +67,7 @@ fun DetailsPanel() {
     }
 
     Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f))) {
+        com.dimalab.storymodengine.client.editor.cutscene.SequencerDetailsHint()
         if (selection.isEmpty()) {
             EmptyState(
                 "Ничего не выбрано",

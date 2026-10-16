@@ -15,6 +15,26 @@ public final class SmeNpcCompiler {
     private SmeNpcCompiler() {
     }
 
+    public static boolean isLogicOnly(NpcDeclNode node) {
+        return node.model() == null && node.skin() == null && node.behavior() == null && node.displayName() == null
+                && node.attributes().isEmpty() && node.inventorySize() == 0 && node.x() == 0 && node.y() == 0 && node.z() == 0;
+    }
+
+    public static void compileLogic(NpcDeclNode node, CompileContext ctx) {
+        ResourceLocation onInteract = null;
+        if (!node.onInteract().isEmpty()) {
+            onInteract = new ResourceLocation("storymodengine", "npc_logic/" + sanitize(node.name()));
+            FlowRegistry.register(onInteract, new SequenceCompiler(ctx).compile(node.onInteract()));
+        }
+        ResourceLocation onShift = null;
+        if (!node.onShiftInteract().isEmpty()) {
+            onShift = new ResourceLocation("storymodengine", "npc_logic/" + sanitize(node.name()) + "_shift");
+            FlowRegistry.register(onShift, new SequenceCompiler(ctx).compile(node.onShiftInteract()));
+        }
+        com.dimalab.storymodengine.common.entity.npc.template.NpcLogicRegistry.register(node.name(),
+                new com.dimalab.storymodengine.common.entity.npc.template.NpcLogicRegistry.Logic(onInteract, onShift));
+    }
+
     public static NpcDefinition compile(NpcDeclNode node, CompileContext ctx) {
         ResourceLocation onInteractFlowId = null;
         if (!node.onInteract().isEmpty()) {

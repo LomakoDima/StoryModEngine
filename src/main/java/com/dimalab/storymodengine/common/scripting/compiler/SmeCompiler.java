@@ -39,6 +39,8 @@ public final class SmeCompiler {
             } else if (decl instanceof SequenceDeclNode s && s.id() != null) {
                 var flow = new SequenceCompiler(ctx).compile(s.body());
                 FlowRegistry.register(ScriptingRegistryFacade.storyId(s.id()), flow);
+            } else if (decl instanceof NpcDeclNode n && SmeNpcCompiler.isLogicOnly(n)) {
+                SmeNpcCompiler.compileLogic(n, ctx);
             } else if (decl instanceof NpcDeclNode n) {
                 NpcDefinitionRegistry.register(SmeNpcCompiler.compile(n, ctx));
             } else if (decl instanceof ShopDeclNode s) {

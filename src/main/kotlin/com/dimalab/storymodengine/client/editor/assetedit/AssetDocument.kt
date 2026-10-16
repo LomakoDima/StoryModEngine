@@ -31,6 +31,8 @@ class AssetProperty(
     val choiceLabel: (String) -> String = { it },
     val compact: Boolean = false,
     val hint: String? = null,
+    val modified: Boolean = false,
+    val onReset: (() -> Unit)? = null,
 ) {
     val readOnly: Boolean get() = set == null
 }
@@ -178,6 +180,8 @@ object AssetDocuments {
         AssetKind.SCRIPT -> com.dimalab.storymodengine.client.editor.assetedit.docs.ScriptDocument(entry)
         AssetKind.CUSTOM_ITEM -> com.dimalab.storymodengine.client.editor.assetedit.docs.ItemDocument(entry)
         AssetKind.CREATIVE_TABS -> com.dimalab.storymodengine.client.editor.assetedit.docs.CreativeTabsDocument(entry)
+        AssetKind.NPC_TEMPLATE -> com.dimalab.storymodengine.client.editor.assetedit.docs.NpcTemplateDocument(entry)
+        AssetKind.NPC_INSTANCE -> com.dimalab.storymodengine.client.editor.assetedit.docs.NpcInstanceDocument(entry)
         AssetKind.ITEM, AssetKind.BLOCK -> ItemBlockDocument(entry)
         else -> TextDocument(entry)
     }

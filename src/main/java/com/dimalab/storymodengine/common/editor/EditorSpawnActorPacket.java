@@ -67,10 +67,14 @@ public record EditorSpawnActorPacket(String category, String preset, CompoundTag
 
     private Entity spawnNpc(ServerLevel level, Vec3 position) {
         if (!preset.isEmpty()) {
-            String instance = preset;
+            com.dimalab.storymodengine.common.entity.npc.template.NpcTemplate json =
+                    com.dimalab.storymodengine.common.entity.npc.NpcDefinitionRegistry.get(preset) == null
+                            ? com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.resolve(preset) : null;
+            String base = json == null ? preset : json.id().getPath().substring(json.id().getPath().lastIndexOf('/') + 1);
+            String instance = base;
             int index = 2;
             while (NpcLookup.resolve(level, instance) != null) {
-                instance = preset + "_" + index;
+                instance = base + "_" + index;
                 index++;
             }
             return NpcScriptCommands.spawnTemplateAt(level, preset, instance, position, yaw);

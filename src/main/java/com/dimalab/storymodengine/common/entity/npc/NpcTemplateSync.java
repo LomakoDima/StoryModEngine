@@ -38,6 +38,17 @@ public final class NpcTemplateSync {
                     definition.skin() == null ? "" : definition.skin(),
                     definition.displayName()));
         }
+        for (com.dimalab.storymodengine.common.entity.npc.template.NpcTemplate template
+                : com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.all()) {
+            if (NpcDefinitionRegistry.get(template.id().toString()) != null) {
+                continue;
+            }
+            templates.add(new NpcTemplateSnapshot(
+                    template.id().toString(),
+                    template.appearance().model(),
+                    template.appearance().skin(),
+                    template.appearance().displayName()));
+        }
         return new NpcTemplatesPacket(templates);
     }
 }

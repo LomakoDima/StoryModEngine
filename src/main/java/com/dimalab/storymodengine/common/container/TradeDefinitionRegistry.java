@@ -22,4 +22,8 @@ public final class TradeDefinitionRegistry {
     public static TradeDefinition get(String name) {
         return DEFINITIONS.get(name);
     }
+
+    public static java.util.Set<String> names() {
+        return java.util.Set.copyOf(DEFINITIONS.keySet());
+    }
 }

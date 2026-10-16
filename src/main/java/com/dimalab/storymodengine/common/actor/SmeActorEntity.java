@@ -112,6 +112,11 @@ public class SmeActorEntity extends Entity {
         return this.entityData.get(PROPS).getBoolean(key);
     }
 
+    public boolean propBoolOr(String key, boolean fallback) {
+        CompoundTag props = this.entityData.get(PROPS);
+        return props.contains(key) ? props.getBoolean(key) : fallback;
+    }
+
     public String propString(String key) {
         return this.entityData.get(PROPS).getString(key);
     }

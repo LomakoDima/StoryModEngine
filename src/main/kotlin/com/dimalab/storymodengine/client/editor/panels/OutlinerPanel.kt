@@ -436,6 +436,20 @@ private fun UiMenuBuilder.entityMenu(entity: Entity) {
     val suffix = if (many) " (${group.size})" else ""
     item("Фокус", shortcut = "F") { EditorCamera.focus(entity) }
     if (!many) item("Переименовать", shortcut = "F2") { OutlinerState.renamingId = entity.id }
+    if (!many && entity is com.dimalab.storymodengine.common.entity.npc.NpcEntity) {
+        separator()
+        item("Открыть в NPC-редакторе", image = "npc") {
+            com.dimalab.storymodengine.client.editor.assetedit.docs.NpcInstanceDocument.open(entity)
+        }
+        val template = entity.templateId()
+        item("Открыть шаблон", image = "npc", enabled = template != null) {
+            template?.let {
+                com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.openEditor(
+                    com.dimalab.storymodengine.client.editor.assetedit.docs.NpcTemplateDocument.entry(it),
+                )
+            }
+        }
+    }
     separator()
     item("Копировать$suffix", shortcut = "Ctrl+C") { EditorClipboard.copy(group) }
     item("Вырезать$suffix", shortcut = "Ctrl+X") { EditorClipboard.cut(group) }

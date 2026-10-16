@@ -98,7 +98,16 @@ public final class ModelSelfTest {
     private ModelSelfTest() {
     }
 
-    public record Result(String name, boolean passed, String detail) {
+    public record Result(String name, boolean passed, String detail, boolean skipped) {
+        public Result(String name, boolean passed, String detail) {
+            this(name, passed, detail, false);
+        }
+    }
+
+    private static final String SKIP = "skip:";
+
+    private static String skip(String reason) {
+        return SKIP + reason;
     }
 
     public static List<Result> runAll() {
@@ -194,6 +203,7 @@ public final class ModelSelfTest {
     private static Result run(String name, java.util.function.Supplier<String> check) {
         try {
             String failure = check.get();
+            if (failure != null && failure.startsWith(SKIP)) return new Result(name, true, failure.substring(SKIP.length()), true);
             return failure == null ? new Result(name, true, "ok") : new Result(name, false, failure);
         } catch (Exception e) {
             return new Result(name, false, e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -946,6 +956,7 @@ public final class ModelSelfTest {
     }
 
     private static String testIrisCompatFailsSafeWhenAbsent() {
+        if (IrisCompat.isLoaded()) return skip("Iris/Oculus is installed");
         boolean active = IrisCompat.isShaderPackActive();
         if (active) {
             return "expected isShaderPackActive() to be false with no Iris/Oculus on the classpath, got true";
@@ -1089,6 +1100,7 @@ public final class ModelSelfTest {
     }
 
     private static String testInstancedSubmissionCombinesNodeAndPose() {
+        if (IrisCompat.isShaderPackActive()) return skip("a shader pack routes PIPELINE models through BATCHING");
         Vector3f nodeTranslation = new Vector3f(2f, 0f, 0f);
         float[] positions = {0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f};
         VertexData vertices = new VertexData(positions, new float[0], new float[0], new float[0], new float[0], new int[0], new float[0], 3);

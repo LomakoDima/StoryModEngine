@@ -21,7 +21,7 @@ fun Dialog(
     onConfirm: () -> Unit,
     title: String,
     confirmText: String = "OK",
-    cancelText: String = "Отмена",
+    cancelText: String? = "Отмена",
     danger: Boolean = false,
     size: UiDialogSize = UiDialogSize.SMALL,
     id: String? = null,
@@ -93,7 +93,7 @@ fun Dialog(
                         .gap(UiSpacing.SM)
                         .alignItems(UiAlign.END, UiAlign.CENTER),
                 ) {
-                    Button(cancelText, onClick = onDismiss, enabled = open, variant = UiButtonVariant.GHOST)
+                    if (cancelText != null) Button(cancelText, onClick = onDismiss, enabled = open, variant = UiButtonVariant.GHOST)
                     Button(
                         confirmText,
                         onClick = onConfirm,

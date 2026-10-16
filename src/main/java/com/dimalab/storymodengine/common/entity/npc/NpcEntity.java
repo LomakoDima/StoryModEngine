@@ -9,6 +9,18 @@ import com.dimalab.storymodengine.common.entity.ai.NpcPlaceBlockGoal;
 import com.dimalab.storymodengine.common.entity.ai.NpcFollowGoal;
 import com.dimalab.storymodengine.common.entity.ai.NpcMeleeAttackGoal;
 import com.dimalab.storymodengine.common.entity.ai.NpcRandomStrollGoal;
+import com.dimalab.storymodengine.common.entity.ai.NpcPatrolGoal;
+import com.dimalab.storymodengine.common.entity.npc.template.NpcTemplate;
+import com.dimalab.storymodengine.common.entity.npc.template.NpcTemplateApplier;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import com.dimalab.storymodengine.common.entity.ai.SmoothGroundNavigation;
 import com.dimalab.storymodengine.common.entity.ai.SmoothLookControl;
 import com.dimalab.storymodengine.common.entity.ai.SmoothMoveControl;
@@ -85,6 +97,14 @@ public class NpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> IS_BREAKING_BLOCK =
             SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> TEMPLATE =
+            SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Float> SCALE =
+            SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<String> OVERRIDES =
+            SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<java.util.Optional<BlockPos>> HOME =
+            SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
 
     private static final float DOORWAY_SAFE_HEIGHT = 1.99F;
     private static final float MAX_HEIGHT = 4.0F;
@@ -135,6 +155,112 @@ public class NpcEntity extends PathfinderMob {
         this.entityData.define(ANIMATION_MODE, NpcAnimationMode.LOOP.ordinal());
         this.entityData.define(HAS_TARGET, false);
         this.entityData.define(IS_BREAKING_BLOCK, false);
+        this.entityData.define(TEMPLATE, "");
+        this.entityData.define(SCALE, 1F);
+        this.entityData.define(OVERRIDES, "");
+        this.entityData.define(HOME, java.util.Optional.empty());
+    }
+
+    private String overridesRaw = "";
+    private JsonObject overridesCache = new JsonObject();
+    @Nullable
+    private NpcTemplate.Behavior behaviorConfig;
+    @Nullable
+    private NpcTemplate effectiveTemplate;
+    private String appliedEquipment = "";
+    private Set<String> appliedAttributes = new LinkedHashSet<>();
+
+    @Nullable
+    public ResourceLocation templateId() {
+        String raw = this.entityData.get(TEMPLATE);
+        return raw.isEmpty() ? null : ResourceLocation.tryParse(raw);
+    }
+
+    public void setTemplateId(@Nullable ResourceLocation id) {
+        this.entityData.set(TEMPLATE, id == null ? "" : id.toString());
+    }
+
+    public JsonObject overrides() {
+        String raw = this.entityData.get(OVERRIDES);
+        if (!raw.equals(overridesRaw)) {
+            overridesRaw = raw;
+            overridesCache = parseOverrides(raw);
+        }
+        return overridesCache;
+    }
+
+    public void setOverrides(@Nullable JsonObject overrides) {
+        this.entityData.set(OVERRIDES, overrides == null || overrides.size() == 0 ? "" : overrides.toString());
+    }
+
+    private static JsonObject parseOverrides(String raw) {
+        if (raw.isEmpty()) {
+            return new JsonObject();
+        }
+        try {
+            return JsonParser.parseString(raw).getAsJsonObject();
+        } catch (Exception e) {
+            return new JsonObject();
+        }
+    }
+
+    public float npcScale() {
+        return this.entityData.get(SCALE);
+    }
+
+    public void setNpcScale(float scale) {
+        this.entityData.set(SCALE, Float.isFinite(scale) ? Math.max(0.1F, Math.min(scale, 8F)) : 1F);
+    }
+
+    public boolean hasHome() {
+        return this.entityData.get(HOME).isPresent();
+    }
+
+    public BlockPos home() {
+        return this.entityData.get(HOME).orElse(blockPosition());
+    }
+
+    public void setHome(@Nullable BlockPos home) {
+        this.entityData.set(HOME, java.util.Optional.ofNullable(home));
+    }
+
+    @Nullable
+    public NpcTemplate effectiveTemplate() {
+        return effectiveTemplate;
+    }
+
+    public void setEffectiveTemplate(@Nullable NpcTemplate template) {
+        this.effectiveTemplate = template;
+    }
+
+    @Nullable
+    public NpcTemplate.Behavior behaviorConfig() {
+        return behaviorConfig;
+    }
+
+    public void setBehaviorConfig(NpcBehavior mode, @Nullable NpcTemplate.Behavior config) {
+        this.behaviorConfig = config;
+        if (behavior() != mode) {
+            setBehavior(mode);
+        } else {
+            applyBehavior();
+        }
+    }
+
+    public String appliedEquipment() {
+        return appliedEquipment;
+    }
+
+    public void setAppliedEquipment(String json) {
+        this.appliedEquipment = json == null ? "" : json;
+    }
+
+    public Set<String> appliedAttributes() {
+        return Set.copyOf(appliedAttributes);
+    }
+
+    public void setAppliedAttributes(Set<String> ids) {
+        this.appliedAttributes = new LinkedHashSet<>(ids);
     }
 
     public boolean hasTarget() {
@@ -522,7 +648,7 @@ public class NpcEntity extends PathfinderMob {
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
-        if (MODEL.equals(key) || BODY_WIDTH.equals(key)) {
+        if (MODEL.equals(key) || BODY_WIDTH.equals(key) || SCALE.equals(key)) {
             refreshModelDimensions();
         } else if (BEHAVIOR.equals(key)) {
             applyBehavior();
@@ -556,7 +682,8 @@ public class NpcEntity extends PathfinderMob {
 
     @Override
     public EntityDimensions getDimensions(Pose pose) {
-        return dimensions;
+        float scale = npcScale();
+        return scale == 1F ? dimensions : dimensions.scale(scale);
     }
 
     @Override
@@ -585,11 +712,48 @@ public class NpcEntity extends PathfinderMob {
             this.goalSelector.addGoal(1, new NpcMeleeAttackGoal(this, 1.0D, false));
         }
 
-        if (behavior != NpcBehavior.STATIONARY) {
-            this.goalSelector.addGoal(5, new NpcRandomStrollGoal(this, 1.0D));
+        NpcTemplate.Behavior config = behaviorConfig;
+        if (config == null) {
+            if (behavior != NpcBehavior.STATIONARY) {
+                this.goalSelector.addGoal(5, new NpcRandomStrollGoal(this, 1.0D));
+            }
+            this.goalSelector.addGoal(6, new NpcLookAtGoal(this, LOOK_RANGE));
+            this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+            return;
         }
-        this.goalSelector.addGoal(6, new NpcLookAtGoal(this, LOOK_RANGE));
-        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+
+        if (config.attackMonsters().enabled()) {
+            double range = config.attackMonsters().range();
+            this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, Monster.class, 10, true, false,
+                    target -> target.distanceToSqr(this) <= range * range));
+            if (behavior == NpcBehavior.STATIONARY) {
+                this.goalSelector.addGoal(1, new NpcMeleeAttackGoal(this, 1.0D, false));
+            }
+        }
+        if (config.stayHome().enabled() && hasHome()) {
+            restrictTo(home(), (int) Math.ceil(config.stayHome().radius()));
+            this.goalSelector.addGoal(4, new MoveTowardsRestrictionGoal(this, 1.0D));
+        } else if (config.wander().radius() > 0F && hasHome()) {
+            restrictTo(home(), (int) Math.ceil(config.wander().radius()));
+        } else {
+            clearRestriction();
+        }
+        if (config.patrol().enabled() && !config.patrol().points().isEmpty()) {
+            this.goalSelector.addGoal(4, new NpcPatrolGoal(this, config.patrol()));
+        }
+        if (config.wander().enabled() && behavior != NpcBehavior.STATIONARY) {
+            this.goalSelector.addGoal(5, new NpcRandomStrollGoal(this, config.wander().speed()));
+        }
+        if (config.pickupLoot().enabled()) {
+            setCollectFilter(config.pickupLoot().item().isBlank() ? "" : config.pickupLoot().item());
+            setCollectRadius(config.pickupLoot().radius());
+            setCanPickUpLoot(true);
+            this.goalSelector.addGoal(3, new NpcCollectItemsGoal(this));
+        }
+        if (config.lookAtPlayer().enabled()) {
+            this.goalSelector.addGoal(6, new NpcLookAtGoal(this, config.lookAtPlayer().range()));
+            this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+        }
     }
 
     public void ensureFollowGoal() {
@@ -646,6 +810,10 @@ public class NpcEntity extends PathfinderMob {
                     return InteractionResult.sidedSuccess(false);
                 }
             }
+        }
+        if (!level().isClientSide && player instanceof ServerPlayer serverPlayer && effectiveTemplate != null
+                && NpcTemplateApplier.interact(this, serverPlayer, player.isShiftKeyDown())) {
+            return InteractionResult.sidedSuccess(false);
         }
         return super.mobInteract(player, hand);
     }
@@ -711,6 +879,21 @@ public class NpcEntity extends PathfinderMob {
         CompoundTag uses = new CompoundTag();
         tradeUses.forEach(uses::putIntArray);
         tag.put("TradeUses", uses);
+        tag.putString("ScriptName", scriptName());
+        tag.putString("Template", this.entityData.get(TEMPLATE));
+        if (!this.entityData.get(OVERRIDES).isEmpty()) {
+            tag.putString("Overrides", this.entityData.get(OVERRIDES));
+        }
+        if (hasHome()) {
+            tag.putLong("Home", home().asLong());
+        }
+        tag.putFloat("Scale", npcScale());
+        tag.putString("AppliedEquipment", appliedEquipment);
+        ListTag attributes = new ListTag();
+        for (String id : appliedAttributes) {
+            attributes.add(StringTag.valueOf(id));
+        }
+        tag.put("AppliedAttributes", attributes);
     }
 
     @Override
@@ -742,6 +925,27 @@ public class NpcEntity extends PathfinderMob {
         CompoundTag uses = tag.getCompound("TradeUses");
         for (String trade : uses.getAllKeys()) {
             tradeUses.put(trade, uses.getIntArray(trade));
+        }
+        if (tag.contains("ScriptName") && scriptName().isEmpty()) {
+            setScriptName(tag.getString("ScriptName"));
+        }
+        if (tag.contains("Scale")) {
+            setNpcScale(tag.getFloat("Scale"));
+        }
+        if (tag.contains("Home")) {
+            setHome(BlockPos.of(tag.getLong("Home")));
+        }
+        setOverrides(parseOverrides(tag.getString("Overrides")));
+        appliedEquipment = tag.getString("AppliedEquipment");
+        appliedAttributes = new LinkedHashSet<>();
+        for (Tag entry : tag.getList("AppliedAttributes", Tag.TAG_STRING)) {
+            appliedAttributes.add(entry.getAsString());
+        }
+        if (tag.contains("Template")) {
+            this.entityData.set(TEMPLATE, tag.getString("Template"));
+        }
+        if (!level().isClientSide && templateId() != null) {
+            NpcTemplateApplier.apply(this, false);
         }
     }
 

@@ -32,6 +32,10 @@ public final class IrisCompat {
     private IrisCompat() {
     }
 
+    public static boolean isLoaded() {
+        return GET_INSTANCE != null;
+    }
+
     public static boolean isShaderPackActive() {
         if (GET_INSTANCE == null) {
             return false;

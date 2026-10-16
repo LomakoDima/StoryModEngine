@@ -259,6 +259,19 @@ object EditorLayout {
 
     fun openPanel(panelId: String) = openTab(DockTabs.panel(panelId))
 
+    fun reveal(panelId: String) {
+        val tabId = DockTabs.panel(panelId)
+        val group = groupOf(tabId)
+        if (group == null) {
+            openTab(tabId)
+            return
+        }
+        if (group.active == tabId && !group.collapsed) return
+        group.active = tabId
+        group.collapsed = false
+        touched()
+    }
+
     fun closePanel(panelId: String) = closeTab(DockTabs.panel(panelId))
 
     fun togglePanel(panelId: String) = toggle(DockTabs.panel(panelId))

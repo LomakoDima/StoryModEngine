@@ -5,6 +5,8 @@ import com.dimalab.storymodengine.client.ui.Button
 import com.dimalab.storymodengine.client.ui.UiTheme
 import com.dimalab.storymodengine.client.ui.UiThemeProvider
 import com.dimalab.storymodengine.client.ui.Icon
+import com.dimalab.storymodengine.client.ui.position
+import com.dimalab.storymodengine.client.ui.rotate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -271,7 +273,10 @@ private fun EditorMenuBar() {
                     .onEnter { if (openMenu >= 0 && openMenu != index) openMenu = index }
                     .onClick { openMenu = if (open) -1 else index },
             ) {
-                Text(menu.title, modifier = Modifier.textWrap(false))
+                Row(modifier = Modifier.gap(5f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                    Text(menu.title, modifier = Modifier.textWrap(false))
+                    MenuChevron(open, if (open) colors.text else colors.textMuted)
+                }
             }
         }
         Box(modifier = Modifier.grow(1f))
@@ -321,6 +326,16 @@ private fun EditorMenuBar() {
             onDismiss = { openMenu = -1 },
             menu = menu { current.entries.forEach { addEntry(it) } },
         )
+    }
+}
+
+@Composable
+private fun MenuChevron(open: Boolean, color: Int) {
+    val turn by com.dimalab.storymodengine.client.ui.animateFloatAsState(if (open) 180f else 0f, durationMillis = LocalUiTheme.current.transitionMillis)
+    Box(modifier = Modifier.size(UiLength.Px(8f), UiLength.Px(5f)).rotate(turn)) {
+        val bar = Modifier.background(color).borderRadius(0.75f)
+        Box(modifier = bar.size(UiLength.Px(1.5f), UiLength.Px(5.9f)).position(1.5f, -0.7f).rotate(-45f))
+        Box(modifier = bar.size(UiLength.Px(1.5f), UiLength.Px(5.9f)).position(5f, -0.7f).rotate(45f))
     }
 }
 
@@ -564,16 +579,12 @@ private fun EditorDialogs() {
         open = kind == EditorDialogKind.ABOUT,
         onDismiss = { EditorSession.dialog = null },
         onConfirm = { EditorSession.dialog = null },
-        title = "О StoryModEngine",
-        cancelText = "Закрыть",
-        size = UiDialogSize.MEDIUM,
+        title = "О программе",
+        confirmText = "Закрыть",
+        cancelText = null,
+        size = UiDialogSize.LARGE,
     ) {
-        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
-            val version = ModList.get().getModContainerById("storymodengine").map { it.modInfo.version.toString() }.orElse("?")
-            Text("StoryModEngine $version", modifier = Modifier.fontStyle(bold = true))
-            Text("Движок для историй в Minecraft 1.20.1 (Forge): NPC, диалоги, квесты, катсцены, модели glTF и UI-фреймворк.", modifier = Modifier.foreground(colors.textMuted))
-            Text("Редактор: меню, палитра команд, док-панели, консоль, браузер контента, размещение пропов, гизмо и свободная камера.", modifier = Modifier.foreground(colors.textMuted))
-        }
+        AboutPanel()
     }
     val content = com.dimalab.storymodengine.client.editor.assets.ContentCreation
     Dialog(
@@ -850,6 +861,56 @@ private fun EditorDialogs() {
             )
             Text(
                 "id: ${items.sanitizeNamespace(items.namespace)}:${items.sanitize(items.fileName.ifBlank { items.displayName })}. Новый предмет появится в игре после перезапуска; свойства, вид и логика потом меняются сразу.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    val npcs = com.dimalab.storymodengine.client.editor.assets.NpcCreation
+    Dialog(
+        open = npcs.dialogOpen,
+        onDismiss = { npcs.dialogOpen = false },
+        onConfirm = { npcs.create() },
+        title = "Новый NPC",
+        confirmText = "Создать",
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                npcs.displayName,
+                { npcs.displayName = it },
+                placeholder = "Имя в игре, например «Стражник Олег»",
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            TextField(
+                npcs.fileName,
+                { npcs.fileName = it },
+                placeholder = "id латиницей, например guard",
+                onSubmit = { npcs.create() },
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            Text("Заготовка", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            FlowRow(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS)) {
+                for (preset in com.dimalab.storymodengine.client.editor.assets.NpcPreset.entries) {
+                    TileButton(
+                        title = preset.title,
+                        icon = preset.icon,
+                        selected = npcs.preset == preset,
+                        onClick = { npcs.preset = preset },
+                    )
+                }
+            }
+            Text(npcs.preset.hint, modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            Text("Пространство имён", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            TextField(
+                npcs.namespace,
+                { npcs.namespace = it },
+                placeholder = "storymodengine",
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+            Text(
+                "Шаблон: data/${com.dimalab.storymodengine.client.editor.assets.ItemCreation.sanitizeNamespace(npcs.namespace)}/storymodengine/npcs/" +
+                    "${com.dimalab.storymodengine.client.editor.assets.ItemCreation.sanitize(npcs.fileName.ifBlank { npcs.displayName })}.json. " +
+                    "Поставить в мир — через «Разместить» → NPC; правки шаблона сразу получают все его NPC.",
                 modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
             )
         }

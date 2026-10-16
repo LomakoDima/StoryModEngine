@@ -82,7 +82,9 @@ fun CutscenePanel() {
                 ),
                 actions = { CameraActions() },
                 clipInspector = { lane, clip -> CutsceneClipInspector(session, lane, clip) },
+                inlineInspector = false,
             )
+            androidx.compose.runtime.SideEffect { SequencerDetails.observe() }
         }
     }
 }
