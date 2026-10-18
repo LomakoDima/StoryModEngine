@@ -355,7 +355,8 @@ class CreativeTabsDocument(entry: AssetEntry) : AssetDocument(entry) {
             if (definition.usesTexture()) {
                 list += AssetProperty("iconTexture", "Текстура", "Иконка", AssetPropertyType.STRING, { definition.iconTexture() },
                     { v -> updateDefinition(id, "iconTexture") { CreativeTabDefinition(it.id(), it.title(), it.iconItem(), (v as String).trim(), it.items(), it.rules()) } },
-                    hint = "полный путь: ns:textures/gui/sme_tabs/имя.png, 16×16")
+                    hint = "полный путь: ns:textures/gui/sme_tabs/имя.png, 16×16",
+                    path = com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.TEXTURE_FILE)
             } else {
                 list += AssetProperty("iconItem", "Предмет", "Иконка", AssetPropertyType.STRING, { definition.iconItem() },
                     { v -> updateDefinition(id, "iconItem") { CreativeTabDefinition(it.id(), it.title(), (v as String).trim(), "", it.items(), it.rules()) } },

@@ -126,6 +126,11 @@ private fun PropertyRow(property: AssetProperty, enabled: Boolean, labelWidth: F
             label()
         }
         Box(modifier = Modifier.grow(1f)) {
+            val pathKind = property.path
+            if (pathKind != null) {
+                AssetPathField(property.get()?.toString() ?: "", editable, pathKind) { property.set?.invoke(it) }
+                return@Box
+            }
             when (property.type) {
                 AssetPropertyType.INT -> NumberInput((property.get() as? Number)?.toDouble() ?: 0.0, 0, editable, min = property.min, max = property.max) { value ->
                     property.set?.invoke(value.coerceIn(property.min, property.max).toInt())

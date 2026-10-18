@@ -54,6 +54,19 @@ object PropPlacement {
         private set
     var scale = 1f
         private set
+    var quarterTurns by mutableStateOf(0)
+        private set
+    var mirrored by mutableStateOf(false)
+        private set
+
+    val structureRotation: net.minecraft.world.level.block.Rotation
+        get() = net.minecraft.world.level.block.Rotation.values()[quarterTurns and 3]
+
+    val structureMirror: net.minecraft.world.level.block.Mirror
+        get() = if (mirrored) net.minecraft.world.level.block.Mirror.FRONT_BACK else net.minecraft.world.level.block.Mirror.NONE
+
+    val placingStructure: Boolean
+        get() = item?.let { com.dimalab.storymodengine.client.editor.assets.WorldContent.templateId(it.preset) != null && it.category == com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY } == true
 
     private var ghost: ModelEntity? = null
     private var ghostModel: String? = null
@@ -74,6 +87,8 @@ object PropPlacement {
     fun beginItem(value: PlaceItem) {
         item = value
         scale = 1f
+        quarterTurns = 0
+        mirrored = false
         val player = Minecraft.getInstance().player
         if (player != null) yaw = player.yRot + 180f
     }
@@ -84,8 +99,16 @@ object PropPlacement {
     }
 
     fun rotate(delta: Double, fine: Boolean) {
+        if (placingStructure) {
+            quarterTurns = (quarterTurns + if (delta > 0) 1 else 3) and 3
+            return
+        }
         val step = if (fine) 5f else 15f
         yaw += if (delta > 0) step else -step
+    }
+
+    fun toggleMirror() {
+        if (placingStructure) mirrored = !mirrored
     }
 
     fun rescale(up: Boolean) {
@@ -104,7 +127,7 @@ object PropPlacement {
     fun drop(value: PlaceItem, x: Float, y: Float): Boolean {
         dragItem = null
         val position = hitAt(x, y) ?: return false
-        spawn(value, position, defaultYaw(), 1f, select = true)
+        spawn(value, position, defaultYaw(), 1f, select = true, net.minecraft.world.level.block.Rotation.NONE, net.minecraft.world.level.block.Mirror.NONE)
         return true
     }
 
@@ -115,9 +138,17 @@ object PropPlacement {
         return if (player != null) player.yRot + 180f else 0f
     }
 
-    private fun spawn(value: PlaceItem, position: Vec3, spawnYaw: Float, spawnScale: Float, select: Boolean) {
+    private fun spawn(
+        value: PlaceItem,
+        position: Vec3,
+        spawnYaw: Float,
+        spawnScale: Float,
+        select: Boolean,
+        rotation: net.minecraft.world.level.block.Rotation,
+        mirror: net.minecraft.world.level.block.Mirror,
+    ) {
         if (value.category == com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY) {
-            com.dimalab.storymodengine.client.editor.assets.WorldContent.place(value.preset, position)
+            com.dimalab.storymodengine.client.editor.assets.WorldContent.place(value.preset, position, rotation, mirror)
         } else if (value.category == com.dimalab.storymodengine.client.editor.prefab.Prefabs.CATEGORY) {
             net.minecraft.resources.ResourceLocation.tryParse(value.preset)?.let { com.dimalab.storymodengine.client.editor.prefab.Prefabs.place(it, position, select) }
         } else if (value.isModel) {
@@ -132,7 +163,7 @@ object PropPlacement {
     fun place(series: Boolean) {
         val value = item ?: return
         val position = placePosition ?: return
-        spawn(value, position, yaw, scale, select = !series)
+        spawn(value, position, yaw, scale, select = !series, structureRotation, structureMirror)
         if (!series) cancel()
     }
 
@@ -184,9 +215,23 @@ object PropPlacement {
         markerBox = null
         val (value, position) = currentPreview() ?: return
         val dragging = dragItem != null && value == dragItem
+        val structure = com.dimalab.storymodengine.client.editor.assets.WorldContent.templateId(value.preset)
+            ?.takeIf { value.category == com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY }
+        if (structure != null) {
+            val rotation = if (dragging) net.minecraft.world.level.block.Rotation.NONE else structureRotation
+            val mirror = if (dragging) net.minecraft.world.level.block.Mirror.NONE else structureMirror
+            val box = StructureGhost.render(structure, BlockPos.containing(position), rotation, mirror, poseStack, cameraPosition)
+            if (box != null) {
+                markerBox = box
+                markerColor = value.color
+                ghostDrawn = true
+                return
+            }
+        }
         if (!value.isModel) {
-            val half = if (value.isNpc) 0.3 else 0.25
-            val height = if (value.isNpc) 1.8 else 0.5
+            val worldgen = value.category == com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY
+            val half = if (value.isNpc) 0.3 else if (worldgen) 0.5 else 0.25
+            val height = if (value.isNpc) 1.8 else if (worldgen) 1.0 else 0.5
             markerBox = AABB(position.x - half, position.y, position.z - half, position.x + half, position.y + height, position.z + half)
             markerColor = value.color
             ghostDrawn = true

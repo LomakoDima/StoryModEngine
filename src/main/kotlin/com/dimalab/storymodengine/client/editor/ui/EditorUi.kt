@@ -865,6 +865,50 @@ private fun EditorDialogs() {
             )
         }
     }
+    val actions = com.dimalab.storymodengine.client.editor.assets.ContentActions
+    Dialog(
+        open = actions.renaming != null,
+        onDismiss = { actions.dismissRename() },
+        onConfirm = { actions.applyRename() },
+        title = "Переименовать",
+        confirmText = "Переименовать",
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
+            TextField(
+                actions.renameText,
+                { actions.renameText = it },
+                placeholder = "новое имя латиницей",
+                onSubmit = { actions.applyRename() },
+                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
+            )
+            Text(
+                "Связанные файлы (.mcmeta, .smemeta, логика .sme) переименуются вместе с ним. Ссылки на старое имя в других ассетах не меняются. Ctrl+Z — отменить.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
+    Dialog(
+        open = actions.deleting.isNotEmpty(),
+        onDismiss = { actions.dismissDelete() },
+        onConfirm = { actions.applyDelete() },
+        title = if (actions.deleting.size == 1) "Удалить «${actions.deleting.firstOrNull()?.name}»?" else "Удалить ассеты: ${actions.deleting.size}?",
+        confirmText = "Удалить",
+        danger = true,
+        size = UiDialogSize.MEDIUM,
+    ) {
+        Column(modifier = Modifier.gap(UiSpacing.XS).width(UiLength.Percent(100f))) {
+            val files = remember(actions.deleting) { actions.deletingFiles() }
+            for (file in files.take(12)) {
+                Text(file, modifier = Modifier.width(UiLength.Percent(100f)).textWrap(false).textStyle(UiTextRole.CAPTION, colors.text))
+            }
+            if (files.size > 12) Text("…и ещё ${files.size - 12}", modifier = Modifier.textStyle(UiTextRole.CAPTION, colors.textMuted))
+            Text(
+                "Файлы уйдут в корзину sme_trash рядом с игрой. Вернуть — Ctrl+Z или «Восстановить последнее удалённое» в меню браузера.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION, colors.textMuted),
+            )
+        }
+    }
     val npcs = com.dimalab.storymodengine.client.editor.assets.NpcCreation
     Dialog(
         open = npcs.dialogOpen,

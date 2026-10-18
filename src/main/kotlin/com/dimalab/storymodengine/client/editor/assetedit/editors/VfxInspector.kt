@@ -251,7 +251,9 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
             }
         }
         VfxFieldType.MODEL -> FieldRow(field.label, "имя модели glTF") {
-            CommitTextField(VfxTree.string(owner, field.key, field.text), true) { value ->
+            com.dimalab.storymodengine.client.editor.assetedit.AssetPathField(
+                VfxTree.string(owner, field.key, field.text), true, com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.MODEL,
+            ) { value ->
                 if (value.isEmpty()) owner.remove(field.key) else owner.addProperty(field.key, value)
                 document.edited()
             }
@@ -333,7 +335,9 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
             CurveButton(if (stops == null) "задать градиент" else "стопов: ${stops.size()}") { onGradient(owner, field.key) }
         }
         VfxFieldType.TEXTURE -> FieldRow(field.label) {
-            CommitTextField(VfxTree.string(owner, field.key, field.text), true) { value ->
+            com.dimalab.storymodengine.client.editor.assetedit.AssetPathField(
+                VfxTree.string(owner, field.key, field.text), true, com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.TEXTURE_ID,
+            ) { value ->
                 if (value.isEmpty()) owner.remove(field.key) else owner.addProperty(field.key, value)
                 document.edited()
             }

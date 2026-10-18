@@ -253,7 +253,13 @@ private fun PropertyEditor(property: SmeProperty, siblings: List<SmeProperty>, m
             { value -> writeAll(value) },
             alpha = false,
         )
-        SmePropertyKind.CHOICE, SmePropertyKind.MODEL, SmePropertyKind.SOUND, SmePropertyKind.PARTICLE, SmePropertyKind.VFX -> {
+        SmePropertyKind.MODEL -> com.dimalab.storymodengine.client.editor.assetedit.AssetPathField(
+            if (merged.mixed) "" else (merged.shared as? String).orEmpty(),
+            enabled,
+            com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.MODEL,
+            placeholder = if (merged.mixed) MIXED else "",
+        ) { value -> if (value.isNotEmpty()) writeAll(value) }
+        SmePropertyKind.CHOICE, SmePropertyKind.SOUND, SmePropertyKind.PARTICLE, SmePropertyKind.VFX -> {
             val current = merged.shared as? String
             Dropdown(
                 options = property.options,

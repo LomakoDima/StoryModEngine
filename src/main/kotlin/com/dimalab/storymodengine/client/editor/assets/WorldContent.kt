@@ -1,5 +1,7 @@
 package com.dimalab.storymodengine.client.editor.assets
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.dimalab.storymodengine.client.editor.viewport.PlaceItem
 import com.dimalab.storymodengine.common.logging.EngineLog
 import net.minecraft.client.Minecraft
@@ -32,6 +34,49 @@ object WorldContent {
 
     private val sizes = HashMap<ResourceLocation, Vec3i?>()
 
+    var wholeStructuresOnly by androidx.compose.runtime.mutableStateOf(true)
+
+    private val PART_ROOTS = setOf("woodland_mansion", "end_city", "bastion")
+    private val PART_FOLDERS = setOf(
+        "streets", "terminators", "decor", "decays", "villagers", "animals", "mobs", "walls", "roads", "bridge", "bridges",
+        "blocks", "connectors", "entrance", "units", "treasure", "hoglin_stable", "ramparts", "pieces", "parts", "jigsaw",
+    )
+    private val PART_TOKENS = setOf(
+        "street", "straight", "crossroad", "corner", "turn", "terminator", "connector", "path", "road", "bridge", "stairs",
+        "wall", "roof", "floor", "piece", "spacer", "decor", "decoration", "lamp", "feature", "cage", "tent", "targets", "logs",
+        "plate", "platform", "spawn", "golem", "cat", "cows", "horses", "pigs", "sheep", "baby", "unemployed", "nitwit",
+        "villager", "bottom", "middle", "carpet", "door", "window", "indoors", "corridor", "pillar",
+    )
+    private val DIGITS = Regex("\\d+$")
+
+    fun isStructurePart(id: ResourceLocation): Boolean {
+        val segments = id.path.split('/')
+        if (segments.first() in PART_ROOTS) return true
+        if (segments.dropLast(1).any { it in PART_FOLDERS }) return true
+        val tokens = segments.last().split('_').map { it.replace(DIGITS, "") }.filter { it.isNotEmpty() }
+        if (tokens.size > 1 && tokens.last() == "top") return true
+        return tokens.any { it in PART_TOKENS }
+    }
+
+    fun hiddenStructure(entry: AssetEntry): Boolean =
+        wholeStructuresOnly && entry.kind == AssetKind.STRUCTURE && isStructurePart(entry.id)
+
+    private val partFolders = HashMap<String, Boolean>()
+    private var partFoldersFor: Any? = null
+
+    fun onlyParts(folder: AssetFolder, snapshot: Any): Boolean {
+        if (partFoldersFor !== snapshot) {
+            partFoldersFor = snapshot
+            partFolders.clear()
+        }
+        return partFolders.getOrPut(folder.key) {
+            val structures = folder.assets.filter { it.kind == AssetKind.STRUCTURE }
+            val hasStructures = structures.isNotEmpty() || folder.folders.isNotEmpty()
+            hasStructures && folder.assets.all { it.kind == AssetKind.STRUCTURE && isStructurePart(it.id) } &&
+                folder.folders.values.all { onlyParts(it, snapshot) }
+        }
+    }
+
     fun collect(): WorldContentSnapshot {
         val server = Minecraft.getInstance().singleplayerServer ?: return WorldContentSnapshot.EMPTY
         return try {
@@ -52,7 +97,11 @@ object WorldContent {
 
     fun invalidate() {
         sizes.clear()
+        com.dimalab.storymodengine.client.editor.viewport.StructureGhost.invalidate()
     }
+
+    fun templateId(preset: String): ResourceLocation? =
+        if (preset.startsWith("$TEMPLATE|")) ResourceLocation.tryParse(preset.substring(TEMPLATE.length + 1)) else null
 
     fun templateSize(id: ResourceLocation): Vec3i? {
         if (sizes.containsKey(id)) return sizes[id]
@@ -87,7 +136,12 @@ object WorldContent {
         return PlaceItem(CATEGORY, "$kind|${entry.id}", entry.name, entry.kind.icon, color, subtitle)
     }
 
-    fun place(preset: String, position: Vec3) {
+    fun place(
+        preset: String,
+        position: Vec3,
+        rotation: net.minecraft.world.level.block.Rotation = net.minecraft.world.level.block.Rotation.NONE,
+        mirror: net.minecraft.world.level.block.Mirror = net.minecraft.world.level.block.Mirror.NONE,
+    ) {
         val separator = preset.indexOf('|')
         if (separator <= 0) return
         val kind = preset.substring(0, separator)
@@ -100,6 +154,14 @@ object WorldContent {
         val x = floor(position.x).toInt()
         val y = floor(position.y).toInt()
         val z = floor(position.z).toInt()
+        val template = templateId(preset)
+        val size = template?.let { templateSize(it) }
+        if (template != null && size != null) {
+            val origin = com.dimalab.storymodengine.client.editor.viewport.StructureGhost
+                .layout(size, net.minecraft.core.BlockPos(x, y, z), rotation, mirror).origin
+            connection.sendCommand("place template $id ${origin.x} ${origin.y} ${origin.z} ${rotation.serializedName} ${mirror.serializedName}")
+            return
+        }
         connection.sendCommand("place $kind $id $x $y $z")
     }
 }

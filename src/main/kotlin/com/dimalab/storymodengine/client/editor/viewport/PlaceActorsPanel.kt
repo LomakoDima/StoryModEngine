@@ -64,6 +64,7 @@ private val CATEGORIES: List<PlaceCategory> = listOf(
     PlaceCategory(EditorSpawnActorPacket.NPC, "NPC", "npc", 0xFFE8A3C8.toInt()),
     PlaceCategory(EditorSpawnActorPacket.MODEL, "Модель", "model", 0xFF6BD68A.toInt()),
     PlaceCategory(com.dimalab.storymodengine.client.editor.prefab.Prefabs.CATEGORY, "Префабы", "objects", com.dimalab.storymodengine.client.editor.prefab.Prefabs.COLOR),
+    PlaceCategory(com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY, "Постройки", "home", 0xFFE0B35A.toInt()),
 ) + ActorKind.values().map { PlaceCategory(it.id(), it.title(), it.icon(), it.color()) }
 
 object PlaceActorsPopup {
@@ -107,6 +108,7 @@ private fun itemsFor(category: String): List<PlaceItem> {
         EditorSpawnActorPacket.MODEL -> ModelPreviews.names().map { PlaceItem.model(it) }
         com.dimalab.storymodengine.client.editor.prefab.Prefabs.CATEGORY -> com.dimalab.storymodengine.client.editor.prefab.Prefabs.all().map { com.dimalab.storymodengine.client.editor.prefab.Prefabs.placeItem(it) }
         ActorKind.VFX.id() -> VfxEffects.placeItems()
+        com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY -> structureItems()
         else -> {
             val kind = ActorKind.byId(category) ?: return emptyList()
             kind.presets().keys.map { preset ->
@@ -119,6 +121,19 @@ private fun itemsFor(category: String): List<PlaceItem> {
             }
         }
     }
+}
+
+private fun structureItems(): List<PlaceItem> {
+    val entries = com.dimalab.storymodengine.client.editor.assets.AssetIndex.snapshot?.all ?: return emptyList()
+    val order = listOf(
+        com.dimalab.storymodengine.client.editor.assets.AssetKind.STRUCTURE,
+        com.dimalab.storymodengine.client.editor.assets.AssetKind.WORLD_STRUCTURE,
+        com.dimalab.storymodengine.client.editor.assets.AssetKind.FEATURE,
+    )
+    return entries
+        .filter { it.kind in order && !com.dimalab.storymodengine.client.editor.assets.WorldContent.hiddenStructure(it) }
+        .sortedWith(compareBy({ order.indexOf(it.kind) }, { it.id.toString() }))
+        .mapNotNull { com.dimalab.storymodengine.client.editor.assets.WorldContent.placeItem(it) }
 }
 
 @Composable
@@ -193,6 +208,13 @@ fun PlaceActorsPanel() {
                     }
                 }
                 SectionLabel(if (trimmed.isEmpty()) categoryTitle(category) else "Найдено: ${items.size}")
+                if (category == com.dimalab.storymodengine.client.editor.assets.WorldContent.CATEGORY) {
+                    com.dimalab.storymodengine.client.ui.Checkbox(
+                        com.dimalab.storymodengine.client.editor.assets.WorldContent.wholeStructuresOnly,
+                        { value -> com.dimalab.storymodengine.client.editor.assets.WorldContent.wholeStructuresOnly = value },
+                        label = "Без вспомогательных частей (улицы, стены, куски)",
+                    )
+                }
                 if (items.isEmpty()) {
                     Text(
                         if (category == EditorSpawnActorPacket.MODEL && trimmed.isEmpty()) {

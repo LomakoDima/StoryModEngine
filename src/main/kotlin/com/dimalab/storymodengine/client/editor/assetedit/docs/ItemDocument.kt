@@ -127,10 +127,11 @@ class ItemDocument(entry: AssetEntry) : AssetDocument(entry) {
             choices = listOf("icon", "model"), choiceLabel = { if (it == "icon") "Иконка .png" else "3D-модель .gltf/.glb" })
         if (d.usesModel()) {
             list += AssetProperty("model", "Модель", "Вид", AssetPropertyType.STRING, { d.model() }, { v -> update { model = (v as String).trim() } },
-                hint = "имя модели из «Модели SME», например sword")
+                hint = "имя модели из «Модели SME», например sword", path = com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.MODEL)
         } else {
             list += AssetProperty("icon", "Иконка", "Вид", AssetPropertyType.STRING, { d.icon() }, { v -> update { icon = (v as String).trim() } },
-                hint = "id текстуры, например ${itemId.namespace}:item/${itemId.path} → assets/${itemId.namespace}/textures/item/${itemId.path}.png")
+                hint = "id текстуры, например ${itemId.namespace}:item/${itemId.path} → assets/${itemId.namespace}/textures/item/${itemId.path}.png",
+                path = com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.TEXTURE_ID)
             list += AssetProperty("handheld", "Держать как инструмент", "Вид", AssetPropertyType.BOOL, { d.handheld() }, { v -> update { handheld = v as Boolean } })
         }
 
@@ -208,7 +209,8 @@ class ItemDocument(entry: AssetEntry) : AssetDocument(entry) {
                 { v -> put { ItemDefinition.Armor(it.defense(), it.toughness(), (v as Number).toFloat(), it.texture()) } }, min = 0.0, max = 1.0)
             list += AssetProperty("armorTexture", "Текстура брони", "Броня", AssetPropertyType.STRING, { armor.texture() },
                 { v -> put { ItemDefinition.Armor(it.defense(), it.toughness(), it.knockbackResistance(), (v as String).trim()) } },
-                hint = "ns:имя → textures/models/armor/имя_layer_1.png (поножи — _layer_2)")
+                hint = "ns:имя → textures/models/armor/имя_layer_1.png (поножи — _layer_2)",
+                path = com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.ARMOR)
         }
 
         if (d.usesModel()) {

@@ -333,7 +333,13 @@ private fun PlacementHint() {
         Icon(placing?.icon ?: "model", 10f, placing?.color ?: 0xFFA6EBB9.toInt())
         Text(placing?.title ?: "", modifier = Modifier.textWrap(false).fontStyle(bold = true).foreground(placing?.color ?: 0xFFA6EBB9.toInt()))
         Text(
-            "ЛКМ — поставить · Колесо — поворот · [ ] — размер · Shift — серия · ПКМ/Esc — отмена",
+            if (PropPlacement.placingStructure) {
+                val turn = PropPlacement.quarterTurns * 90
+                val mirror = if (PropPlacement.mirrored) " · зеркало" else ""
+                "$turn°$mirror · ЛКМ — поставить · Колесо/R — поворот 90° · M — зеркало · Shift — серия · ПКМ/Esc — отмена"
+            } else {
+                "ЛКМ — поставить · Колесо — поворот · [ ] — размер · Shift — серия · ПКМ/Esc — отмена"
+            },
             modifier = Modifier.textWrap(false).textStyle(UiTextRole.BODY).foreground(colors.textMuted),
         )
     }

@@ -60,6 +60,10 @@ import com.dimalab.storymodengine.client.ui.border
 import com.dimalab.storymodengine.client.ui.borderRadius
 import com.dimalab.storymodengine.client.ui.cursor
 import com.dimalab.storymodengine.client.ui.dragSource
+import com.dimalab.storymodengine.client.ui.dragOver
+import com.dimalab.storymodengine.client.ui.dropTarget
+import com.dimalab.storymodengine.client.ui.focusable
+import com.dimalab.storymodengine.client.ui.onKeyInput
 import com.dimalab.storymodengine.client.ui.fontSize
 import com.dimalab.storymodengine.client.ui.fontStyle
 import com.dimalab.storymodengine.client.ui.foreground
@@ -96,6 +100,8 @@ import kotlin.math.floor
 
 class AssetDrag(val entry: AssetEntry, val modelName: String)
 
+class ContentDrag(val entries: List<AssetEntry>)
+
 private sealed interface BrowserItem {
     val key: String
 
@@ -118,6 +124,10 @@ private object ContentBrowserState {
     var tileSize by mutableStateOf(48f)
     var treeWidth by mutableStateOf(140f)
     var selected by mutableStateOf<AssetEntry?>(null)
+    val selection = mutableStateListOf<String>()
+    var anchorKey by mutableStateOf<String?>(null)
+    var visible: List<AssetEntry> = emptyList()
+    var dragKeys: List<String> = emptyList()
     var hoveredFolder by mutableStateOf<String?>(null)
     var pendingReveal by mutableStateOf<net.minecraft.resources.ResourceLocation?>(null)
     val backStack = mutableStateListOf<String>()
@@ -186,6 +196,99 @@ object ContentBrowserNavigation {
         state.backStack.add(state.folderKey)
         state.folderKey = next
         state.search = ""
+    }
+}
+
+private fun isSelected(entry: AssetEntry): Boolean =
+    entry.key in ContentBrowserState.selection || ContentBrowserState.selected?.key == entry.key
+
+private fun clickSelect(entry: AssetEntry, ctrl: Boolean, shift: Boolean) {
+    val state = ContentBrowserState
+    val anchor = state.anchorKey
+    when {
+        ctrl -> {
+            if (state.selection.isEmpty()) state.selected?.let { state.selection.add(it.key) }
+            if (entry.key in state.selection) state.selection.remove(entry.key) else state.selection.add(entry.key)
+            state.anchorKey = entry.key
+        }
+        shift && anchor != null -> {
+            val keys = state.visible.map { it.key }
+            val from = keys.indexOf(anchor)
+            val to = keys.indexOf(entry.key)
+            if (from >= 0 && to >= 0) {
+                state.selection.clear()
+                state.selection.addAll(keys.subList(minOf(from, to), maxOf(from, to) + 1))
+            }
+        }
+        else -> {
+            state.selection.clear()
+            state.selection.add(entry.key)
+            state.anchorKey = entry.key
+        }
+    }
+    state.selected = entry
+}
+
+private fun selectedEntries(): List<AssetEntry> {
+    val state = ContentBrowserState
+    val keys = state.selection.toSet()
+    val list = state.visible.filter { it.key in keys }
+    return list.ifEmpty { listOfNotNull(state.selected) }
+}
+
+private fun actionTargets(entry: AssetEntry): List<AssetEntry> =
+    if (entry.key in ContentBrowserState.selection) selectedEntries() else listOf(entry)
+
+private fun startDrag(entry: AssetEntry) {
+    ContentBrowserState.dragKeys = actionTargets(entry).map { it.key }
+}
+
+private fun draggedEntries(): List<AssetEntry> {
+    val keys = ContentBrowserState.dragKeys.toSet()
+    if (keys.isEmpty()) return emptyList()
+    return AssetIndex.snapshot?.all?.filter { it.key in keys }?.distinctBy { it.key }.orEmpty()
+}
+
+private fun browserPayload(payload: Any?): Boolean =
+    payload is AssetDrag || payload is ContentDrag || payload is com.dimalab.storymodengine.client.editor.viewport.PlaceDrag ||
+        payload is com.dimalab.storymodengine.client.editor.assetedit.recipe.ItemDrag
+
+private fun Modifier.folderDrop(folderKey: String): Modifier = this.dropTarget(
+    accepts = { payload -> browserPayload(payload) && ContentActions.canMove(draggedEntries(), folderKey) },
+    onDrop = { _, _ ->
+        ContentActions.move(draggedEntries(), folderKey)
+        ContentBrowserState.dragKeys = emptyList()
+        true
+    },
+)
+
+private fun browserKey(event: com.dimalab.storymodengine.client.ui.UiEvent): Boolean {
+    val ctrl = event.isControl
+    return when (event.key) {
+        org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE -> {
+            val targets = selectedEntries().filter { ContentActions.editable(it) }
+            if (targets.isEmpty()) return false
+            ContentActions.requestDelete(targets)
+            true
+        }
+        org.lwjgl.glfw.GLFW.GLFW_KEY_F2 -> {
+            val target = selectedEntries().firstOrNull { ContentActions.renamable(it) } ?: return false
+            ContentActions.requestRename(target)
+            true
+        }
+        org.lwjgl.glfw.GLFW.GLFW_KEY_D -> {
+            if (!ctrl) return false
+            ContentActions.duplicate(selectedEntries())
+            true
+        }
+        org.lwjgl.glfw.GLFW.GLFW_KEY_A -> {
+            if (!ctrl) return false
+            val state = ContentBrowserState
+            state.selection.clear()
+            state.selection.addAll(state.visible.map { it.key })
+            true
+        }
+        else -> false
     }
 }
 
@@ -283,14 +386,16 @@ fun ContentBrowserPanel() {
     }
 
     val favoriteCount = AssetIndex.favorites.size
-    val items: List<BrowserItem> = remember(snapshot, state.folderKey, state.search, state.kindFilter, state.sourceFilter, state.favoritesOnly, favoriteCount) {
+    val wholeOnly = WorldContent.wholeStructuresOnly
+    val items: List<BrowserItem> = remember(snapshot, state.folderKey, state.search, state.kindFilter, state.sourceFilter, state.favoritesOnly, favoriteCount, wholeOnly) {
         if (snapshot == null) return@remember emptyList()
         val query = state.search.trim().lowercase(Locale.ROOT)
         val favoriteKeys = AssetIndex.favorites.toSet()
         fun matches(entry: AssetEntry): Boolean =
             (state.kindFilter == null || entry.kind == state.kindFilter) &&
                 (state.sourceFilter == null || entry.source == state.sourceFilter) &&
-                (!state.favoritesOnly || entry.key in favoriteKeys)
+                (!state.favoritesOnly || entry.key in favoriteKeys) &&
+                !WorldContent.hiddenStructure(entry)
         when {
             query.isNotEmpty() -> snapshot.all.asSequence()
                 .filter { matches(it) && (it.name.lowercase(Locale.ROOT).contains(query) || it.id.toString().contains(query)) }
@@ -301,11 +406,14 @@ fun ContentBrowserPanel() {
             else -> {
                 val folder = snapshot.folders[state.folderKey]
                 if (folder == null) emptyList() else {
-                    folder.childList().map { BrowserItem.Folder(it) } + folder.assets.filter { matches(it) }.map { BrowserItem.Asset(it) }
+                    folder.childList().filter { !wholeOnly || !WorldContent.onlyParts(it, snapshot) }.map { BrowserItem.Folder(it) } +
+                        folder.assets.filter { matches(it) }.map { BrowserItem.Asset(it) }
                 }
             }
         }
     }
+
+    state.visible = items.mapNotNull { (it as? BrowserItem.Asset)?.entry }
 
     Column(modifier = Modifier.size(UiLength.Percent(100f), UiLength.Percent(100f)).padding(3f).gap(3f)) {
         BrowserToolbar(snapshot)
@@ -314,7 +422,9 @@ fun ContentBrowserPanel() {
                 if (snapshot != null) {
                     TreeView(
                         roots = snapshot.roots,
-                        children = { folder -> folder.childList().takeIf { it.isNotEmpty() } },
+                        children = { folder ->
+                            folder.childList().filter { !wholeOnly || !WorldContent.onlyParts(it, snapshot) }.takeIf { it.isNotEmpty() }
+                        },
                         key = { it.key },
                         selectedKey = state.folderKey,
                         onSelect = { folder -> ContentBrowserNavigation.go(folder.key) },
@@ -326,6 +436,8 @@ fun ContentBrowserPanel() {
                                 .grow(1f)
                                 .gap(3f)
                                 .alignItems(UiAlign.START, UiAlign.CENTER)
+                                .dragOver { background(withAlpha(colors.accent, 0x50)) }
+                                .folderDrop(folder.key)
                                 .onContextMenu { event ->
                                     treeMenuFolder = folder
                                     treeMenuAt = UiPoint(event.x, event.y)
@@ -353,6 +465,8 @@ fun ContentBrowserPanel() {
                     .height(UiLength.Percent(100f))
                     .gap(2f)
                     .onPlaced { centerWidth = it.width }
+                    .focusable()
+                    .onKeyInput { event -> browserKey(event) }
                     .onContextMenu { event ->
                         emptyMenuAt = UiPoint(event.x, event.y)
                         true
@@ -428,16 +542,20 @@ fun ContentBrowserPanel() {
                     }
                     separator()
                 }
-                if (entry.kind == AssetKind.RECIPE && entry.packId == com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ID) {
-                    item("Дублировать рецепт") {
-                        com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeCatalog.duplicateFile(entry.id)
+                if (ContentActions.editable(entry)) {
+                    val targets = actionTargets(entry)
+                    val many = targets.size > 1
+                    val suffix = if (many) " (${targets.size})" else ""
+                    item("Дублировать$suffix", image = "duplicate", shortcut = "Ctrl+D", enabled = targets.any { ContentActions.renamable(it) }) {
+                        ContentActions.duplicate(targets)
                     }
-                    item("Переименовать…") {
-                        com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeRename.open(entry.id)
+                    if (!many) {
+                        item("Переименовать…", image = "rename", shortcut = "F2", enabled = ContentActions.renamable(entry)) {
+                            ContentActions.requestRename(entry)
+                        }
                     }
-                    item("Удалить рецепт") {
-                        com.dimalab.storymodengine.client.editor.assetedit.recipe.RecipeRename.confirmDelete(entry.id)
-                    }
+                    item("Удалить$suffix", image = "delete", shortcut = "Del") { ContentActions.requestDelete(targets) }
+                    item("Показать в проводнике", image = "folder_open") { ContentActions.reveal(entry) }
                     separator()
                 }
                 item("Копировать ID") { copyId(entry) }
@@ -481,6 +599,9 @@ private fun browserMenu(drawer: Boolean, folderKey: String, selected: AssetEntry
         item("Открепить в ящик", image = "undock") { EditorDrawer.undock("content") }
     }
     item("Открыть папку ресурспака", image = "import") { AssetImport.openPackFolder() }
+    separator()
+    item("Восстановить последнее удалённое", image = "restore") { ContentActions.restoreLast() }
+    item("Открыть корзину", image = "delete") { ContentActions.openTrash() }
 }
 
 private fun filterMenu() = menu {
@@ -500,6 +621,7 @@ private fun filterMenu() = menu {
     }
     separator()
     check("Только избранное", ContentBrowserState.favoritesOnly) { ContentBrowserState.favoritesOnly = it }
+    check("Постройки без частей", WorldContent.wholeStructuresOnly) { WorldContent.wholeStructuresOnly = it }
     item("Сбросить фильтры", image = "close") {
         ContentBrowserState.kindFilter = null
         ContentBrowserState.sourceFilter = null
@@ -652,7 +774,7 @@ private fun AssetTile(item: BrowserItem, tile: Float, onMenu: (UiPoint, AssetEnt
     val state = ContentBrowserState
     var hovered by remember { mutableStateOf(false) }
     val entry = (item as? BrowserItem.Asset)?.entry
-    val selected = entry != null && state.selected?.key == entry.key
+    val selected = entry != null && isSelected(entry)
     Column(
         modifier = Modifier
             .width(UiLength.Px(tile + 10f))
@@ -672,18 +794,19 @@ private fun AssetTile(item: BrowserItem, tile: Float, onMenu: (UiPoint, AssetEnt
                 when (item) {
                     is BrowserItem.Folder -> if (event.clickCount >= 2) ContentBrowserNavigation.go(item.folder.key)
                     is BrowserItem.Asset -> {
-                        state.selected = item.entry
+                        clickSelect(item.entry, event.isControl, event.isShift)
                         if (event.clickCount >= 2) openEntry(item.entry)
                     }
                 }
             }
             .onContextMenu { event ->
                 if (entry != null) {
-                    state.selected = entry
+                    if (!isSelected(entry)) clickSelect(entry, ctrl = false, shift = false)
                     onMenu(UiPoint(event.x, event.y), entry)
                     true
                 } else false
             }
+            .then(if (item is BrowserItem.Folder) Modifier.dragOver { background(withAlpha(colors.accent, 0x60)) }.folderDrop(item.folder.key) else Modifier)
             .then(modelDragSource(entry)),
     ) {
         Box(modifier = Modifier.size(UiLength.Px(tile), UiLength.Px(tile)).borderRadius(3f).background(withAlpha(0xFF000000.toInt(), 0x40))) {
@@ -710,6 +833,7 @@ private fun modelDragSource(entry: AssetEntry?): Modifier {
     if (entry != null && WorldContent.kindOf(entry) != null) {
         return Modifier.dragSource { start ->
             if (start.button != 0) return@dragSource null
+            startDrag(entry)
             val item = WorldContent.placeItem(entry) ?: return@dragSource null
             UiDragOffer(com.dimalab.storymodengine.client.editor.viewport.PlaceDrag(item)) {
                 Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, item.color, 3f)) {
@@ -721,6 +845,7 @@ private fun modelDragSource(entry: AssetEntry?): Modifier {
     if (entry != null && (entry.kind == AssetKind.PREFAB || entry.kind == AssetKind.VFX)) {
         return Modifier.dragSource { start ->
             if (start.button != 0) return@dragSource null
+            startDrag(entry)
             val item = if (entry.kind == AssetKind.VFX) vfxPlaceItem(entry) ?: return@dragSource null
             else com.dimalab.storymodengine.client.editor.prefab.Prefabs.placeItem(entry.id)
             UiDragOffer(com.dimalab.storymodengine.client.editor.viewport.PlaceDrag(item)) {
@@ -738,6 +863,7 @@ private fun modelDragSource(entry: AssetEntry?): Modifier {
         }
         return Modifier.dragSource { start ->
             if (start.button != 0) return@dragSource null
+            startDrag(entry)
             UiDragOffer(com.dimalab.storymodengine.client.editor.assetedit.recipe.ItemDrag(id)) {
                 Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, 0xFF7FB2FF.toInt(), 3f)) {
                     Text("◆ $id", modifier = Modifier.textWrap(false).foreground(0xFFBBD4FF.toInt()))
@@ -745,9 +871,20 @@ private fun modelDragSource(entry: AssetEntry?): Modifier {
             }
         }
     }
-    val name = entry?.let { modelNameOf(it) } ?: return Modifier
+    if (entry == null) return Modifier
+    val name = modelNameOf(entry) ?: return Modifier.dragSource { start ->
+        if (start.button != 0) return@dragSource null
+        startDrag(entry)
+        val dragged = actionTargets(entry)
+        UiDragOffer(ContentDrag(dragged)) {
+            Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, 0xFF8FB8FF.toInt(), 3f)) {
+                Text(if (dragged.size > 1) "▤ ${entry.name} +${dragged.size - 1}" else "▤ ${entry.name}", modifier = Modifier.textWrap(false).foreground(0xFFBBD4FF.toInt()))
+            }
+        }
+    }
     return Modifier.dragSource { start ->
         if (start.button != 0) return@dragSource null
+        startDrag(entry)
         UiDragOffer(AssetDrag(entry, name)) {
             Box(modifier = Modifier.padding(5f, 3f).borderRadius(3f).background(0xE0202630.toInt()).border(1f, 0xFF6BD68A.toInt(), 3f)) {
                 Text("◆ $name", modifier = Modifier.textWrap(false).foreground(0xFFA6EBB9.toInt()))
@@ -880,7 +1017,7 @@ private fun AssetList(items: List<BrowserItem>, onMenu: (UiPoint, AssetEntry) ->
     LazyColumn(modifier = Modifier.width(UiLength.Percent(100f)).grow(1f)) {
         items(items, key = { it.key }) { item ->
             val entry = (item as? BrowserItem.Asset)?.entry
-            val selected = entry != null && state.selected?.key == entry.key
+            val selected = entry != null && isSelected(entry)
             Row(
                 modifier = Modifier
                     .width(UiLength.Percent(100f))
@@ -894,18 +1031,19 @@ private fun AssetList(items: List<BrowserItem>, onMenu: (UiPoint, AssetEntry) ->
                         when (item) {
                             is BrowserItem.Folder -> ContentBrowserNavigation.go(item.folder.key)
                             is BrowserItem.Asset -> {
-                                state.selected = item.entry
+                                clickSelect(item.entry, event.isControl, event.isShift)
                                 if (event.clickCount >= 2) openEntry(item.entry)
                             }
                         }
                     }
                     .onContextMenu { event ->
                         if (entry != null) {
-                            state.selected = entry
+                            if (!isSelected(entry)) clickSelect(entry, ctrl = false, shift = false)
                             onMenu(UiPoint(event.x, event.y), entry)
                             true
                         } else false
                     }
+                    .then(if (item is BrowserItem.Folder) Modifier.dragOver { background(withAlpha(colors.accent, 0x60)) }.folderDrop(item.folder.key) else Modifier)
                     .then(modelDragSource(entry)),
             ) {
                 Box(modifier = Modifier.size(UiLength.Px(14f), UiLength.Px(14f))) {

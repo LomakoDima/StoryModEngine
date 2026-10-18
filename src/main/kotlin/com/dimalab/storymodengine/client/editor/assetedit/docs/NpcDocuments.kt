@@ -112,6 +112,7 @@ abstract class NpcDocument(entry: AssetEntry) : AssetDocument(entry) {
         choices: List<String> = emptyList(),
         choiceLabel: (String) -> String = { it },
         hint: String? = null,
+        pathKind: com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind? = null,
     ): AssetProperty = AssetProperty(
         key = path,
         label = label,
@@ -139,6 +140,7 @@ abstract class NpcDocument(entry: AssetEntry) : AssetDocument(entry) {
         hint = hint,
         modified = instanceMode && isOverridden(path),
         onReset = if (instanceMode) ({ reset(path) }) else null,
+        path = pathKind,
     )
 }
 

@@ -251,6 +251,14 @@ object EditorViewport {
             return true
         }
         if (ctrl || alt) return false
+        if (PropPlacement.placingStructure && keyCode == GLFW.GLFW_KEY_R) {
+            PropPlacement.rotate(if (shift) -1.0 else 1.0, false)
+            return true
+        }
+        if (PropPlacement.placingStructure && keyCode == GLFW.GLFW_KEY_M) {
+            PropPlacement.toggleMirror()
+            return true
+        }
         ViewportTool.values().firstOrNull { it.key == keyCode }?.let {
             selectTool(it)
             return true

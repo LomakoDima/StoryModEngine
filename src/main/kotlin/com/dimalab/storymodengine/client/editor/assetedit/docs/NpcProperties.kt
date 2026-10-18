@@ -7,7 +7,6 @@ import com.dimalab.storymodengine.common.container.TradeDefinitionRegistry
 import com.dimalab.storymodengine.common.dialogue.registry.DialogueRegistry
 import com.dimalab.storymodengine.common.entity.npc.template.NpcTemplate
 import com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates
-import com.dimalab.storymodengine.common.model.ModelRegistry
 import com.dimalab.storymodengine.common.model.physics.ModelPhysics
 import com.dimalab.storymodengine.common.shop.ShopDefinitionRegistry
 import net.minecraft.resources.ResourceLocation
@@ -42,8 +41,8 @@ object NpcProperties {
         val a = "Внешность"
         list += document.prop("appearance.displayName", "Имя", a, AssetPropertyType.STRING)
         list += document.prop("appearance.nameVisible", "Показывать имя", a, AssetPropertyType.BOOL)
-        list += document.prop("appearance.model", "Модель", a, AssetPropertyType.CHOICE, choices = modelChoices(document.string("appearance.model")),
-            hint = "модель из «Модели SME»")
+        list += document.prop("appearance.model", "Модель", a, AssetPropertyType.STRING,
+            hint = "модель из «Модели SME»", pathKind = com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.MODEL)
         list += document.prop("appearance.skin", "Скин", a, AssetPropertyType.STRING, hint = "ник или UUID игрока, чей скин надеть; пусто — текстура модели")
         val clips = clipChoices(document.string("appearance.model"), document.string("appearance.animation"))
         list += document.prop("appearance.animation", "Анимация", a, AssetPropertyType.CHOICE, choices = clips,
@@ -127,14 +126,6 @@ object NpcProperties {
         NpcTemplates.all().mapTo(ids) { it.id() }
         for (file in ProjectPack.listData(NpcTemplates.FOLDER)) NpcTemplates.idOfFile(file)?.let { ids += it }
         return ids.toList()
-    }
-
-    private fun modelChoices(current: String): List<String> {
-        val names = ModelRegistry.knownIds()
-            .map { it.path.substringAfterLast('/').removeSuffix(".gltf").removeSuffix(".glb") }
-            .toSortedSet()
-        if (current.isNotEmpty()) names += current
-        return names.toList()
     }
 
     fun clips(model: String): List<String> =

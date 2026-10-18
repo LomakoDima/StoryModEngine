@@ -33,6 +33,7 @@ class AssetProperty(
     val hint: String? = null,
     val modified: Boolean = false,
     val onReset: (() -> Unit)? = null,
+    val path: AssetPathKind? = null,
 ) {
     val readOnly: Boolean get() = set == null
 }
