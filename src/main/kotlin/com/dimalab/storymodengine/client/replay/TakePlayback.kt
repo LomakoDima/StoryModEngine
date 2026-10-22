@@ -1,5 +1,7 @@
 package com.dimalab.storymodengine.client.replay
 
+import com.dimalab.storymodengine.client.model.locomotion.LocomotionClient
+import com.dimalab.storymodengine.client.model.locomotion.MantleClient
 import com.dimalab.storymodengine.common.logging.EngineLog
 import com.dimalab.storymodengine.common.replay.TakeActor
 import com.dimalab.storymodengine.common.replay.TakeActorKind
@@ -403,6 +405,8 @@ class TakePlayback(val id: ResourceLocation, val owner: String, options: TakeOpt
                 TakeEvents.ANIMATE -> Minecraft.getInstance().particleEngine.createTrackingEmitter(
                     entity, if (value == 5) ParticleTypes.ENCHANTED_HIT else ParticleTypes.CRIT,
                 )
+                TakeEvents.LOCOMOTION -> LocomotionClient.applyRemote(entity.id, value and 15, value shr 4)
+                TakeEvents.MANTLE -> (entity as? LivingEntity)?.let { MantleClient.replay(entity.id, value and 15, it.yBodyRot, value shr 4) }
             }
             i++
         }

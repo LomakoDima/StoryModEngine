@@ -34,7 +34,7 @@ public enum ActorKind {
     CAMERA("camera", "Камера", "camera", 0xFF5B9BF0, List.of(
             ActorProp.decimal("fov", "Угол обзора", 70.0, 10.0, 140.0))),
     VFX("vfx", "VFX", "star_filled", 0xFFFF8FD8, List.of(
-            ActorProp.vfx("effect", "Эффект", "storymodengine:fire"),
+            ActorProp.vfx("effect", "Эффект", "storymodengine:sparks"),
             ActorProp.bool("enabled", "Включён", true),
             ActorProp.choice("mode", "Режим", "always", List.of("always", "interval", "script")),
             ActorProp.decimal("interval", "Интервал, с", 3.0, 0.2, 600.0),

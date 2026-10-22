@@ -18,6 +18,7 @@ public final class StandardPlayerAnimatorPreset {
     private static final Set<String> LOOPED_STATES = Set.of("idle", "walk", "run", "sneak", "levitation", "mining", "eating");
     private static final Set<String> CLAMPED_STATES = Set.of("death", "sit", "sleep", "lay");
 
+    public static final String HEAD_YAW = "lerp(query.head_body_y_delta, query.loco_head_yaw, query.loco_enabled)";
     private static final String PITCH_PHASE = "(query.head_x_rotation + 90) / 180";
     private static final String FP_RIGHT = "query.fp_right * (1 - query.fp_look_down)";
     private static final String FP_LEFT = "query.fp_left * (1 - query.fp_look_down)";
@@ -55,7 +56,7 @@ public final class StandardPlayerAnimatorPreset {
         layers.add(lookLayer());
         layers.add(ProceduralLayerSpec.of("standard_player:look_player", List.of(
                         new ProceduralBoneTransformSpec("Head", null,
-                                vector("-query.head_x_rotation * 0.35", "-query.head_body_y_delta * 0.38", "0"), null)))
+                                vector("-query.head_x_rotation * 0.35", "-" + HEAD_YAW + " * 0.38", "0"), null)))
                 .withPriority(21)
                 .withBlendMode(LayerBlendMode.ADDITIVE)
                 .withWeight(AnimationExpression.of("query.is_player * " + LOOK_WEIGHT))
@@ -142,11 +143,11 @@ public final class StandardPlayerAnimatorPreset {
     private static AnimatorLayerSpec lookLayer() {
         return ProceduralLayerSpec.of("standard_player:look_procedural", List.of(
                         new ProceduralBoneTransformSpec("Head", null,
-                                vector("-query.head_x_rotation * 0.65", "-query.head_body_y_delta * 0.62", "0"), null),
+                                vector("-query.head_x_rotation * 0.65", "-" + HEAD_YAW + " * 0.62", "0"), null),
                         new ProceduralBoneTransformSpec("LeftEye",
-                                vector("clamp(query.head_body_y_delta, -18, 18) * 0.0017361", "clamp(query.head_x_rotation, -10, 10) * 0.0002", "0"), null, null),
+                                vector("clamp(" + HEAD_YAW + ", -18, 18) * 0.0017361", "clamp(query.head_x_rotation, -10, 10) * 0.0002", "0"), null, null),
                         new ProceduralBoneTransformSpec("RightEye",
-                                vector("clamp(query.head_body_y_delta, -18, 18) * 0.0017361", "clamp(query.head_x_rotation, -10, 10) * 0.0002", "0"), null, null)))
+                                vector("clamp(" + HEAD_YAW + ", -18, 18) * 0.0017361", "clamp(query.head_x_rotation, -10, 10) * 0.0002", "0"), null, null)))
                 .withPriority(20)
                 .withBlendMode(LayerBlendMode.ADDITIVE)
                 .withWeight(AnimationExpression.of(LOOK_WEIGHT))
@@ -169,7 +170,7 @@ public final class StandardPlayerAnimatorPreset {
 
     private static AnimatorLayerSpec aimYaw(String bone, String weight) {
         return ProceduralLayerSpec.of("standard_player:aim_yaw_" + bone, List.of(
-                        new ProceduralBoneTransformSpec(bone, null, vector("0", "-query.head_body_y_delta", "0"), null)))
+                        new ProceduralBoneTransformSpec(bone, null, vector("0", "-" + HEAD_YAW + "", "0"), null)))
                 .withPriority(33)
                 .withBlendMode(LayerBlendMode.PARENT_ADDITIVE)
                 .withWeight(AnimationExpression.of(weight))

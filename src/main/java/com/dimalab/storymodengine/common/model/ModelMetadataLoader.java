@@ -1,6 +1,7 @@
 package com.dimalab.storymodengine.common.model;
 
 import com.dimalab.storymodengine.common.logging.EngineLog;
+import com.dimalab.storymodengine.common.model.rig.HumanoidRoles;
 import com.dimalab.storymodengine.common.model.rig.RigBone;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -32,7 +33,7 @@ public final class ModelMetadataLoader {
             return new ModelMetadata(parseRig(source, root), parseFacing(source, root), parseAliases(source, root),
                     parseSkinMaterialIndex(source, root), parseAnimationController(root), parseDisableCulling(root),
                     parseHitboxExcludeNodes(source, root), parseForceRenderPath(source, root), parseEvents(source, root),
-                    parseAnimationLibraries(source, root));
+                    parseAnimationLibraries(source, root), parseHumanoid(source, root));
         } catch (Exception e) {
             EngineLog.channel("Model").error("Failed to parse metadata for " + source + " — the model will load without it", e);
             return ModelMetadata.EMPTY;
@@ -110,6 +111,18 @@ public final class ModelMetadataLoader {
             parsed.add(id);
         }
         return List.copyOf(parsed);
+    }
+
+    private static HumanoidRoles parseHumanoid(ResourceLocation source, JsonObject root) {
+        if (!root.has("humanoid") || !root.get("humanoid").isJsonObject()) {
+            return null;
+        }
+        try {
+            return HumanoidRoles.parse(root.getAsJsonObject("humanoid"));
+        } catch (Exception e) {
+            EngineLog.channel("Model").warn("{}: invalid 'humanoid' block — ignoring ({})", source, e.getMessage());
+            return null;
+        }
     }
 
     private static boolean parseDisableCulling(JsonObject root) {

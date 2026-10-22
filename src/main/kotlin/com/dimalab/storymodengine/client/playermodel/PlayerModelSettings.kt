@@ -16,6 +16,9 @@ object PlayerModelSettings {
     private var enabledValue = true
     private var firstPersonValue = true
     private var backOffsetValue = DEFAULT_BACK_OFFSET
+    private var advancedLocomotionValue = false
+    private var rotationModeValue = 0
+    private var footIkValue = true
 
     private val file get() = FMLPaths.CONFIGDIR.get().resolve("storymodengine").resolve("player_model.json")
 
@@ -55,6 +58,42 @@ object PlayerModelSettings {
             save()
         }
 
+    @JvmStatic
+    var advancedLocomotion: Boolean
+        get() {
+            ensureLoaded()
+            return advancedLocomotionValue
+        }
+        set(value) {
+            ensureLoaded()
+            advancedLocomotionValue = value
+            save()
+        }
+
+    @JvmStatic
+    var rotationMode: Int
+        get() {
+            ensureLoaded()
+            return rotationModeValue
+        }
+        set(value) {
+            ensureLoaded()
+            rotationModeValue = value.coerceIn(0, 1)
+            save()
+        }
+
+    @JvmStatic
+    var footIk: Boolean
+        get() {
+            ensureLoaded()
+            return footIkValue
+        }
+        set(value) {
+            ensureLoaded()
+            footIkValue = value
+            save()
+        }
+
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
@@ -64,6 +103,9 @@ object PlayerModelSettings {
             enabledValue = json.get("enabled")?.asBoolean ?: true
             firstPersonValue = json.get("firstPerson")?.asBoolean ?: true
             backOffsetValue = (json.get("backOffset")?.asDouble ?: DEFAULT_BACK_OFFSET).coerceIn(0.0, 1.0)
+            advancedLocomotionValue = json.get("advancedLocomotion")?.asBoolean ?: false
+            rotationModeValue = (json.get("rotationMode")?.asInt ?: 0).coerceIn(0, 1)
+            footIkValue = json.get("footIk")?.asBoolean ?: true
         } catch (e: Exception) {
             EngineLog.channel("PlayerModel").warn("Не удалось прочитать настройки модели игрока: {}", e.toString())
         }
@@ -75,6 +117,9 @@ object PlayerModelSettings {
             json.addProperty("enabled", enabledValue)
             json.addProperty("firstPerson", firstPersonValue)
             json.addProperty("backOffset", backOffsetValue)
+            json.addProperty("advancedLocomotion", advancedLocomotionValue)
+            json.addProperty("rotationMode", rotationModeValue)
+            json.addProperty("footIk", footIkValue)
             Files.createDirectories(file.parent)
             Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(json))
         } catch (e: Exception) {

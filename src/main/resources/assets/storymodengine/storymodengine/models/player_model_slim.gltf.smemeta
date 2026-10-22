@@ -1,7 +1,48 @@
 {
   "skinMaterial": 0,
-  "animationController": "storymodengine:standard_player",
-  "animationLibraries": ["storymodengine:player_vanilla"],
-  "hitboxExcludeNodes": ["LeftArm", "RightArm"],
-  "forceRenderPath": "pipeline"
+  "animationController": "storymodengine:als_humanoid",
+  "animationLibraries": [
+    "storymodengine:player_vanilla",
+    "storymodengine:player_locomotion"
+  ],
+  "hitboxExcludeNodes": [
+    "LeftArm",
+    "RightArm"
+  ],
+  "forceRenderPath": "pipeline",
+  "humanoid": {
+    "profile": "storymodengine:als",
+    "pelvis": "Model",
+    "spine": "Body",
+    "chest": "BodyUp",
+    "head": "Head",
+    "leftLeg": {
+      "upper": "LeftLeg",
+      "lower": "LeftStep",
+      "effector": [
+        0,
+        -0.375,
+        0
+      ]
+    },
+    "rightLeg": {
+      "upper": "RightLeg",
+      "lower": "RightStep",
+      "effector": [
+        0,
+        -0.375,
+        0
+      ]
+    },
+    "leftArm": {
+      "upper": "LeftArm",
+      "lower": "LeftHand",
+      "effectorNode": "LeftHandItem"
+    },
+    "rightArm": {
+      "upper": "RightArm",
+      "lower": "RightHand",
+      "effectorNode": "RightHandItem"
+    }
+  }
 }

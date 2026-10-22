@@ -123,7 +123,11 @@ public class GltfModelLayer<T extends LivingEntity> extends RenderLayer<T, GltfE
         animContext.limbSwingAmount = limbSwingAmount;
 
         if (portrait || shouldFullyPose(entity)) {
-            instance.advanceAndPoseWith(store.deltaSeconds(owner, ageInTicks),
+            float delta = store.deltaSeconds(owner, ageInTicks);
+            if (!portrait && instance.locomotion() != null) {
+                instance.locomotion().update(instance, entity, animContext, partialTick, delta);
+            }
+            instance.advanceAndPoseWith(delta,
                     () -> poseSource.pose(instance, entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch, partialTick));
         }
 

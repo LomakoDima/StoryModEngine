@@ -10,6 +10,8 @@ import com.dimalab.storymodengine.client.model.animator.ClipLayer;
 import com.dimalab.storymodengine.client.model.animator.PoseTarget;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimEvalContext;
 import com.dimalab.storymodengine.client.model.gpu.GpuSkinBuffers;
+import com.dimalab.storymodengine.client.model.locomotion.HumanoidLocomotion;
+import com.dimalab.storymodengine.client.model.locomotion.LocomotionState;
 import com.dimalab.storymodengine.common.model.AnimationClip;
 import com.dimalab.storymodengine.common.model.ModelDefinition;
 import com.dimalab.storymodengine.common.model.ModelNode;
@@ -41,6 +43,8 @@ public final class ModelInstance {
     private final AnimEvalContext animContext = new AnimEvalContext();
     private final PoseTarget poseTarget;
     private final Map<Primitive, GpuSkinBuffers> gpuSkinBuffers = new IdentityHashMap<>();
+    private final List<PoseModifier> modifiers = new ArrayList<>();
+    private final LocomotionState locomotion;
 
     private static final long UNPOSED_FRAME = -1L;
     private long posedFrame = UNPOSED_FRAME;
@@ -71,7 +75,13 @@ public final class ModelInstance {
                 animator.addLayer(AnimationLayer.forSpec(spec));
             }
         }
+        this.locomotion = HumanoidLocomotion.create(this);
+        this.animContext.locomotion = locomotion;
         pose();
+    }
+
+    public LocomotionState locomotion() {
+        return locomotion;
     }
 
     public AnimEvalContext animContext() {
@@ -123,6 +133,24 @@ public final class ModelInstance {
 
     public ModelAnimator animator() {
         return animator;
+    }
+
+    public List<PoseModifier> modifiers() {
+        return modifiers;
+    }
+
+    public void addModifier(PoseModifier modifier) {
+        modifiers.add(modifier);
+    }
+
+    public void removeModifier(PoseModifier modifier) {
+        modifiers.remove(modifier);
+    }
+
+    public void updateHierarchy() {
+        for (RuntimeNode root : roots) {
+            root.updateHierarchy();
+        }
     }
 
     public GpuSkinBuffers gpuSkinBuffersFor(Primitive primitive, Skin skin) {
@@ -202,6 +230,7 @@ public final class ModelInstance {
 
     public void poseWith(Runnable procedural) {
         animContext.temporaries.clear();
+        animContext.beginCurves();
         for (RuntimeNode root : roots) {
             root.resetPoseRecursive();
         }
@@ -209,8 +238,12 @@ public final class ModelInstance {
         if (procedural != null) {
             procedural.run();
         }
-        for (RuntimeNode root : roots) {
-            root.updateHierarchy();
+        updateHierarchy();
+        if (!modifiers.isEmpty()) {
+            for (PoseModifier modifier : modifiers) {
+                modifier.apply(this, animContext);
+                updateHierarchy();
+            }
         }
     }
 }

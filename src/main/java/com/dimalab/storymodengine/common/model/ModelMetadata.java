@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.common.model;
 
+import com.dimalab.storymodengine.common.model.rig.HumanoidRoles;
 import com.dimalab.storymodengine.common.model.rig.RigBone;
 import net.minecraft.resources.ResourceLocation;
 
@@ -10,9 +11,22 @@ public record ModelMetadata(List<RigBone> rig, Facing facing, Map<String, String
                              Integer skinMaterialIndex, String animationController,
                              boolean disableInstanceCulling, List<String> hitboxExcludeNodes,
                              RenderPath forceRenderPath, Map<String, List<AnimationEventDef>> events,
-                             List<ResourceLocation> animationLibraries) {
+                             List<ResourceLocation> animationLibraries, HumanoidRoles humanoid) {
 
     public static final ModelMetadata EMPTY = new ModelMetadata(List.of(), Facing.AUTO, Map.of(), null, null, false, List.of(), null, Map.of(), List.of());
+
+    public ModelMetadata(List<RigBone> rig, Facing facing, Map<String, String> aliases,
+                         Integer skinMaterialIndex, String animationController,
+                         boolean disableInstanceCulling, List<String> hitboxExcludeNodes,
+                         RenderPath forceRenderPath, Map<String, List<AnimationEventDef>> events,
+                         List<ResourceLocation> animationLibraries) {
+        this(rig, facing, aliases, skinMaterialIndex, animationController, disableInstanceCulling, hitboxExcludeNodes,
+                forceRenderPath, events, animationLibraries, null);
+    }
+
+    public boolean hasHumanoid() {
+        return humanoid != null;
+    }
 
     public static final String EXTENSION = ".smemeta";
 

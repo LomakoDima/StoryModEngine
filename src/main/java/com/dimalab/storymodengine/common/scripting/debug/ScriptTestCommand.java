@@ -36,15 +36,77 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class ScriptTestCommand {
+
+    private static final String PROLOGUE_FIXTURE = """
+                story prologue {
+
+                    var village.reputation = 0
+                    var player.has_met_guard = false
+
+                    trigger village_entry {
+                        when player enters "village_gate"
+                        once
+                        run {
+                            if (!player.has_met_guard) {
+                                set player.has_met_guard = true
+                                start dialogue guard_intro
+                            }
+                        }
+                    }
+
+                    dialogue guard_intro {
+                        Guard: "Halt! State your business in our village."
+                        choice {
+                            "I come in peace." when (village.reputation >= 0) {
+                                set village.reputation += 1
+                                start quest village_trial
+                                jump farewell
+                            }
+                            "None of your business." {
+                                set village.reputation -= 1
+                                end
+                            }
+                        }
+                        node farewell
+                        Guard: "Then welcome, traveller. Prove yourself and we'll trust you."
+                        end
+                    }
+
+                    quest village_trial {
+                        title "The Guard's Trial"
+                        description "Prove your worth to the village guard."
+                        objective kill zombie 3
+                        objective collect emerald 5
+                        reward {
+                            item emerald 3
+                            xp 100
+                        }
+                    }
+
+                    trigger trial_complete {
+                        when event quest.completed
+                        once
+                        run {
+                            set village.reputation += 5
+                            play cinematic village_welcome
+                            wait 3s
+                            start dialogue guard_welcome
+                        }
+                    }
+
+                    dialogue guard_welcome {
+                        Guard: "You've proven yourself. Welcome to our village, friend."
+                        end
+                    }
+                }
+                """;
+
 
     private ScriptTestCommand() {
     }
@@ -238,15 +300,7 @@ public final class ScriptTestCommand {
     }
 
     private static String readBundledPrologue() {
-        try (InputStream in = ScriptTestCommand.class.getResourceAsStream(
-                "/data/storymodengine/storymodengine/stories/prologue.sme")) {
-            if (in == null) {
-                return null;
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            return null;
-        }
+        return PROLOGUE_FIXTURE;
     }
 
     private record CompileCheckResult(List<com.dimalab.storymodengine.common.scripting.ast.StoryNode> stories, List<SmeDiagnostic> diagnostics) {
@@ -266,8 +320,27 @@ public final class ScriptTestCommand {
         return new CompileCheckResult(parsed.stories(), all);
     }
 
+    private static void loadPrologueFixture(List<String> failures) {
+        if (DialogueRegistry.get(ScriptingRegistryFacade.storyId("guard_intro")) != null) {
+            return;
+        }
+        LexResult lex = SmeLexer.lex("prologue-fixture", PROLOGUE_FIXTURE);
+        ParseResult parsed = SmeParser.parse("prologue-fixture", lex.tokens());
+        for (var story : parsed.stories()) {
+            SmeSourceRegistry.claimAll("prologue-fixture", story);
+        }
+        for (StoryValidationResult result : SmeValidator.validate("prologue-fixture", parsed.stories())) {
+            if (result.hasErrors()) {
+                failures.add("prologue fixture: validation reported errors — " + result.diagnostics());
+                return;
+            }
+            SmeCompiler.compile("prologue-fixture", result.story(), result.varTypes());
+        }
+    }
+
     private static void testIntegration(ServerPlayer player, List<String> failures) {
         testNpcLookupRoundTrip(player, failures);
+        loadPrologueFixture(failures);
 
         checkNotNull(failures, "guard_intro registered", DialogueRegistry.get(ScriptingRegistryFacade.storyId("guard_intro")));
         checkNotNull(failures, "guard_welcome registered", DialogueRegistry.get(ScriptingRegistryFacade.storyId("guard_welcome")));

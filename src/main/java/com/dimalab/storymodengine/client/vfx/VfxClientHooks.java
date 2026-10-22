@@ -324,7 +324,6 @@ public final class VfxClientHooks {
 
     private static int benchAll(int count, int seconds) {
         java.util.List<ResourceLocation> ids = new java.util.ArrayList<>(VfxRegistry.INSTANCE.ids());
-        ids.removeIf(id -> id.getPath().equals("stress"));
         ids.sort(java.util.Comparator.comparing(ResourceLocation::toString));
         VfxBenchmark.INSTANCE.start(ids, count, seconds);
         return 1;

@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.model.animator.expr;
 
+import com.dimalab.storymodengine.client.model.locomotion.LocomotionState;
 import com.dimalab.storymodengine.common.entity.npc.NpcEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -33,6 +34,11 @@ public final class QueryTable {
     @FunctionalInterface
     private interface MobFloat {
         float apply(Mob mob);
+    }
+
+    @FunctionalInterface
+    private interface LocomotionFloat {
+        float apply(LocomotionState state);
     }
 
     private static Map<String, QueryAccessor> build() {
@@ -199,6 +205,33 @@ public final class QueryTable {
         livingCtx(t, "fp_look_down", (e, c) -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.firstPersonLookDown(e, c.partialTick));
         living(t, "fp_right", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.firstPersonArm(e, true));
         living(t, "fp_left", e -> com.dimalab.storymodengine.client.playermodel.VanillaPoseState.firstPersonArm(e, false));
+        loco(t, "loco_enabled", l -> bool(l.enabled));
+        loco(t, "loco_weight", l -> l.weight);
+        loco(t, "loco_speed", l -> l.speed);
+        loco(t, "loco_direction", l -> l.direction);
+        loco(t, "loco_cardinal", l -> l.cardinalBlend);
+        loco(t, "loco_warp", l -> l.warpAngle);
+        loco(t, "loco_moving", l -> bool(l.moving));
+        loco(t, "loco_has_input", l -> bool(l.hasInput));
+        loco(t, "loco_gait", l -> l.gait);
+        loco(t, "loco_rotation_mode", l -> l.rotationMode);
+        loco(t, "loco_stop_distance", l -> l.stopDistance);
+        loco(t, "loco_start_distance", l -> l.startDistance);
+        loco(t, "loco_pivot", l -> l.pivot);
+        loco(t, "loco_lean_forward", l -> l.leanForward);
+        loco(t, "loco_lean_side", l -> l.leanSide);
+        loco(t, "loco_in_air", l -> bool(l.inAir));
+        loco(t, "loco_vertical_speed", l -> l.verticalSpeed);
+        loco(t, "loco_air_time", l -> l.airTime);
+        loco(t, "loco_land_phase", l -> l.landPhase);
+        loco(t, "loco_land_strength", l -> l.landStrength);
+        loco(t, "loco_turn_phase", l -> l.turnPhase);
+        loco(t, "loco_turn_angle", l -> l.turnAngle);
+        loco(t, "loco_head_yaw", l -> l.headYaw);
+        loco(t, "loco_crouching", l -> bool(l.crouching));
+        loco(t, "loco_mantle_phase", l -> l.mantlePhase);
+        loco(t, "loco_mantle_type", l -> l.mantleType);
+        loco(t, "loco_mantle_height", l -> l.mantleHeight);
         mob(t, "is_leashed", m -> bool(m.isLeashed()));
         mob(t, "is_no_ai", m -> bool(m.isNoAi()));
         mob(t, "is_left_handed", m -> bool(m.isLeftHanded()));
@@ -228,6 +261,10 @@ public final class QueryTable {
 
     private static void livingCtx(Map<String, QueryAccessor> t, String name, LivingContextFloat accessor) {
         t.put(name, ctx -> ctx.entity != null ? accessor.apply(ctx.entity, ctx) : ctx.override(name));
+    }
+
+    private static void loco(Map<String, QueryAccessor> t, String name, LocomotionFloat accessor) {
+        t.put(name, ctx -> ctx.locomotion != null ? accessor.apply(ctx.locomotion) : ctx.override(name));
     }
 
     private static void mob(Map<String, QueryAccessor> t, String name, MobFloat accessor) {

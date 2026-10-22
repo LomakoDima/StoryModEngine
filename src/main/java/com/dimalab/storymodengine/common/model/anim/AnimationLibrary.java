@@ -5,6 +5,7 @@ import com.dimalab.storymodengine.common.cinematic.curve.CurveJson;
 import com.dimalab.storymodengine.common.cinematic.curve.CurveKey;
 import com.dimalab.storymodengine.common.model.AnimationClip;
 import com.dimalab.storymodengine.common.model.AnimationData;
+import com.dimalab.storymodengine.common.model.ClipMeta;
 import com.dimalab.storymodengine.common.model.ModelDefinition;
 import com.dimalab.storymodengine.common.model.ModelNode;
 import com.dimalab.storymodengine.common.model.track.QuatTrack;
@@ -48,7 +49,7 @@ public final class AnimationLibrary {
         }
     }
 
-    public record Clip(String name, float duration, boolean loop, Map<String, BoneCurves> bones) {
+    public record Clip(String name, float duration, boolean loop, Map<String, BoneCurves> bones, ClipMeta meta) {
     }
 
     private final ResourceLocation id;
@@ -113,7 +114,29 @@ public final class AnimationLibrary {
         }
         float duration = json.has("duration") ? json.get("duration").getAsFloat() : lastKey;
         boolean loop = json.has("loop") && json.get("loop").getAsBoolean();
-        return new Clip(name, Math.max(duration, 1f / BAKE_RATE), loop, bones);
+        ClipMeta meta = json.has("meta") && json.get("meta").isJsonObject() ? parseMeta(json.getAsJsonObject("meta")) : ClipMeta.NONE;
+        return new Clip(name, Math.max(duration, 1f / BAKE_RATE), loop, bones, meta);
+    }
+
+    public static ClipMeta parseMeta(JsonObject json) {
+        float stride = json.has("stride") ? json.get("stride").getAsFloat() : 0f;
+        float speed = json.has("speed") ? json.get("speed").getAsFloat() : 0f;
+        Map<String, Float> markers = new LinkedHashMap<>();
+        if (json.has("markers") && json.get("markers").isJsonObject()) {
+            for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("markers").entrySet()) {
+                if (entry.getValue().isJsonPrimitive()) {
+                    markers.put(entry.getKey(), entry.getValue().getAsFloat());
+                }
+            }
+        }
+        Map<String, CurveChannel> curves = new LinkedHashMap<>();
+        if (json.has("curves") && json.get("curves").isJsonObject()) {
+            JsonObject curvesJson = json.getAsJsonObject("curves");
+            for (String key : curvesJson.keySet()) {
+                curves.put(key, CurveJson.channel(curvesJson, key));
+            }
+        }
+        return new ClipMeta(stride, speed, markers, curves);
     }
 
     public static AnimationClip bake(Clip clip, ModelDefinition definition) {
@@ -145,7 +168,7 @@ public final class AnimationLibrary {
             }
             nodes.put(node.index(), data);
         }
-        return new AnimationClip(clip.name(), nodes, clip.duration());
+        return new AnimationClip(clip.name(), nodes, clip.duration(), clip.loop(), clip.meta());
     }
 
     private static float[] sampleTimes(float duration, BoneCurves curves) {

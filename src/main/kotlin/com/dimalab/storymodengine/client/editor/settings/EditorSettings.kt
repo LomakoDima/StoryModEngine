@@ -256,6 +256,32 @@ object EditorSettings {
             { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.backOffset = it },
             com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.DEFAULT_BACK_OFFSET,
         )
+        list += bool(
+            "player.locomotion", "Продвинутая локомоция (ALS)", PLAYER,
+            "Экспериментально. Направленные шаги, разворот на месте, старты и стопы, наклоны, IK ног и залезание на уступы — у игроков и NPC с моделью игрока; выключено — прежняя анимация ходьбы",
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.advancedLocomotion },
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.advancedLocomotion = it },
+            false,
+        )
+        list += choice(
+            "player.rotationMode", "Режим поворота тела", PLAYER,
+            listOf(
+                SmeOption("0", "По взгляду"),
+                SmeOption("1", "По движению"),
+            ),
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.rotationMode.toString() },
+            { value ->
+                com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.rotationMode = value.toIntOrNull() ?: 0
+                com.dimalab.storymodengine.client.model.locomotion.LocomotionEvents.sendState()
+            },
+            "0",
+        )
+        list += bool(
+            "player.footIk", "IK ног", PLAYER, "Ступни встают на ступеньки и плиты, таз опускается, стопы не скользят",
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.footIk },
+            { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.footIk = it },
+            true,
+        )
 
         return list
     }

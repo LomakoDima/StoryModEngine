@@ -14,6 +14,10 @@ public final class ControllerLayer extends SpecLayer {
         this.controller = new AnimationController(spec);
     }
 
+    public AnimationController controller() {
+        return controller;
+    }
+
     @Override
     public float time() {
         return controller.stateTime();

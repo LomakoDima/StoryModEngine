@@ -2,6 +2,8 @@ package com.dimalab.storymodengine.client.replay
 
 import com.dimalab.storymodengine.client.editor.assetedit.ProjectPack
 import com.dimalab.storymodengine.client.editor.assets.AssetIndex
+import com.dimalab.storymodengine.client.model.locomotion.LocomotionClient
+import com.dimalab.storymodengine.client.model.locomotion.MantleClient
 import com.dimalab.storymodengine.common.logging.EngineLog
 import com.dimalab.storymodengine.common.replay.TakeActorBuilder
 import com.dimalab.storymodengine.common.replay.TakeActorKind
@@ -49,6 +51,8 @@ object ReplayRecorder {
         var lastSwinging = false
         var lastSwingTime = 0
         var lastHurtTime = 0
+        var lastLocomotion = -1
+        var lastMantle = 0
         val equipment = arrayOfNulls<ItemStack>(EquipmentSlot.values().size)
         val brokenData = HashSet<Int>()
     }
@@ -273,6 +277,16 @@ object ReplayRecorder {
                 actor.event(tick, TakeEvents.HURT, Math.round(living.hurtDir * 10f))
             }
             entry.lastHurtTime = living.hurtTime
+            val locomotion = LocomotionClient.gait(living, 0f) or (LocomotionClient.selectedMode(living) shl 4)
+            if (locomotion != entry.lastLocomotion) {
+                actor.event(tick, TakeEvents.LOCOMOTION, locomotion)
+                entry.lastLocomotion = locomotion
+            }
+            val mantle = MantleClient.move(living.id)
+            if (mantle != null && mantle.serial != entry.lastMantle) {
+                actor.event(tick, TakeEvents.MANTLE, mantle.type or (mantle.ticks shl 4))
+                entry.lastMantle = mantle.serial
+            }
         }
     }
 

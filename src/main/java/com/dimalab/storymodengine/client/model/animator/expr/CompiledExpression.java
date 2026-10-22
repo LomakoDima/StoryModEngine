@@ -88,6 +88,7 @@ final class CompiledExpression {
             case "variable", "v" -> context.variables.getOrDefault(key, 0f);
             case "temp", "t" -> context.temporaries.getOrDefault(key, 0f);
             case "data", "d" -> context.data.getOrDefault(key, 0f);
+            case "curve", "c" -> context.curve(key);
             default -> 0f;
         };
     }

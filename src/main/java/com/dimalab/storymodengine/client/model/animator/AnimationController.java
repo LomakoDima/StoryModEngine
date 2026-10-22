@@ -4,6 +4,7 @@ import com.dimalab.storymodengine.client.model.AnimationEvents;
 import com.dimalab.storymodengine.client.model.AnimationPose;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimEvalContext;
 import com.dimalab.storymodengine.client.model.animator.expr.AnimExpr;
+import com.dimalab.storymodengine.common.cinematic.curve.CurveChannel;
 import com.dimalab.storymodengine.common.model.AnimationClip;
 
 import java.util.Comparator;
@@ -17,8 +18,13 @@ public final class AnimationController {
     private AnimationControllerLayerSpec spec;
     private final Map<String, Float> stateTimes = new LinkedHashMap<>();
     private final Map<String, Boolean> stateReversed = new LinkedHashMap<>();
+    private final Map<String, float[]> blendPhases = new LinkedHashMap<>();
     private Transition transition;
+    private Inertialization inertia;
     private String stateId;
+    private AnimationPose lastOutput;
+    private AnimationPose previousOutput;
+    private float lastDelta;
 
     public AnimationController(AnimationControllerLayerSpec initialSpec) {
         this.spec = initialSpec;
@@ -32,6 +38,10 @@ public final class AnimationController {
         return stateId == null ? 0f : stateTimes.getOrDefault(stateId, 0f);
     }
 
+    public boolean blending() {
+        return transition != null || inertia != null;
+    }
+
     public void configure(AnimationControllerLayerSpec next) {
         if (spec.equals(next)) {
             return;
@@ -43,9 +53,11 @@ public final class AnimationController {
         }
         stateTimes.keySet().retainAll(ids);
         stateReversed.keySet().retainAll(ids);
+        blendPhases.keySet().retainAll(ids);
         if (stateId != null && !ids.contains(stateId)) {
             stateId = null;
             transition = null;
+            inertia = null;
         } else if (transition != null && (!ids.contains(transition.from) || !ids.contains(transition.to))) {
             transition = null;
         }
@@ -58,23 +70,34 @@ public final class AnimationController {
         if (stateId == null) {
             stateId = spec.entryState() != null ? spec.entryState() : spec.states().get(0).id();
         }
-        AnimationControllerStateSpec current = findState(stateId);
-        beginTransition(current, context);
+        beginTransition(findState(stateId), context);
 
+        AnimationPose output;
         if (transition == null) {
-            return sampleState(current, target, allowed, context);
+            output = sampleState(findState(stateId), target, allowed, context, 1f);
+        } else {
+            transition.elapsed += context.deltaTime;
+            float factor = transition.duration <= 0f ? 1f : clamp01(transition.elapsed / transition.duration);
+            AnimationPose fromPose = sampleState(findState(transition.from), target, allowed, context, 1f - factor);
+            AnimationPose toPose = sampleState(findState(transition.to), target, allowed, context, factor);
+            if (factor >= 1f) {
+                stateId = transition.to;
+                transition = null;
+            }
+            output = AnimationPose.mix(fromPose, toPose, factor);
         }
+        context.curveWeight = 1f;
 
-        transition.elapsed += context.deltaTime;
-        float factor = transition.duration <= 0f ? 1f : clamp01(transition.elapsed / transition.duration);
-        AnimationPose fromPose = sampleState(findState(transition.from), target, allowed, context);
-        AnimationPose toPose = sampleState(findState(transition.to), target, allowed, context);
-
-        if (factor >= 1f) {
-            stateId = transition.to;
-            transition = null;
+        if (inertia != null) {
+            output = inertia.apply(output, context.deltaTime);
+            if (inertia.finished()) {
+                inertia = null;
+            }
         }
-        return AnimationPose.mix(fromPose, toPose, factor);
+        previousOutput = lastOutput;
+        lastOutput = output;
+        lastDelta = context.deltaTime;
+        return output;
     }
 
     private void beginTransition(AnimationControllerStateSpec current, AnimEvalContext context) {
@@ -100,9 +123,14 @@ public final class AnimationController {
         }
 
         float duration = Math.max(0f, AnimExpr.evalFloat(selected.duration(), context, 0f));
-        transition = new Transition(current.id(), selected.to(), duration);
         stateTimes.put(selected.to(), 0f);
         stateReversed.put(selected.to(), false);
+        if (selected.inertial()) {
+            inertia = lastOutput == null ? null : new Inertialization(lastOutput, previousOutput, lastDelta, duration);
+            stateId = selected.to();
+        } else {
+            transition = new Transition(current.id(), selected.to(), duration);
+        }
     }
 
     private AnimationControllerStateSpec findState(String id) {
@@ -114,17 +142,37 @@ public final class AnimationController {
         return spec.states().get(0);
     }
 
-    private AnimationPose sampleState(AnimationControllerStateSpec state, PoseTarget target, Set<Integer> allowed, AnimEvalContext context) {
+    private AnimationPose sampleState(AnimationControllerStateSpec state, PoseTarget target, Set<Integer> allowed,
+                                      AnimEvalContext context, float curveWeight) {
+        context.curveWeight = curveWeight;
+        context.stateTime = stateTimes.getOrDefault(state.id(), 0f);
+        if (state.blendSpace() != null) {
+            float[] phase = blendPhases.computeIfAbsent(state.id(), k -> new float[1]);
+            stateTimes.put(state.id(), context.stateTime + context.deltaTime);
+            return BlendSpaceSampler.sample(state.blendSpace(), target, allowed, context, phase);
+        }
         AnimationClip animation = target.animation(state.animation());
         if (animation == null) {
             return new AnimationPose();
         }
-        context.stateTime = stateTimes.getOrDefault(state.id(), 0f);
+        if (state.distanceMatch() != null && animation.meta().curves().containsKey(state.distanceMatch().curve())) {
+            float previousTime = stateTimes.getOrDefault(state.id(), 0f);
+            float value = AnimExpr.evalFloat(state.distanceMatch().value(), context, 0f);
+            float matched = DistanceMatching.timeFor(animation, state.distanceMatch().curve(), value);
+            float time = matched < previousTime
+                    ? previousTime + context.deltaTime
+                    : Math.min(matched, previousTime + context.deltaTime * DistanceMatching.MAX_RATE);
+            time = Math.min(time, animation.duration());
+            stateTimes.put(state.id(), time);
+            writeCurves(animation, time, context);
+            return AnimationPose.sample(animation, time, allowed);
+        }
         if (state.phase() != null) {
             float previous = stateTimes.containsKey(state.id()) ? stateTimes.get(state.id()) : -1f;
             float sampleTime = PhaseSampling.time(state.phase(), state.playMode(), animation.duration(), context);
             PhaseSampling.scanEvents(context, state.animation(), previous, sampleTime, animation.duration(), state.playMode() == AnimationPlayMode.LOOP);
             stateTimes.put(state.id(), sampleTime);
+            writeCurves(animation, sampleTime, context);
             return AnimationPose.sample(animation, sampleTime, allowed);
         }
         float speed = AnimExpr.evalFloat(state.speed(), context, 1f);
@@ -137,8 +185,15 @@ public final class AnimationController {
         stateReversed.put(state.id(), result.reversed());
         AnimationEvents.scan(context, state.animation(), previousTime, rawTime, result.time(), animation.duration(),
                 state.playMode() == AnimationPlayMode.LOOP);
+        writeCurves(animation, result.sampleTime(), context);
 
         return AnimationPose.sample(animation, result.sampleTime(), allowed);
+    }
+
+    private static void writeCurves(AnimationClip animation, float time, AnimEvalContext context) {
+        for (Map.Entry<String, CurveChannel> curve : animation.meta().curves().entrySet()) {
+            context.writeCurve(curve.getKey(), curve.getValue().sample(time, 0f));
+        }
     }
 
     private static float clamp01(float value) {

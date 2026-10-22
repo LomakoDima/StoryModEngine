@@ -13,6 +13,7 @@ public final class AnimatorPresets {
 
     static {
         register(StandardPlayerAnimatorPreset.ID, StandardPlayerAnimatorPreset::create);
+        register(AlsHumanoidPreset.ID, AlsHumanoidPreset::create);
     }
 
     private AnimatorPresets() {

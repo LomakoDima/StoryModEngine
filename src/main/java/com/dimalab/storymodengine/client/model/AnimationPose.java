@@ -24,6 +24,10 @@ public final class AnimationPose {
         return bones.get(nodeIndex);
     }
 
+    public Set<Integer> boneIds() {
+        return bones.keySet();
+    }
+
     public boolean isEmpty() {
         return bones.isEmpty();
     }

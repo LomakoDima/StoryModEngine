@@ -90,6 +90,8 @@ class TakeEvents(@JvmField val ticks: IntArray, @JvmField val types: IntArray, @
         const val HURT = 2
         const val ENTITY_EVENT = 3
         const val ANIMATE = 4
+        const val LOCOMOTION = 5
+        const val MANTLE = 6
 
         @JvmField
         val EMPTY = TakeEvents(IntArray(0), IntArray(0), IntArray(0))

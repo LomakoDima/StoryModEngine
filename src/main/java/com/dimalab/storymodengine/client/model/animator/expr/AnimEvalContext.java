@@ -1,5 +1,6 @@
 package com.dimalab.storymodengine.client.model.animator.expr;
 
+import com.dimalab.storymodengine.client.model.locomotion.LocomotionState;
 import com.dimalab.storymodengine.common.model.AnimationEventDef;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -44,6 +45,34 @@ public final class AnimEvalContext {
     public final Map<String, Float> temporaries = new HashMap<>();
 
     public Map<String, Float> data = Map.of();
+
+    public final Map<String, Float> curves = new HashMap<>();
+
+    public final Map<String, Float> previousCurves = new HashMap<>();
+
+    public float curveWeight = 1f;
+
+    public LocomotionState locomotion;
+
+    public void beginCurves() {
+        previousCurves.clear();
+        previousCurves.putAll(curves);
+        curves.clear();
+        curveWeight = 1f;
+    }
+
+    public float curve(String name) {
+        Float current = curves.get(name);
+        if (current != null) {
+            return current;
+        }
+        Float previous = previousCurves.get(name);
+        return previous != null ? previous : 0f;
+    }
+
+    public void writeCurve(String name, float value) {
+        curves.merge(name, value * curveWeight, Float::sum);
+    }
 
     float override(String name) {
         Float value = variables.get(name);
