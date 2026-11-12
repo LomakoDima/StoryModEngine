@@ -1,7 +1,8 @@
 package com.dimalab.storymodengine.client.vfx.ir
 
 import com.dimalab.storymodengine.client.vfx.definition.DirectionMode
-import com.dimalab.storymodengine.client.vfx.definition.EventTrigger
+import com.dimalab.storymodengine.client.vfx.definition.SubOrient
+import com.dimalab.storymodengine.client.vfx.definition.SubTrigger
 import com.dimalab.storymodengine.client.vfx.definition.ParamKind
 import com.dimalab.storymodengine.client.vfx.definition.SimulateMode
 import com.dimalab.storymodengine.client.vfx.definition.SimulationSpace
@@ -35,7 +36,7 @@ class Appearance(
     val speedOverLife: FloatLut?,
 )
 
-class BurstIR(val time: Float, val count: ScalarIR, val cycles: Int, val interval: Float)
+class BurstIR(val time: Float, val count: ScalarIR, val cycles: Int, val interval: Float, val chance: Float = 1f)
 
 class InitIR(
     val lifetime: ScalarIR,
@@ -52,16 +53,26 @@ class InitIR(
     val alpha: ScalarIR,
 )
 
-class EventIR(
-    val trigger: EventTrigger,
-    val source: Int,
+class SubEmitterIR(
+    val trigger: SubTrigger,
     val targetEmitter: Int,
     val effect: ResourceLocation?,
-    val chance: Float,
     val count: ScalarIR,
-    val inheritVelocity: Float,
+    val chance: Float,
     val limitPerStep: Int,
-)
+    val maxPerParent: Int,
+    val spacing: Float,
+    val orient: SubOrient,
+    val inheritVelocity: Float,
+    val inheritColor: Float,
+    val inheritSize: Float,
+    val inheritAlpha: Float,
+    val inheritRotation: Float,
+    val inheritLifetime: Float,
+) {
+    var column = -1
+        internal set
+}
 
 class CompiledEmitter(
     val index: Int,
@@ -69,6 +80,12 @@ class CompiledEmitter(
     val delay: Float,
     val duration: Float,
     val loop: Boolean,
+    val delayMax: Float = delay,
+    val loopCount: Int = 0,
+    val loopDelay: ScalarIR? = null,
+    val prewarm: Float = 0f,
+    val clearOnStop: Boolean = false,
+    val rateOverDistance: ScalarIR? = null,
     val max: Int,
     val space: SimulationSpace,
     val rate: ScalarIR?,
@@ -88,13 +105,22 @@ class CompiledEmitter(
     var nodeIndex: Int = -1,
     val simulation: com.dimalab.storymodengine.client.vfx.definition.SimulationBackend = com.dimalab.storymodengine.client.vfx.definition.SimulationBackend.AUTO,
 ) {
-    var onSpawn: List<EventIR> = emptyList()
+    var onBirth: List<SubEmitterIR> = emptyList()
         internal set
-    var onDeath: List<EventIR> = emptyList()
+    var onDeath: List<SubEmitterIR> = emptyList()
         internal set
-    var onCollide: List<EventIR> = emptyList()
+    var onCollide: List<SubEmitterIR> = emptyList()
         internal set
-    val eventOnly: Boolean get() = rate == null && bursts.isEmpty()
+    var continuous: List<SubEmitterIR> = emptyList()
+        internal set
+    var subTarget = false
+        internal set
+    var parents: List<Pair<Int, SubEmitterIR>> = emptyList()
+        internal set
+    var selfSpawn = true
+        internal set
+    val hasRules: Boolean get() = onBirth.isNotEmpty() || onDeath.isNotEmpty() || onCollide.isNotEmpty() || continuous.isNotEmpty()
+    val eventOnly: Boolean get() = !selfSpawn || (rate == null && bursts.isEmpty() && rateOverDistance == null)
 }
 
 class CompiledEffect(

@@ -84,7 +84,9 @@ fun CurveEditor(
     var dragging by remember { mutableStateOf(-1) }
     var boxWidth by remember { mutableStateOf(200f) }
     val sorted = keys.sortedBy { it.t }
-    val maxValue = max(1f, sorted.maxOfOrNull { it.v } ?: 1f)
+    var ceiling by remember { mutableStateOf<Float?>(null) }
+    val highest = sorted.maxOfOrNull { it.v } ?: 1f
+    val maxValue = max(ceiling ?: max(1f, highest * 1.25f), highest)
     val minValue = min(0f, sorted.minOfOrNull { it.v } ?: 0f)
     val span = (maxValue - minValue).coerceAtLeast(0.001f)
 
@@ -107,6 +109,7 @@ fun CurveEditor(
                 .cursor(UiCursorShape.POINTER)
                 .onPlaced { rect -> boxWidth = rect.width }
                 .onPress { event ->
+                    if (ceiling == null) ceiling = maxValue
                     val (t, v) = toLocal(event.localX, event.localY, boxWidth, height)
                     var nearest = -1
                     var best = Float.MAX_VALUE
@@ -199,6 +202,54 @@ fun CurveEditor(
                 enabled = sorted.size > 2,
                 variant = UiButtonVariant.GHOST,
             ) { Icon("delete", size = 8f) }
+        }
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            val current = sorted.getOrNull(selected)
+            Text("Время", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+            NumberField(
+                (current?.t ?: 0f).toDouble(),
+                { value ->
+                    val index = selected
+                    if (index in sorted.indices && index != 0 && index != sorted.size - 1) {
+                        val updated = sorted.toMutableList()
+                        val lower = sorted[index - 1].t + 0.001f
+                        val upper = sorted[index + 1].t - 0.001f
+                        updated[index] = UiCurveKey(value.toFloat().coerceIn(lower, upper), sorted[index].v, sorted[index].ease)
+                        commit(updated)
+                    }
+                },
+                min = 0.0,
+                max = 1.0,
+                step = 0.01,
+                decimals = 3,
+                enabled = current != null && selected != 0 && selected != sorted.size - 1,
+                modifier = Modifier.width(UiLength.Px(48f)),
+            )
+            Text("Значение", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+            NumberField(
+                (current?.v ?: 0f).toDouble(),
+                { value ->
+                    val index = selected
+                    if (index in sorted.indices) {
+                        val updated = sorted.toMutableList()
+                        updated[index] = UiCurveKey(sorted[index].t, value.toFloat(), sorted[index].ease)
+                        if (value.toFloat() > maxValue) ceiling = value.toFloat() * 1.25f
+                        commit(updated)
+                    }
+                },
+                step = 0.05,
+                decimals = 3,
+                enabled = current != null,
+                modifier = Modifier.width(UiLength.Px(56f)),
+            )
+            Text("Верх шкалы", modifier = Modifier.fontSize(7f).foreground(colors.textMuted))
+            NumberField(
+                maxValue.toDouble(),
+                { value -> ceiling = value.toFloat().coerceAtLeast(highest).coerceAtLeast(0.01f) },
+                step = 0.5,
+                decimals = 2,
+                modifier = Modifier.width(UiLength.Px(52f)),
+            )
         }
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f)) {
             for ((title, shape) in UiCurvePresets.SHAPES) {

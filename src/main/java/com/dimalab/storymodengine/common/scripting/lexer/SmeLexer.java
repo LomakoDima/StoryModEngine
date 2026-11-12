@@ -9,6 +9,9 @@ import java.util.List;
 
 public final class SmeLexer {
 
+    public static final char ESCAPED_OPEN = '';
+    public static final char ESCAPED_CLOSE = '';
+
     private final String file;
     private final String src;
     private final int len;
@@ -27,6 +30,14 @@ public final class SmeLexer {
 
     public static LexResult lex(String file, String src) {
         SmeLexer lexer = new SmeLexer(file, src);
+        lexer.run();
+        return new LexResult(lexer.tokens, lexer.diagnostics);
+    }
+
+    public static LexResult lex(String file, String src, int startLine, int startColumn) {
+        SmeLexer lexer = new SmeLexer(file, src);
+        lexer.line = Math.max(1, startLine);
+        lexer.col = Math.max(1, startColumn);
         lexer.run();
         return new LexResult(lexer.tokens, lexer.diagnostics);
     }
@@ -111,7 +122,8 @@ public final class SmeLexer {
         if (!dotted && pos < len && src.charAt(pos) == ':' && (isIdentStart(peek(1)) || Character.isDigit(peek(1)))) {
             sb.append(':');
             advance();
-            while (pos < len && (isIdentPart(src.charAt(pos)) || src.charAt(pos) == ':' || src.charAt(pos) == '/')) {
+            while (pos < len && (isIdentPart(src.charAt(pos)) || src.charAt(pos) == ':' || src.charAt(pos) == '/'
+                    || (src.charAt(pos) == '.' && isIdentPart(peek(1))))) {
                 sb.append(src.charAt(pos));
                 advance();
             }
@@ -160,6 +172,7 @@ public final class SmeLexer {
     private void lexString(SourcePos start) {
         advance();
         StringBuilder sb = new StringBuilder();
+        StringBuilder raw = new StringBuilder();
         boolean closed = false;
         while (pos < len) {
             char c = src.charAt(pos);
@@ -174,10 +187,12 @@ public final class SmeLexer {
             if (c == '\\' && pos + 1 < len) {
                 char next = src.charAt(pos + 1);
                 switch (next) {
-                    case '"' -> { sb.append('"'); advance(); advance(); }
-                    case '\\' -> { sb.append('\\'); advance(); advance(); }
-                    case 'n' -> { sb.append('\n'); advance(); advance(); }
-                    case 't' -> { sb.append('\t'); advance(); advance(); }
+                    case '"' -> { sb.append('"'); raw.append('"'); advance(); advance(); }
+                    case '\\' -> { sb.append('\\'); raw.append('\\'); advance(); advance(); }
+                    case 'n' -> { sb.append('\n'); raw.append('\n'); advance(); advance(); }
+                    case 't' -> { sb.append('\t'); raw.append('\t'); advance(); advance(); }
+                    case '{' -> { sb.append('{'); raw.append(ESCAPED_OPEN); advance(); advance(); }
+                    case '}' -> { sb.append('}'); raw.append(ESCAPED_CLOSE); advance(); advance(); }
                     default -> {
                         error(here(), "SME003", "Unknown escape sequence '\\" + next + "'");
                         advance();
@@ -186,13 +201,14 @@ public final class SmeLexer {
                 }
             } else {
                 sb.append(c);
+                raw.append(c);
                 advance();
             }
         }
         if (!closed) {
             error(start, "SME004", "Unterminated string literal");
         }
-        tokens.add(new Token(TokenType.STRING, sb.toString(), sb.toString(), start));
+        tokens.add(new Token(TokenType.STRING, raw.toString(), sb.toString(), start));
     }
 
     private void lexSymbol(SourcePos start, char c) {
@@ -224,10 +240,14 @@ public final class SmeLexer {
                     advance();
                     emit(start, TokenType.PLUS_EQ, "+=");
                 } else {
-                    advance();
-                    error(start, "SME005", "Unexpected character '+' — only '+=' is valid here");
+                    emit(start, TokenType.PLUS, "+");
                 }
             }
+            case '*' -> emit(start, TokenType.STAR, "*");
+            case '/' -> emit(start, TokenType.SLASH, "/");
+            case '%' -> emit(start, TokenType.PERCENT, "%");
+            case ',' -> emit(start, TokenType.COMMA, ",");
+            case '.' -> emit(start, TokenType.DOT, ".");
             case '-' -> {
                 if (peek(1) == '=') {
                     advance();

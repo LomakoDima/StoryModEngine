@@ -18,6 +18,7 @@ class SmeContext(
     val operatorBefore: Boolean,
     val block: String?,
     val slot: SmeSlot,
+    val owner: String? = null,
 )
 
 class SmeCompletionSource(
@@ -33,11 +34,16 @@ object SmeLanguage {
     private val DECLARING = setOf("story", "trigger", "sequence", "node", "var", "npc", "shop", "container", "trade")
     private val STATEMENT_BLOCKS = setOf(
         "run", "if", "else", "elseif", "sequence", "onInteract", "onShiftInteract", "option", "raycast", "action",
-        "onUse", "onHit", "onMine", "onEat", "onTick",
+        "onUse", "onHit", "onMine", "onEat", "onTick", "on", "while", "repeat",
     )
+    private val OWNERS = setOf("npc", "item", "trigger", "sequence", "dialogue")
     private val ITEM_EVENTS = listOf(
-        "onUse" to "ПКМ предметом", "onHit" to "удар по существу", "onMine" to "сломан блок",
-        "onEat" to "съеден", "onTick" to "пока в руке или надет",
+        "use" to "ПКМ предметом", "hit" to "удар по существу", "mine" to "сломан блок",
+        "eat" to "съеден", "tick" to "пока в руке или надет",
+    )
+    private val NPC_EVENTS = listOf(
+        "interact" to "ПКМ по NPC", "shift_interact" to "Shift + ПКМ по NPC", "hit" to "игрок ударил NPC",
+        "death" to "NPC погиб", "near 6" to "игрок подошёл на 6 блоков",
     )
     private val ITEM_WORDS = setOf("collect", "item", "gives", "currency")
 
@@ -83,9 +89,11 @@ object SmeLanguage {
         val tail = if (words.isEmpty()) head else head.substring(words.last().range.last + 1)
         val operatorBefore = tail.isNotBlank() && tail.trim().last() in "(=!<>&|+-"
         val lineStart = !inString && head.isBlank()
-        val block = enclosingBlock(buffer, pos.line, from)
+        val blocks = enclosingBlocks(buffer, pos.line, from)
+        val block = blocks.firstOrNull()
+        val owner = blocks.firstOrNull { it in OWNERS }
         val partial = SmeContext(pos.line, from, text.substring(from, col), inString, previous, beforePrevious, lineStart, operatorBefore, block, SmeSlot.NONE)
-        return SmeContext(partial.line, partial.from, partial.prefix, inString, previous, beforePrevious, lineStart, operatorBefore, block, slot(partial))
+        return SmeContext(partial.line, partial.from, partial.prefix, inString, previous, beforePrevious, lineStart, operatorBefore, block, slot(partial), owner)
     }
 
     private fun inBlockComment(buffer: CodeBuffer, line: Int, col: Int): Boolean {
@@ -133,7 +141,10 @@ object SmeLanguage {
         }
     }
 
-    fun enclosingBlock(buffer: CodeBuffer, line: Int, col: Int): String? {
+    fun enclosingBlock(buffer: CodeBuffer, line: Int, col: Int): String? = enclosingBlocks(buffer, line, col).firstOrNull()
+
+    fun enclosingBlocks(buffer: CodeBuffer, line: Int, col: Int): List<String> {
+        val out = ArrayList<String>()
         var depth = 0
         for (index in line downTo maxOf(0, line - 2000)) {
             val raw = buffer.line(index)
@@ -141,11 +152,49 @@ object SmeLanguage {
             for (i in text.indices.reversed()) {
                 when (text[i]) {
                     '}' -> depth++
-                    '{' -> if (depth == 0) return header(raw, i) else depth--
+                    '{' -> if (depth == 0) out += header(raw, i) else depth--
                 }
             }
+            if ("story" in out) break
         }
-        return null
+        return out
+    }
+
+    fun contextType(head: String, owner: String?): String? = when (head) {
+        "self" -> if (owner == "npc") com.dimalab.storymodengine.common.scripting.api.SmeApi.NPC else null
+        "player" -> com.dimalab.storymodengine.common.scripting.api.SmeApi.PLAYER
+        "target", "attacker" -> com.dimalab.storymodengine.common.scripting.api.SmeApi.ENTITY
+        "item" -> if (owner == "item") com.dimalab.storymodengine.common.scripting.api.SmeApi.ITEM else null
+        "world" -> com.dimalab.storymodengine.common.scripting.api.SmeApi.WORLD
+        else -> null
+    }
+
+    fun memberDetail(member: com.dimalab.storymodengine.common.scripting.api.SmeApi.Member): String {
+        val parts = ArrayList<String>()
+        parts += member.signature()
+        if (member.awaitable()) parts += "можно await"
+        if (member.doc().isNotEmpty()) parts += member.doc()
+        return parts.joinToString(" · ")
+    }
+
+    private fun members(ctx: SmeContext, source: SmeCompletionSource): List<CompletionItem>? {
+        if (ctx.inString || '.' !in ctx.prefix) return null
+        val head = ctx.prefix.substringBefore('.')
+        val type = contextType(head, ctx.owner) ?: return null
+        val out = ArrayList<CompletionItem>()
+        for (member in com.dimalab.storymodengine.common.scripting.api.SmeApi.members(type)) {
+            val label = "$head.${member.name()}"
+            val insert = when {
+                member.property() -> label
+                member.paramTypes().isEmpty() -> "$label()"
+                else -> "$label($0)"
+            }
+            out += CompletionItem(label, if (member.property()) CompletionKind.VARIABLE else CompletionKind.COMMAND, memberDetail(member), insert)
+        }
+        source.symbols.filter { it.kind() == SmeSymbols.VAR && it.name().startsWith("$head.") }.distinctBy { it.name() }.forEach {
+            out += CompletionItem(it.name(), CompletionKind.VARIABLE, "переменная истории")
+        }
+        return out
     }
 
     private fun header(raw: String, braceAt: Int): String {
@@ -208,6 +257,7 @@ object SmeLanguage {
             typed == null -> false
             typed == ' ' -> ctx.prefix.isEmpty() && ctx.slot !in setOf(SmeSlot.GENERAL, SmeSlot.STATEMENT, SmeSlot.EXPRESSION)
             typed == '"' -> ctx.inString && ctx.prefix.isEmpty()
+            typed == '.' -> ctx.prefix.substringBefore('.') in SmeHighlighter.CONTEXT
             typed.isLetter() || typed == '_' -> ctx.prefix.isNotEmpty() && (ctx.slot != SmeSlot.GENERAL || ctx.prefix.length >= 2)
             else -> false
         }
@@ -218,6 +268,7 @@ object SmeLanguage {
         fun named(kind: String, completion: CompletionKind): List<CompletionItem> =
             symbols.filter { it.kind() == kind }.distinctBy { it.name() }.map { CompletionItem(it.name(), completion, detailOf(it)) }
         val out = ArrayList<CompletionItem>()
+        members(ctx, source)?.let { return it }
         when (ctx.slot) {
             SmeSlot.DIALOGUE -> out += named(SmeSymbols.DIALOGUE, CompletionKind.DIALOGUE)
             SmeSlot.QUEST -> out += named(SmeSymbols.QUEST, CompletionKind.QUEST)
@@ -232,6 +283,8 @@ object SmeLanguage {
                 out += named(SmeSymbols.VAR, CompletionKind.VARIABLE)
                 out += CompletionItem("true", CompletionKind.VALUE)
                 out += CompletionItem("false", CompletionKind.VALUE)
+                out += objects(ctx.owner)
+                out += functions()
             }
             SmeSlot.BEHAVIOR -> BEHAVIORS.forEach { out += CompletionItem(it, CompletionKind.VALUE) }
             SmeSlot.OBJECTIVE -> OBJECTIVES.forEach { out += CompletionItem(it, CompletionKind.KEYWORD, retrigger = it in setOf("dialogue", "quest", "kill", "collect")) }
@@ -248,7 +301,7 @@ object SmeLanguage {
                 out += CompletionItem("quest", CompletionKind.KEYWORD, "выдать квест", "quest ", retrigger = true)
             }
             SmeSlot.PLAY -> out += CompletionItem("cinematic", CompletionKind.KEYWORD, "запустить катсцену", "cinematic ", retrigger = true)
-            SmeSlot.STATEMENT -> out += statements(ctx.block, symbols)
+            SmeSlot.STATEMENT -> out += statements(ctx.block, symbols, ctx.owner)
             SmeSlot.GENERAL -> {
                 out += named(SmeSymbols.VAR, CompletionKind.VARIABLE)
                 SmeHighlighter.KEYWORDS.sorted().forEach { out += CompletionItem(it, CompletionKind.KEYWORD) }
@@ -272,7 +325,30 @@ object SmeLanguage {
 
     private fun snippet(label: String, detail: String, insert: String) = CompletionItem(label, CompletionKind.SNIPPET, detail, insert)
 
-    private fun statements(block: String?, symbols: List<SmeSymbols.Symbol>): List<CompletionItem> {
+    private fun objects(owner: String?): List<CompletionItem> {
+        val out = ArrayList<CompletionItem>()
+        fun add(name: String, detail: String) {
+            out += CompletionItem(name, CompletionKind.KEYWORD, detail, "$name.", retrigger = true)
+        }
+        add("player", "игрок, для которого идёт сценарий")
+        if (owner == "npc") {
+            add("self", "этот NPC")
+            add("attacker", "кто ударил или убил NPC (on hit / on death)")
+        }
+        if (owner == "item") {
+            add("item", "предмет в руке")
+            add("target", "по кому попали (on hit)")
+        }
+        add("world", "мир: время, день, дождь")
+        return out
+    }
+
+    private fun functions(): List<CompletionItem> =
+        com.dimalab.storymodengine.common.scripting.api.SmeApi.globals().map {
+            CompletionItem(it.name(), CompletionKind.COMMAND, memberDetail(it), if (it.paramTypes().isEmpty()) "${it.name()}()" else "${it.name()}($0)")
+        }
+
+    private fun statements(block: String?, symbols: List<SmeSymbols.Symbol>, owner: String? = null): List<CompletionItem> {
         val out = ArrayList<CompletionItem>()
         fun commands() {
             symbols.filter { it.kind() == SmeSymbols.COMMAND }.sortedBy { it.name() }.forEach {
@@ -282,12 +358,15 @@ object SmeLanguage {
         when (block) {
             null -> out += snippet("story", "новая история", "story $0 {\n}")
             "story" -> {
-                out += snippet("trigger", "триггер", "trigger $0 {\n\twhen \n\tonce\n\trun {\n\t}\n}")
+                out += snippet("on player enters", "игрок вошёл в зону", "on player enters \"$0\" once {\n}")
+                out += snippet("on time", "время суток в тиках", "on time $0 {\n}")
+                out += snippet("on event", "событие движка", "on quest.completed {\n\t$0\n}")
+                out += snippet("trigger", "именованный триггер", "trigger $0 {\n\twhen \n\tonce\n\trun {\n\t}\n}")
                 out += snippet("dialogue", "диалог", "dialogue $0 {\n\tNarrator: \"\"\n\tend\n}")
                 out += snippet("quest", "квест", "quest $0 {\n\ttitle \"\"\n\tdescription \"\"\n\tobjective kill zombie 1\n\treward {\n\t\txp 10\n\t}\n}")
                 out += snippet("sequence", "последовательность", "sequence $0 {\n}")
-                out += snippet("item", "логика предмета", "item $0 {\n\tcooldown 20\n\tonUse {\n\t}\n}")
-                out += snippet("npc", "NPC", "npc \"$0\" {\n\tmodel \"player_model\"\n\tbehavior stationary\n\tpos 0 0 0\n}")
+                out += snippet("item", "логика предмета", "item $0 {\n\tcooldown 1s\n\ton use {\n\t}\n}")
+                out += snippet("npc", "логика NPC (сам NPC — в редакторе NPC)", "npc \"$0\" {\n\ton interact {\n\t}\n}")
                 out += keyword("var", "переменная", "var $0 = 0")
                 out += keyword("include", "подключить файл", "include \"$0\"")
                 listOf("shop", "container", "trade").forEach { out += keyword(it, "", "$it \"$0\" {\n}") }
@@ -295,7 +374,7 @@ object SmeLanguage {
             "item" -> {
                 out += keyword("cooldown", "перезарядка ПКМ в тиках", "cooldown $0")
                 out += keyword("tick", "интервал onTick в тиках", "tick $0")
-                for ((event, detail) in ITEM_EVENTS) out += snippet(event, detail, "$event {\n\t$0\n}")
+                for ((event, detail) in ITEM_EVENTS) out += snippet("on $event", detail, "on $event {\n\t$0\n}")
             }
             "trigger" -> {
                 out += keyword("when", "условие", retrigger = true)
@@ -329,28 +408,25 @@ object SmeLanguage {
                 out += keyword("unlock_quest", "открыть квест", retrigger = true)
             }
             "npc" -> {
-                out += keyword("model", "", "model \"$0\"")
-                out += keyword("skin", "", "skin \"$0\"")
-                out += keyword("behavior", "", retrigger = true)
-                out += keyword("pos", "x y z", "pos $0")
-                out += keyword("displayName", "", "displayName \"$0\"")
-                out += keyword("attribute")
-                out += keyword("inventory")
-                out += snippet("onInteract", "ПКМ по NPC", "onInteract {\n\t$0\n}")
-                out += snippet("onShiftInteract", "Shift+ПКМ по NPC", "onShiftInteract {\n\t$0\n}")
+                for ((event, detail) in NPC_EVENTS) out += snippet("on $event", detail, "on $event {\n\t$0\n}")
             }
             in STATEMENT_BLOCKS -> {
-                out += keyword("set", "присвоить", retrigger = true)
-                out += snippet("if", "условие", "if ($0) {\n}")
-                out += keyword("wait", "пауза", "wait $0")
+                out += objects(owner)
+                out += keyword("let", "локальное значение", "let $0 = ")
+                out += snippet("if", "условие", "if $0 {\n}")
+                out += snippet("while", "повторять, пока условие верно", "while $0 {\n}")
+                out += snippet("repeat", "повторить N раз", "repeat $0 {\n}")
+                out += keyword("wait", "пауза: 20 тиков = 1s", "wait $0")
+                out += keyword("wait until", "ждать, пока условие не станет верным", "wait until $0")
+                out += keyword("await", "дождаться конца действия", "await ", retrigger = true)
                 out += keyword("start dialogue", "начать диалог", "start dialogue ", retrigger = true)
                 out += keyword("start quest", "выдать квест", "start quest ", retrigger = true)
                 out += keyword("play cinematic", "катсцена", "play cinematic ", retrigger = true)
                 out += keyword("call", "вызвать последовательность", retrigger = true)
                 out += keyword("jump", "перейти", retrigger = true)
-                out += keyword("var", "локальная переменная", "var $0 = 0")
                 out += keyword("return", "", "return")
                 out += keyword("end", "", "end")
+                out += functions()
                 commands()
             }
             else -> {

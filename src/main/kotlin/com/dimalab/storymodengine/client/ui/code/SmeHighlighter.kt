@@ -37,10 +37,14 @@ object SmeHighlighter {
         "shared", "shop", "skin", "start", "stationary", "story", "talk_to", "time", "title", "trade", "trigger",
         "unlock_quest", "uses", "var", "x", "xp", "y", "yaw", "z", "sequence", "enters", "onInteract", "onShiftInteract",
         "cooldown", "tick", "onUse", "onHit", "onMine", "onEat", "onTick",
+        "on", "self", "target", "attacker", "world",
     )
+
+    val CONTEXT: Set<String> = setOf("self", "player", "target", "attacker", "item", "world")
 
     val CONTROL: Set<String> = setOf(
         "if", "else", "elseif", "when", "run", "once", "repeat", "end", "return", "jump", "wait", "node",
+        "let", "while", "await", "until", "or", "not",
     )
 
     private val DECLARES: Set<String> = setOf("story", "trigger", "dialogue", "quest", "sequence", "node", "var", "jump")
@@ -122,9 +126,28 @@ object SmeHighlighter {
                 if (!dotted && i + 1 < length && text[i] == ':' && (isIdentStart(text[i + 1]) || text[i + 1].isDigit())) {
                     resource = true
                     i++
-                    while (i < length && (isIdentPart(text[i]) || text[i] == ':' || text[i] == '/')) i++
+                    while (i < length && (isIdentPart(text[i]) || text[i] == ':' || text[i] == '/' ||
+                            (text[i] == '.' && i + 1 < length && isIdentPart(text[i + 1])))) i++
                 }
                 val word = text.substring(start, i)
+                val called = i < length && text[i] == '('
+                if (dotted) {
+                    val firstDot = word.indexOf('.')
+                    val lastDot = word.lastIndexOf('.')
+                    val head = word.substring(0, firstDot)
+                    spans += CodeSpan(start, start + firstDot, if (head in CONTEXT) CodeStyle.KEYWORD else CodeStyle.VARIABLE)
+                    if (called) {
+                        if (lastDot > firstDot) spans += CodeSpan(start + firstDot, start + lastDot, CodeStyle.VARIABLE)
+                        spans += CodeSpan(start + lastDot, start + lastDot + 1, CodeStyle.PLAIN)
+                        spans += CodeSpan(start + lastDot + 1, i, CodeStyle.COMMAND)
+                    } else {
+                        spans += CodeSpan(start + firstDot, i, CodeStyle.VARIABLE)
+                    }
+                    beforePrevious = previousWord
+                    previousWord = word
+                    firstToken = false
+                    continue
+                }
                 val style = when {
                     resource -> CodeStyle.RESOURCE
                     dotted -> CodeStyle.VARIABLE
@@ -134,6 +157,7 @@ object SmeHighlighter {
                         word !in KEYWORDS && word !in CONTROL -> CodeStyle.DECLARATION
                     previousWord != null && previousWord in REFERENCES && word !in KEYWORDS && word !in CONTROL -> CodeStyle.DECLARATION
                     word in CONTROL -> CodeStyle.CONTROL
+                    called && word !in KEYWORDS -> CodeStyle.COMMAND
                     word in KEYWORDS -> CodeStyle.KEYWORD
                     firstToken && isCommandStart(text, i) -> CodeStyle.COMMAND
                     else -> CodeStyle.PLAIN

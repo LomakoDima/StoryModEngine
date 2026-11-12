@@ -39,7 +39,7 @@ object VfxCameraShake {
                 val distance = sqrt(dx * dx + dy * dy + dz * dz).toFloat()
                 if (distance > def.radius) continue
                 val falloff = 1f - distance / def.radius
-                val amplitude = def.amplitude * falloff * falloff
+                val amplitude = def.amplitude * falloff * falloff * effect.transforms.alphaOf(node.index)
                 if (amplitude <= 0.001f) continue
                 val t = (effect.time + partial * VfxSimulator.STEP) * def.frequency
                 if (def.yaw) yaw += sin(t * 1.07f) * amplitude

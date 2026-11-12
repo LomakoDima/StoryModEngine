@@ -204,8 +204,13 @@ object VfxShapes {
                 if (def.surface) {
                     val side = (r - inner).toDouble()
                     val arc = 2.0 * half * r
-                    val pick = rng.nextDouble() * (side * 2.0 + arc)
+                    val perimeter = side * 2.0 + arc
+                    val pick = rng.nextDouble() * perimeter
                     when {
+                        perimeter <= 1.0e-6 -> {
+                            theta = 0.0
+                            distance = r.toDouble()
+                        }
                         pick < side -> {
                             theta = -half
                             distance = inner + pick
@@ -294,5 +299,6 @@ object VfxShapes {
 private fun com.dimalab.storymodengine.client.vfx.definition.ScalarDef.const(): Float = when (this) {
     is com.dimalab.storymodengine.client.vfx.definition.ScalarDef.Constant -> value
     is com.dimalab.storymodengine.client.vfx.definition.ScalarDef.Range -> maxOf(min, max)
+    is com.dimalab.storymodengine.client.vfx.definition.ScalarDef.Track -> inner.const()
     else -> 1f
 }

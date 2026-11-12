@@ -53,7 +53,7 @@ class SmokeShadingModule(
         var ly = lightY
         var lz = lightZ
         if (useLevelSun) {
-            val level = Minecraft.getInstance().level
+            val level = Minecraft.getInstance()?.level
             if (level != null) {
                 val angle = level.getSunAngle(1f)
                 lx = -kotlin.math.sin(angle)

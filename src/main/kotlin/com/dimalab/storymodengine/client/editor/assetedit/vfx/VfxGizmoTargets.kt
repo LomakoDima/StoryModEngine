@@ -136,6 +136,7 @@ class VfxGizmoTarget(
     private val nodeJson: JsonObject?,
     val scalars: List<VfxScalarHandle>,
     val shape: JsonObject?,
+    val emitter: JsonObject? = null,
 ) {
     fun transformJson(): JsonObject? = nodeJson?.let { VfxTree.objOrNull(it, "transform") }
 
@@ -168,6 +169,7 @@ object VfxGizmoTargets {
                 nodeJson = null,
                 scalars = shapeScalars(shape.second),
                 shape = shape.second,
+                emitter = owner,
             )
         }
         val row = VfxObjectTree.rows(root).firstOrNull { it.path == selectedObject }
@@ -193,8 +195,12 @@ object VfxGizmoTargets {
             nodeJson = json,
             scalars = if (shape != null) shapeScalars(shape) else nodeScalars(json, kind),
             shape = shape,
+            emitter = if (kind == VfxObjectKind.EMITTER) json else null,
         )
     }
+
+    fun emitterTarget(root: JsonObject, effect: CompiledEffect?, json: JsonObject): VfxGizmoTarget =
+        nodeTarget(json, VfxTree.name(json), VfxObjectKind.EMITTER, compiledIndex(root, effect, json))
 
     private fun shapeNode(root: JsonObject, selectedNode: String?): Pair<JsonObject, JsonObject>? {
         val id = selectedNode ?: return null

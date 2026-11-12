@@ -83,6 +83,11 @@ public final class SmeAnalysis {
                 if (declaration != null) {
                     out.add(declaration);
                 }
+                if (node instanceof NpcDeclNode npc) {
+                    for (var handler : npc.handlers()) {
+                        out.add(new Declaration("on", "on " + handler.event(), handler.pos().line(), 2));
+                    }
+                }
             }
         }
         return out;
@@ -92,7 +97,7 @@ public final class SmeAnalysis {
         int line = node.pos().line();
         if (node instanceof DialogueDeclNode d) return new Declaration("dialogue", d.id(), line, 1);
         if (node instanceof QuestDeclNode q) return new Declaration("quest", q.id(), line, 1);
-        if (node instanceof TriggerDeclNode t) return new Declaration("trigger", t.id(), line, 1);
+        if (node instanceof TriggerDeclNode t) return new Declaration("trigger", triggerLabel(t), line, 1);
         if (node instanceof SequenceDeclNode s && s.id() != null) return new Declaration("sequence", s.id(), line, 1);
         if (node instanceof NpcDeclNode n) return new Declaration("npc", n.name(), line, 1);
         if (node instanceof ShopDeclNode s) return new Declaration("shop", s.name(), line, 1);
@@ -100,6 +105,15 @@ public final class SmeAnalysis {
         if (node instanceof TradeDeclNode t) return new Declaration("trade", t.name(), line, 1);
         if (node instanceof com.dimalab.storymodengine.common.scripting.ast.ItemDeclNode i) return new Declaration("item", i.id(), line, 1);
         return null;
+    }
+
+    private static String triggerLabel(TriggerDeclNode trigger) {
+        if (!trigger.id().matches(".*_on_\\d+")) return trigger.id();
+        var when = trigger.when();
+        if (when instanceof com.dimalab.storymodengine.common.scripting.ast.WhenEntersNode enters) return "on player enters " + enters.zoneName();
+        if (when instanceof com.dimalab.storymodengine.common.scripting.ast.WhenTimeNode time) return "on time " + time.dayTime();
+        if (when instanceof com.dimalab.storymodengine.common.scripting.ast.WhenEventNode event) return "on " + event.eventName();
+        return trigger.id();
     }
 
     public record Declaration(String kind, String name, int line, int depth) {

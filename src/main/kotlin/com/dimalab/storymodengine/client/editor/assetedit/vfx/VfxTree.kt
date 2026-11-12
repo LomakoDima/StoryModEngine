@@ -231,8 +231,60 @@ object VfxObjectTree {
         VfxTree.removeAt(row.owner, row.index)
     }
 
+    fun removeEverywhere(root: JsonObject, row: VfxObjectRow) {
+        val names = ArrayList<String>()
+        fun collect(node: JsonObject) {
+            if (VfxTree.string(node, "type", VfxObjectKind.EMITTER.id) == VfxObjectKind.EMITTER.id) names += VfxTree.string(node, "name", "")
+            node.get("children")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { child -> child.takeIf { it.isJsonObject }?.asJsonObject?.let { collect(it) } }
+        }
+        collect(row.json)
+        remove(row)
+        for (name in names) VfxSubEmitters.dropTarget(root, name)
+    }
+
     fun rename(row: VfxObjectRow, name: String) {
         row.json.addProperty("name", name)
+    }
+
+    fun renameEverywhere(root: JsonObject, row: VfxObjectRow, raw: String): String {
+        val clean = raw.trim()
+        if (clean.isEmpty() || clean == row.name) return row.name
+        val taken = rows(root).any { it.name == clean && it.json !== row.json }
+        val name = if (taken) uniqueName(root, clean) else clean
+        val old = row.name
+        row.json.addProperty("name", name)
+        if (row.kind != VfxObjectKind.EMITTER) return name
+        for (emitter in VfxTree.emitterList(root)) {
+            for (module in VfxTree.moduleList(emitter)) {
+                if (VfxTree.moduleType(module) == "sub_emitter" && VfxTree.string(module, "emitter", "") == old) {
+                    module.addProperty("emitter", name)
+                }
+            }
+        }
+        VfxSubEmitters.renameTarget(root, old, name)
+        root.get("events")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { element ->
+            val event = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            if (VfxTree.string(event, "emitter", "") == old) event.addProperty("emitter", name)
+            if (VfxTree.string(event, "spawn", "") == old) event.addProperty("spawn", name)
+        }
+        val tracks = root.get("timeline")?.takeIf { it.isJsonObject }?.asJsonObject
+            ?.get("tracks")?.takeIf { it.isJsonArray }?.asJsonArray
+        tracks?.forEach { element ->
+            val track = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val node = VfxTree.string(track, "node", "")
+            val renamed = com.dimalab.storymodengine.client.vfx.definition.VfxNodes.rename(node, old, name)
+            if (renamed != node) track.addProperty("node", renamed)
+        }
+        return name
+    }
+
+    fun duplicate(root: JsonObject, row: VfxObjectRow): String {
+        val copy = row.json.deepCopy()
+        val name = uniqueName(root, row.name)
+        copy.addProperty("name", name)
+        row.owner.add(copy)
+        VfxTree.move(row.owner, row.owner.size() - 1, row.index + 1)
+        return name
     }
 
     private fun template(kind: VfxObjectKind, name: String): JsonObject {
@@ -284,7 +336,7 @@ object VfxObjectTree {
             }
             VfxObjectKind.MODEL -> {
                 node.addProperty("model", "")
-                node.add("material", material())
+                node.addProperty("scale", 1.0)
             }
             VfxObjectKind.TRAIL -> {
                 node.addProperty("length", 24)
@@ -332,5 +384,189 @@ object VfxObjectTree {
         array.add(y)
         array.add(z)
         return array
+    }
+}
+
+class VfxBurstMark(val index: Int, val cycle: Int, val time: Float)
+
+object VfxTimelineOps {
+
+    const val MIN_DURATION = 0.05
+
+    fun delay(emitter: JsonObject): Float = delayRange(emitter).first
+
+    fun delayRange(emitter: JsonObject): Pair<Float, Float> {
+        val raw = emitter.get("delay")
+        if (raw != null && raw.isJsonArray && raw.asJsonArray.size() == 2) {
+            val a = raw.asJsonArray[0].takeIf { it.isJsonPrimitive }?.asFloat ?: 0f
+            val b = raw.asJsonArray[1].takeIf { it.isJsonPrimitive }?.asFloat ?: a
+            return minOf(a, b).coerceAtLeast(0f) to maxOf(a, b).coerceAtLeast(0f)
+        }
+        val value = VfxTree.number(emitter, "delay", 0.0).toFloat().coerceAtLeast(0f)
+        return value to value
+    }
+
+    fun duration(emitter: JsonObject): Float = VfxTree.number(emitter, "duration", 1.0).toFloat()
+
+    fun loop(emitter: JsonObject): Boolean = VfxTree.bool(emitter, "loop", false)
+
+    fun enabled(emitter: JsonObject): Boolean = VfxTree.bool(emitter, "enabled", true)
+
+    fun rateLabel(emitter: JsonObject): String? {
+        val rate = VfxTree.objOrNull(emitter, "spawn")?.get("rate") ?: return null
+        if (rate.isJsonPrimitive && rate.asJsonPrimitive.isNumber) {
+            val value = rate.asDouble
+            if (value <= 0.0) return null
+            return VfxTree.trim(value).toString() + "/с"
+        }
+        if (rate.isJsonArray) return "~/с"
+        return "ƒ/с"
+    }
+
+    fun setDelay(emitter: JsonObject, seconds: Double) {
+        val (low, high) = delayRange(emitter)
+        val start = seconds.coerceAtLeast(0.0)
+        if (high > low) {
+            val array = JsonArray()
+            array.add(VfxTree.trim(start))
+            array.add(VfxTree.trim(start + (high - low)))
+            emitter.add("delay", array)
+        } else {
+            VfxTree.putNumber(emitter, "delay", start)
+        }
+    }
+
+    fun setDuration(emitter: JsonObject, seconds: Double) {
+        VfxTree.putNumber(emitter, "duration", seconds.coerceAtLeast(MIN_DURATION))
+    }
+
+    fun setLoop(emitter: JsonObject, value: Boolean) {
+        emitter.addProperty("loop", value)
+        if (value && duration(emitter) < MIN_DURATION) setDuration(emitter, 1.0)
+    }
+
+    fun bursts(emitter: JsonObject): JsonArray? =
+        VfxTree.objOrNull(emitter, "spawn")?.get("bursts")?.takeIf { it.isJsonArray }?.asJsonArray
+
+    fun marks(emitter: JsonObject): List<VfxBurstMark> {
+        val start = delay(emitter)
+        val result = ArrayList<VfxBurstMark>()
+        val spawn = VfxTree.objOrNull(emitter, "spawn")
+        if (spawn != null && spawn.has("burst")) result += VfxBurstMark(-1, 0, start)
+        val array = bursts(emitter) ?: return result
+        for (index in 0 until array.size()) {
+            val burst = array.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val time = VfxTree.number(burst, "time", 0.0).toFloat()
+            val cycles = VfxTree.number(burst, "cycles", 1.0).toInt().coerceIn(1, 64)
+            val interval = VfxTree.number(burst, "interval", 0.0).toFloat()
+            for (cycle in 0 until cycles) result += VfxBurstMark(index, cycle, start + time + interval * cycle)
+        }
+        return result
+    }
+
+    fun addBurst(emitter: JsonObject, absoluteTime: Double, count: Double = 10.0): Int {
+        val array = VfxTree.array(VfxTree.spawn(emitter), "bursts")
+        val burst = JsonObject()
+        VfxTree.putNumber(burst, "time", (absoluteTime - delay(emitter)).coerceAtLeast(0.0))
+        VfxTree.putNumber(burst, "count", count)
+        array.add(burst)
+        return array.size() - 1
+    }
+
+    fun moveBurst(emitter: JsonObject, mark: VfxBurstMark, absoluteTime: Double) {
+        if (mark.index < 0) {
+            val spawn = VfxTree.spawn(emitter)
+            val count = spawn.remove("burst") ?: return
+            val array = VfxTree.array(spawn, "bursts")
+            val burst = JsonObject()
+            VfxTree.putNumber(burst, "time", (absoluteTime - delay(emitter)).coerceAtLeast(0.0))
+            burst.add("count", count)
+            array.add(burst)
+            return
+        }
+        val burst = bursts(emitter)?.get(mark.index)?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        val interval = VfxTree.number(burst, "interval", 0.0)
+        val time = absoluteTime - delay(emitter) - interval * mark.cycle
+        VfxTree.putNumber(burst, "time", time.coerceAtLeast(0.0))
+    }
+
+    fun removeBurst(emitter: JsonObject, mark: VfxBurstMark) {
+        if (mark.index < 0) {
+            VfxTree.objOrNull(emitter, "spawn")?.remove("burst")
+            return
+        }
+        val array = bursts(emitter) ?: return
+        VfxTree.removeAt(array, mark.index)
+    }
+
+    fun end(emitter: JsonObject): Float {
+        var end = delay(emitter) + duration(emitter)
+        for (mark in marks(emitter)) end = maxOf(end, mark.time)
+        return end
+    }
+
+    fun legacyTrackCount(root: JsonObject): Int =
+        VfxTree.objOrNull(root, "timeline")?.get("tracks")?.takeIf { it.isJsonArray }?.asJsonArray?.size() ?: 0
+
+    fun removeLegacyTracks(root: JsonObject) {
+        root.remove("timeline")
+    }
+
+    fun snap(seconds: Double, free: Boolean): Double = if (free) seconds else Math.round(seconds * 20.0) / 20.0
+}
+
+object VfxTemplateImport {
+
+    fun insert(root: JsonObject, template: JsonObject): List<String> {
+        val tree = VfxObjectTree.ensureTree(root)
+        val prepared = template.deepCopy()
+        VfxSubEmitters.migrate(prepared)
+        val source = prepared.get("nodes")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: prepared.get("emitters")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: return emptyList()
+        val renamed = HashMap<String, String>()
+        val added = ArrayList<JsonObject>()
+        for (element in source) {
+            val node = element.takeIf { it.isJsonObject }?.asJsonObject?.deepCopy() ?: continue
+            if (!node.has("type")) node.addProperty("type", VfxObjectKind.EMITTER.id)
+            rename(root, node, renamed)
+            added += node
+        }
+        for (node in added) relink(node, renamed)
+        for (node in added) tree.add(node)
+        val parameters = prepared.get("parameters")?.takeIf { it.isJsonObject }?.asJsonObject
+        if (parameters != null) {
+            val target = VfxTree.parameters(root)
+            for ((key, value) in parameters.entrySet()) if (!target.has(key)) target.add(key, value.deepCopy())
+        }
+        return added.map { VfxTree.string(it, "name", "") }
+    }
+
+    private fun rename(root: JsonObject, node: JsonObject, renamed: MutableMap<String, String>) {
+        val kind = VfxObjectKind.of(VfxTree.string(node, "type", "group")) ?: VfxObjectKind.GROUP
+        val old = VfxTree.string(node, "name", kind.title)
+        val taken = VfxObjectTree.rows(root).map { it.name }.toHashSet() + renamed.values
+        var name = old
+        var index = 2
+        while (name in taken) name = "$old ${index++}"
+        node.addProperty("name", name)
+        if (kind == VfxObjectKind.EMITTER) renamed[old] = name
+        node.get("children")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { child ->
+            child.takeIf { it.isJsonObject }?.asJsonObject?.let { rename(root, it, renamed) }
+        }
+    }
+
+    private fun relink(node: JsonObject, renamed: Map<String, String>) {
+        VfxSubEmitters.relink(node, renamed)
+        node.get("modules")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { element ->
+            val module = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            if (VfxTree.moduleType(module) == "sub_emitter") {
+                val target = VfxTree.string(module, "emitter", "")
+                renamed[target]?.let { module.addProperty("emitter", it) }
+            }
+        }
+        node.get("children")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { child ->
+            child.takeIf { it.isJsonObject }?.asJsonObject?.let { relink(it, renamed) }
+        }
     }
 }

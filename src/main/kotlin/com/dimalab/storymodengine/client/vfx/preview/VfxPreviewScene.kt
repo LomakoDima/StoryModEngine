@@ -214,7 +214,8 @@ class VfxPreviewScene {
             var longest = 0f
             for (emitter in effect.emitters) {
                 val bursts = emitter.bursts.maxOfOrNull { it.time + it.interval * (it.cycles - 1) } ?: 0f
-                val span = emitter.delay + maxOf(emitter.duration, bursts) + 2f
+                val cycles = if (emitter.loop && emitter.loopCount > 0) emitter.loopCount else 1
+                val span = emitter.delayMax + maxOf(emitter.duration * cycles, bursts) + 2f
                 if (span > longest) longest = span
             }
             return longest.coerceIn(1f, 20f)

@@ -142,11 +142,11 @@ private fun logicTemplate(document: ItemDocument): String {
         |story $story {
         |
         |    item ${document.itemId} {
-        |        cooldown 20
-        |        onUse {
-        |            play_sound "minecraft:entity.experience_orb.pickup"
+        |        cooldown 1s
+        |        on use {
+        |            player.play_sound("minecraft:entity.experience_orb.pickup")
         |        }
-        |        onHit {
+        |        on hit {
         |        }
         |    }
         |}

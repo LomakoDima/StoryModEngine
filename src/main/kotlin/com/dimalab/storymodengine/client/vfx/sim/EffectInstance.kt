@@ -1,13 +1,13 @@
 package com.dimalab.storymodengine.client.vfx.sim
 
 import com.dimalab.storymodengine.client.vfx.definition.DirectionMode
-import com.dimalab.storymodengine.client.vfx.definition.EventTrigger
+import com.dimalab.storymodengine.client.vfx.definition.SubOrient
 import com.dimalab.storymodengine.client.vfx.definition.ParamKind
 import com.dimalab.storymodengine.client.vfx.definition.SimulationSpace
 import com.dimalab.storymodengine.client.vfx.ir.CompiledEffect
 import com.dimalab.storymodengine.client.vfx.ir.CompiledEmitter
 import com.dimalab.storymodengine.client.vfx.ir.EvalContext
-import com.dimalab.storymodengine.client.vfx.ir.EventIR
+import com.dimalab.storymodengine.client.vfx.ir.SubEmitterIR
 import net.minecraft.client.Minecraft
 import com.dimalab.storymodengine.client.model.ModelPoses
 import net.minecraft.world.entity.Entity
@@ -154,7 +154,10 @@ class EffectInstance(
             return
         }
         state = EffectState.STOPPING
-        emitters.forEach { it.emitting = false }
+        emitters.forEach {
+            it.emitting = false
+            if (it.def.clearOnStop) it.release()
+        }
     }
 
     fun kill() {
@@ -166,7 +169,35 @@ class EffectInstance(
     fun offsetY(): Float = (posY - originY).toFloat()
     fun offsetZ(): Float = (posZ - originZ).toFloat()
 
+    private var settledX = x
+    private var settledY = y
+    private var settledZ = z
+    private var moveFromX = x
+    private var moveFromY = y
+    private var moveFromZ = z
+
+    fun moveFromOffsetX(): Float = (moveFromX - originX).toFloat()
+    fun moveFromOffsetY(): Float = (moveFromY - originY).toFloat()
+    fun moveFromOffsetZ(): Float = (moveFromZ - originZ).toFloat()
+
+    fun movedDistance(): Float {
+        val dx = posX - moveFromX
+        val dy = posY - moveFromY
+        val dz = posZ - moveFromZ
+        return sqrt(dx * dx + dy * dy + dz * dz).toFloat()
+    }
+
     internal fun updateTransform(dt: Float) {
+        moveFromX = settledX
+        moveFromY = settledY
+        moveFromZ = settledZ
+        applyTransform(dt)
+        settledX = posX
+        settledY = posY
+        settledZ = posZ
+    }
+
+    private fun applyTransform(dt: Float) {
         prevPosX = posX
         prevPosY = posY
         prevPosZ = posZ
@@ -255,6 +286,10 @@ class EffectInstance(
     }
 
     private val timelineValues = HashMap<String, FloatArray>()
+
+    init {
+        eval.tracks = timelineValues
+    }
 
     fun timelineValue(node: String, property: String, channel: Int): Float? =
         timelineValues["$node|$property"]?.getOrNull(channel)
@@ -374,6 +409,70 @@ class EffectInstance(
     }
 }
 
+class SpawnSource {
+    var fromX = 0f
+    var fromY = 0f
+    var fromZ = 0f
+    var toX = 0f
+    var toY = 0f
+    var toZ = 0f
+    var vx = 0f
+    var vy = 0f
+    var vz = 0f
+    var r = 1f
+    var g = 1f
+    var b = 1f
+    var a = 1f
+    var size = 1f
+    var rotation = 0f
+    var remaining = 0f
+    var span = 0f
+    var rule: SubEmitterIR? = null
+
+    fun capture(emitter: EmitterInstance, buf: ParticleBuffer, i: Int, span: Float) {
+        val effect = emitter.effect
+        val local = emitter.def.space == SimulationSpace.LOCAL
+        val ox = if (local) effect.offsetX() else 0f
+        val oy = if (local) effect.offsetY() else 0f
+        val oz = if (local) effect.offsetZ() else 0f
+        toX = buf.x[i] + ox
+        toY = buf.y[i] + oy
+        toZ = buf.z[i] + oz
+        if (span > 0f) {
+            fromX = buf.px[i] + ox
+            fromY = buf.py[i] + oy
+            fromZ = buf.pz[i] + oz
+        } else {
+            fromX = toX
+            fromY = toY
+            fromZ = toZ
+        }
+        vx = buf.vx[i]
+        vy = buf.vy[i]
+        vz = buf.vz[i]
+        r = buf.r[i]
+        g = buf.g[i]
+        b = buf.b[i]
+        a = buf.a[i]
+        size = buf.size[i]
+        rotation = buf.rot[i]
+        remaining = (buf.life[i] - buf.age[i]).coerceAtLeast(0f)
+        this.span = span
+    }
+
+    fun copyFrom(other: SpawnSource) {
+        fromX = other.fromX; fromY = other.fromY; fromZ = other.fromZ
+        toX = other.toX; toY = other.toY; toZ = other.toZ
+        vx = other.vx; vy = other.vy; vz = other.vz
+        r = other.r; g = other.g; b = other.b; a = other.a
+        size = other.size
+        rotation = other.rotation
+        remaining = other.remaining
+        span = other.span
+        rule = other.rule
+    }
+}
+
 class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val rng: SplittableRandom) {
 
     var buffer: ParticleBuffer? = null
@@ -382,12 +481,16 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         private set
     var backendReason = ""
         private set
-    var time = -def.delay
+    var time = -(def.delay + if (def.delayMax > def.delay) (rng.nextDouble() * (def.delayMax - def.delay)).toFloat() else 0f)
         private set
-    var emitting = def.rate != null || def.bursts.isNotEmpty()
+    var emitting = def.selfSpawn && (def.rate != null || def.bursts.isNotEmpty() || def.rateOverDistance != null)
     private var spawnAccumulator = 0f
+    private var distanceAccumulator = 0f
     private val burstsFired = IntArray(def.bursts.size)
     private var cycleStart = 0f
+    var cyclesDone = 0
+        private set
+    private var warmed = def.prewarm <= 0f
     private var trailCounter = 0
     var trailFresh = false
         private set
@@ -395,6 +498,12 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
     private val direction = FloatArray(3)
     private val color = FloatArray(4)
     private val vector = FloatArray(3)
+    private val basis = FloatArray(9)
+    private val source = SpawnSource()
+    private val ruleUsed = IntArray(def.continuous.size)
+    private var offsets = FloatArray(0)
+    private var marks: FloatArray? = null
+    private var markCursor = 0
 
     val count: Int get() = gpu?.aliveEstimate ?: (buffer?.count ?: 0)
 
@@ -468,6 +577,10 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
     }
 
     internal fun step(dt: Float, sim: VfxSimulator) {
+        if (!warmed) {
+            warmed = true
+            prewarm(sim)
+        }
         if (time < 0f) {
             time += dt
             if (time < 0f) return
@@ -506,6 +619,17 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         if (buffer != null && count == 0 && !emitting) release()
     }
 
+    private fun prewarm(sim: VfxSimulator) {
+        if (effect.state != EffectState.PLAYING) return
+        var left = def.prewarm
+        while (left > 1e-4f) {
+            val d = minOf(PREWARM_STEP, left)
+            step(d, sim)
+            sim.flushEvents()
+            left -= d
+        }
+    }
+
     private fun simulate(buf: ParticleBuffer, dt: Float, sim: VfxSimulator) {
         val n = buf.count
         val x = buf.x; val y = buf.y; val z = buf.z
@@ -522,7 +646,7 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         var removed = 0
         while (i >= 0) {
             if (age[i] >= life[i]) {
-                if (def.onDeath.isNotEmpty()) queueEvents(def.onDeath, buf, i, sim)
+                if (def.onDeath.isNotEmpty()) fire(def.onDeath, buf, i, sim)
                 buf.remove(i)
                 removed++
             }
@@ -543,6 +667,7 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
             rot[k] += spin[k] * dt
         }
         for (module in def.postModules) module.update(this, buf, dt)
+        if (def.continuous.isNotEmpty()) runContinuous(buf, dt, sim)
         val trail = buf.trail
         if (trail != null) {
             trailCounter++
@@ -553,43 +678,112 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         }
     }
 
+    private fun runContinuous(buf: ParticleBuffer, dt: Float, sim: VfxSimulator) {
+        ruleUsed.fill(0)
+        def.continuous.forEachIndexed { r, rule ->
+            val target = if (rule.targetEmitter >= 0) effect.emitters.getOrNull(rule.targetEmitter) else null
+            if (target == null && rule.effect == null) return@forEachIndexed
+            val carry = buf.extra(rule.column)
+            val lastX = buf.extra(rule.column + 1)
+            val lastY = buf.extra(rule.column + 2)
+            val lastZ = buf.extra(rule.column + 3)
+            val amount = rule.count.eval(effect.eval, rng).coerceAtLeast(0f) * effect.spawnScale
+            val perDistance = rule.trigger == com.dimalab.storymodengine.client.vfx.definition.SubTrigger.OVER_DISTANCE
+            for (i in 0 until buf.count) {
+                if (carry[i] < 0f) continue
+                if (perDistance) {
+                    val dx = buf.x[i] - buf.px[i]
+                    val dy = buf.y[i] - buf.py[i]
+                    val dz = buf.z[i] - buf.pz[i]
+                    carry[i] += amount * sqrt(dx * dx + dy * dy + dz * dz)
+                } else {
+                    carry[i] += amount * dt
+                }
+                var wanted = carry[i].toInt()
+                if (wanted <= 0) continue
+                if (rule.spacing > 0f) {
+                    val dx = buf.x[i] - lastX[i]
+                    val dy = buf.y[i] - lastY[i]
+                    val dz = buf.z[i] - lastZ[i]
+                    if (dx * dx + dy * dy + dz * dz < rule.spacing * rule.spacing) continue
+                    lastX[i] = buf.x[i]
+                    lastY[i] = buf.y[i]
+                    lastZ[i] = buf.z[i]
+                }
+                wanted = minOf(wanted, rule.maxPerParent, rule.limitPerStep - ruleUsed[r])
+                carry[i] -= wanted.toFloat()
+                if (wanted <= 0) continue
+                source.capture(this, buf, i, dt)
+                source.rule = rule
+                if (target == null) {
+                    ruleUsed[r] += wanted
+                    if (effect.depth < VfxSimulator.MAX_CHILD_DEPTH) {
+                        repeat(wanted) { com.dimalab.storymodengine.client.vfx.VfxEngine.playChild(rule.effect!!, effect, source.toX, source.toY, source.toZ) }
+                    }
+                    continue
+                }
+                val granted = sim.grant(effect, target, wanted)
+                if (granted <= 0) continue
+                ruleUsed[r] += granted
+                target.spawnFrom(granted, source)
+            }
+        }
+    }
+
     private fun spawnScheduled(dt: Float, sim: VfxSimulator) {
         effect.eval.emitterProgress = progress
         effect.eval.time = time
         effect.eval.effectTime = effect.time
-        var wanted = 0
+        var flowing = 0
+        var bursting = 0
         val nodeId = com.dimalab.storymodengine.client.vfx.definition.VfxNodes.emitter(def.name)
         if (effect.timelineValue(nodeId, "enabled", 0)?.let { it < 0.5f } == true) return
-        val rateOverride = effect.timelineValue("$nodeId/spawn", "rate", 0)
-        val rate = def.rate
-        if (rateOverride != null) {
-            spawnAccumulator += rateOverride.coerceAtLeast(0f) * dt * effect.spawnScale
-            val whole = spawnAccumulator.toInt()
-            spawnAccumulator -= whole
-            wanted += whole
-        } else if (rate != null) {
-            spawnAccumulator += rate.eval(effect.eval, rng).coerceAtLeast(0f) * dt * effect.spawnScale
-            val whole = spawnAccumulator.toInt()
-            spawnAccumulator -= whole
-            wanted += whole
-        }
         val localTime = time - cycleStart
-        def.bursts.forEachIndexed { index, burst ->
-            while (burstsFired[index] < burst.cycles && localTime >= burst.time + burst.interval * burstsFired[index]) {
-                burstsFired[index]++
-                wanted += (burst.count.eval(effect.eval, rng) * effect.spawnScale).toInt()
+        if (localTime >= 0f) {
+            val rateOverride = effect.timelineValue("$nodeId/spawn", "rate", 0)
+            val rate = def.rate
+            if (rateOverride != null) {
+                spawnAccumulator += rateOverride.coerceAtLeast(0f) * dt * effect.spawnScale
+            } else if (rate != null) {
+                spawnAccumulator += rate.eval(effect.eval, rng).coerceAtLeast(0f) * dt * effect.spawnScale
+            }
+            val whole = spawnAccumulator.toInt()
+            spawnAccumulator -= whole
+            flowing += whole
+            val perBlock = def.rateOverDistance
+            if (perBlock != null) {
+                distanceAccumulator += perBlock.eval(effect.eval, rng).coerceAtLeast(0f) * effect.movedDistance() * effect.spawnScale
+                val travelled = distanceAccumulator.toInt()
+                distanceAccumulator -= travelled
+                flowing += travelled
+            }
+            def.bursts.forEachIndexed { index, burst ->
+                while (burstsFired[index] < burst.cycles && localTime >= burst.time + burst.interval * burstsFired[index]) {
+                    burstsFired[index]++
+                    if (burst.chance < 1f && rng.nextDouble() >= burst.chance) continue
+                    bursting += (burst.count.eval(effect.eval, rng) * effect.spawnScale).toInt()
+                }
             }
         }
-        if (wanted > 0) {
+        if (flowing > 0 || bursting > 0) {
             if (buffer == null) ensureBuffer()
             val system = gpu
             val staging = buffer
-            val granted = if (system != null && staging != null) minOf(wanted, system.spawnRoom(staging)) else sim.grant(effect, this, wanted)
-            if (granted > 0) spawn(granted, null)
+            fun room(wanted: Int): Int = if (system != null && staging != null) minOf(wanted, system.spawnRoom(staging)) else sim.grant(effect, this, wanted)
+            if (bursting > 0) {
+                val granted = room(bursting)
+                if (granted > 0) emit(granted, null, false)
+            }
+            if (flowing > 0) {
+                val granted = room(flowing)
+                if (granted > 0) emit(granted, null, true)
+            }
         }
         if (def.duration > 0f && time - cycleStart >= def.duration) {
-            if (def.loop) {
-                cycleStart += def.duration
+            if (def.loop && (def.loopCount == 0 || cyclesDone + 1 < def.loopCount)) {
+                cyclesDone++
+                val pause = def.loopDelay?.eval(effect.eval, rng)?.coerceAtLeast(0f) ?: 0f
+                cycleStart += def.duration + pause
                 burstsFired.fill(0)
             } else {
                 emitting = false
@@ -598,6 +792,23 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
     }
 
     fun spawn(amount: Int, at: FloatArray?, inheritX: Float = 0f, inheritY: Float = 0f, inheritZ: Float = 0f) {
+        if (at == null) {
+            emit(amount, null, false)
+            return
+        }
+        source.fromX = at[0]; source.fromY = at[1]; source.fromZ = at[2]
+        source.toX = at[0]; source.toY = at[1]; source.toZ = at[2]
+        source.vx = inheritX; source.vy = inheritY; source.vz = inheritZ
+        source.span = 0f
+        source.rule = null
+        emit(amount, source, false)
+    }
+
+    fun spawnFrom(amount: Int, from: SpawnSource) {
+        emit(amount, from, false)
+    }
+
+    private fun emit(amount: Int, src: SpawnSource?, interpolate: Boolean) {
         val buf = ensureBuffer()
         val count = minOf(amount, buf.free)
         if (count <= 0) return
@@ -607,12 +818,19 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         eval.time = time
         eval.effectTime = effect.time
         val local = def.space == SimulationSpace.LOCAL
-        val baseX = if (local) 0f else effect.offsetX()
-        val baseY = if (local) 0f else effect.offsetY()
-        val baseZ = if (local) 0f else effect.offsetZ()
+        val endX = effect.offsetX()
+        val endY = effect.offsetY()
+        val endZ = effect.offsetZ()
+        val startX = effect.moveFromOffsetX()
+        val startY = effect.moveFromOffsetY()
+        val startZ = effect.moveFromOffsetZ()
+        val travel = !local && interpolate && (startX != endX || startY != endY || startZ != endZ)
         val yaw = effect.yawRadians
         val cy = cos(yaw)
         val sy = sin(yaw)
+        val rule = src?.rule
+        val oriented = rule != null && rule.orient != SubOrient.WORLD && orientBasis(src, rule.orient == SubOrient.REVERSE)
+        if (offsets.size < count) offsets = FloatArray(count * 2)
         val from = buf.count
         for (n in 0 until count) {
             val i = buf.count
@@ -622,26 +840,65 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
                 effect.transforms.point(node, position)
                 effect.transforms.direction(node, direction)
             }
-            val lx = position[0] * cy + position[2] * sy
-            val lz = -position[0] * sy + position[2] * cy
-            val dx0 = direction[0] * cy + direction[2] * sy
-            val dz0 = -direction[0] * sy + direction[2] * cy
-            if (at != null) {
-                buf.x[i] = at[0] - (if (local) effect.offsetX() else 0f) + lx
-                buf.y[i] = at[1] - (if (local) effect.offsetY() else 0f) + position[1]
-                buf.z[i] = at[2] - (if (local) effect.offsetZ() else 0f) + lz
+            val lx: Float
+            val ly: Float
+            val lz: Float
+            val dx0: Float
+            val dy0: Float
+            val dz0: Float
+            if (oriented) {
+                lx = basis[0] * position[0] + basis[3] * position[1] + basis[6] * position[2]
+                ly = basis[1] * position[0] + basis[4] * position[1] + basis[7] * position[2]
+                lz = basis[2] * position[0] + basis[5] * position[1] + basis[8] * position[2]
+                dx0 = basis[0] * direction[0] + basis[3] * direction[1] + basis[6] * direction[2]
+                dy0 = basis[1] * direction[0] + basis[4] * direction[1] + basis[7] * direction[2]
+                dz0 = basis[2] * direction[0] + basis[5] * direction[1] + basis[8] * direction[2]
             } else {
-                buf.x[i] = baseX + lx
-                buf.y[i] = baseY + position[1]
-                buf.z[i] = baseZ + lz
+                lx = position[0] * cy + position[2] * sy
+                ly = position[1]
+                lz = -position[0] * sy + position[2] * cy
+                dx0 = direction[0] * cy + direction[2] * sy
+                dy0 = direction[1]
+                dz0 = -direction[0] * sy + direction[2] * cy
             }
+            var lag = 0f
+            if (src != null) {
+                val t = if (src.span > 0f) ((n + rng.nextDouble().toFloat()) / count).coerceIn(0f, 1f) else 1f
+                lag = (1f - t) * src.span
+                val ax = src.fromX + (src.toX - src.fromX) * t
+                val ay = src.fromY + (src.toY - src.fromY) * t
+                val az = src.fromZ + (src.toZ - src.fromZ) * t
+                buf.x[i] = ax - (if (local) endX else 0f) + lx
+                buf.y[i] = ay - (if (local) endY else 0f) + ly
+                buf.z[i] = az - (if (local) endZ else 0f) + lz
+            } else if (local) {
+                buf.x[i] = lx
+                buf.y[i] = ly
+                buf.z[i] = lz
+            } else if (travel) {
+                val t = ((n + rng.nextDouble().toFloat()) / count).coerceIn(0f, 1f)
+                buf.x[i] = startX + (endX - startX) * t + lx
+                buf.y[i] = startY + (endY - startY) * t + ly
+                buf.z[i] = startZ + (endZ - startZ) * t + lz
+            } else {
+                buf.x[i] = endX + lx
+                buf.y[i] = endY + ly
+                buf.z[i] = endZ + lz
+            }
+            offsets[n] = lag
             var dx: Float
             var dy: Float
             var dz: Float
             when (init.mode) {
-                DirectionMode.SHAPE -> { dx = dx0; dy = direction[1]; dz = dz0 }
-                DirectionMode.UP -> { dx = 0f; dy = 1f; dz = 0f }
-                DirectionMode.VECTOR -> { dx = init.direction[0]; dy = init.direction[1]; dz = init.direction[2] }
+                DirectionMode.SHAPE -> { dx = dx0; dy = dy0; dz = dz0 }
+                DirectionMode.UP -> if (oriented) { dx = basis[3]; dy = basis[4]; dz = basis[5] } else { dx = 0f; dy = 1f; dz = 0f }
+                DirectionMode.VECTOR -> if (oriented) {
+                    dx = basis[0] * init.direction[0] + basis[3] * init.direction[1] + basis[6] * init.direction[2]
+                    dy = basis[1] * init.direction[0] + basis[4] * init.direction[1] + basis[7] * init.direction[2]
+                    dz = basis[2] * init.direction[0] + basis[5] * init.direction[1] + basis[8] * init.direction[2]
+                } else {
+                    dx = init.direction[0]; dy = init.direction[1]; dz = init.direction[2]
+                }
                 DirectionMode.RANDOM -> {
                     randomUnit(rng, vector)
                     dx = vector[0]; dy = vector[1]; dz = vector[2]
@@ -653,9 +910,14 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
             }
             val speed = init.speed.eval(eval, rng)
             init.add.eval(eval, rng, vector)
-            buf.vx[i] = dx * speed + vector[0] + (effect.velX * init.inherit) + inheritX
-            buf.vy[i] = dy * speed + vector[1] + (effect.velY * init.inherit) + inheritY
-            buf.vz[i] = dz * speed + vector[2] + (effect.velZ * init.inherit) + inheritZ
+            val inheritK = when {
+                src == null -> 0f
+                rule == null -> 1f
+                else -> rule.inheritVelocity
+            }
+            buf.vx[i] = dx * speed + vector[0] + (effect.velX * init.inherit) + (src?.vx ?: 0f) * inheritK
+            buf.vy[i] = dy * speed + vector[1] + (effect.velY * init.inherit) + (src?.vy ?: 0f) * inheritK
+            buf.vz[i] = dz * speed + vector[2] + (effect.velZ * init.inherit) + (src?.vz ?: 0f) * inheritK
             buf.px[i] = buf.x[i]; buf.py[i] = buf.y[i]; buf.pz[i] = buf.z[i]
             val lifetime = init.lifetime.eval(eval, rng).coerceAtLeast(0.02f)
             buf.life[i] = lifetime
@@ -682,28 +944,126 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         }
         if (gpu == null) VfxSimulator.particlesSpawned(count)
         for (module in def.initModules) module.init(this, buf, from, buf.count)
+        if (src != null) inherit(buf, from, src, rule)
+        for (rule2 in def.continuous) {
+            val carry = buf.extra(rule2.column)
+            val lastX = buf.extra(rule2.column + 1)
+            val lastY = buf.extra(rule2.column + 2)
+            val lastZ = buf.extra(rule2.column + 3)
+            for (k in from until buf.count) {
+                carry[k] = if (rule2.chance < 1f && rng.nextDouble() >= rule2.chance) -1f else 0f
+                lastX[k] = buf.x[k]
+                lastY[k] = buf.y[k]
+                lastZ[k] = buf.z[k]
+            }
+        }
         buf.trail?.let { trail -> for (k in from until buf.count) trail.reset(k, buf.x[k], buf.y[k], buf.z[k]) }
-        if (def.onSpawn.isNotEmpty()) {
-            for (i in from until buf.count) queueEvents(def.onSpawn, buf, i, VfxSimulator)
+        if (src != null && effect.cpuOnly) mark(src)
+        if (def.onBirth.isNotEmpty()) {
+            for (k in from until buf.count) fire(def.onBirth, buf, k, VfxSimulator)
+        }
+    }
+
+    private fun inherit(buf: ParticleBuffer, from: Int, src: SpawnSource, rule: SubEmitterIR?) {
+        for (k in from until buf.count) {
+            val lag = offsets[k - from]
+            if (rule != null) {
+                if (rule.inheritColor > 0f) {
+                    val c = rule.inheritColor
+                    buf.r[k] *= 1f + (src.r - 1f) * c
+                    buf.g[k] *= 1f + (src.g - 1f) * c
+                    buf.b[k] *= 1f + (src.b - 1f) * c
+                }
+                if (rule.inheritAlpha > 0f) buf.a[k] *= 1f + (src.a - 1f) * rule.inheritAlpha
+                if (rule.inheritSize > 0f) buf.size[k] *= 1f + (src.size - 1f) * rule.inheritSize
+                if (rule.inheritRotation > 0f) {
+                    buf.rot[k] += src.rotation * rule.inheritRotation
+                    buf.prot[k] = buf.rot[k]
+                }
+                if (rule.inheritLifetime > 0f) {
+                    val capped = minOf(buf.life[k], src.remaining + lag)
+                    buf.life[k] = (buf.life[k] + (capped - buf.life[k]) * rule.inheritLifetime).coerceAtLeast(0.02f)
+                }
+            }
+            if (lag > 0f) {
+                val age = minOf(lag, buf.life[k] * 0.99f)
+                buf.age[k] = age
+                buf.x[k] += buf.vx[k] * age
+                buf.y[k] += buf.vy[k] * age
+                buf.z[k] += buf.vz[k] * age
+                buf.px[k] = buf.x[k]
+                buf.py[k] = buf.y[k]
+                buf.pz[k] = buf.z[k]
+            }
+        }
+    }
+
+    private fun orientBasis(src: SpawnSource, reverse: Boolean): Boolean {
+        val length = sqrt(src.vx * src.vx + src.vy * src.vy + src.vz * src.vz)
+        if (length < 1e-4f) return false
+        val sign = if (reverse) -1f else 1f
+        val ux = src.vx / length * sign
+        val uy = src.vy / length * sign
+        val uz = src.vz / length * sign
+        var ax = 0f
+        var ay = 0f
+        var az = 1f
+        if (kotlin.math.abs(uz) > 0.95f) {
+            ax = 1f
+            az = 0f
+        }
+        var xx = ay * uz - az * uy
+        var xy = az * ux - ax * uz
+        var xz = ax * uy - ay * ux
+        val xl = sqrt(xx * xx + xy * xy + xz * xz)
+        xx /= xl; xy /= xl; xz /= xl
+        val zx = xy * uz - xz * uy
+        val zy = xz * ux - xx * uz
+        val zz = xx * uy - xy * ux
+        basis[0] = xx; basis[1] = xy; basis[2] = xz
+        basis[3] = ux; basis[4] = uy; basis[5] = uz
+        basis[6] = zx; basis[7] = zy; basis[8] = zz
+        return true
+    }
+
+    private fun mark(src: SpawnSource) {
+        val array = marks ?: FloatArray(MARKS * 4).also { marks = it }
+        val at = markCursor * 4
+        array[at] = src.toX
+        array[at + 1] = src.toY
+        array[at + 2] = src.toZ
+        array[at + 3] = effect.time
+        markCursor = (markCursor + 1) % MARKS
+    }
+
+    fun recentMarks(window: Float, out: (Float, Float, Float, Float) -> Unit) {
+        val array = marks ?: return
+        val now = effect.time
+        for (k in 0 until MARKS) {
+            val at = k * 4
+            val age = now - array[at + 3]
+            if (array[at + 3] <= 0f || age < 0f || age > window) continue
+            out(array[at], array[at + 1], array[at + 2], 1f - age / window)
         }
     }
 
     fun collided(buf: ParticleBuffer, i: Int) {
-        if (def.onCollide.isNotEmpty()) queueEvents(def.onCollide, buf, i, VfxSimulator)
+        if (def.onCollide.isNotEmpty()) fire(def.onCollide, buf, i, VfxSimulator)
     }
 
-    private fun queueEvents(events: List<EventIR>, buf: ParticleBuffer, i: Int, sim: VfxSimulator) {
-        val local = def.space == SimulationSpace.LOCAL
-        val ox = if (local) effect.offsetX() else 0f
-        val oy = if (local) effect.offsetY() else 0f
-        val oz = if (local) effect.offsetZ() else 0f
-        for (event in events) {
-            if (event.chance < 1f && rng.nextDouble() > event.chance) continue
-            sim.queueEvent(effect, event, buf.x[i] + ox, buf.y[i] + oy, buf.z[i] + oz, buf.vx[i], buf.vy[i], buf.vz[i], rng)
+    private fun fire(rules: List<SubEmitterIR>, buf: ParticleBuffer, i: Int, sim: VfxSimulator) {
+        source.capture(this, buf, i, 0f)
+        for (rule in rules) {
+            if (rule.chance < 1f && rng.nextDouble() >= rule.chance) continue
+            source.rule = rule
+            sim.queueEvent(effect, rule, source, rng)
         }
     }
 
     companion object {
+        const val PREWARM_STEP = 1f / 20f
+        const val MARKS = 96
+
         fun randomUnit(rng: SplittableRandom, out: FloatArray) {
             val u = rng.nextDouble() * 2.0 - 1.0
             val theta = rng.nextDouble() * Math.PI * 2.0

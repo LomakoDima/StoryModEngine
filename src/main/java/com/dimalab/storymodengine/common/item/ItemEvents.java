@@ -99,7 +99,9 @@ public final class ItemEvents {
             if (scripts.cooldown() > 0) player.getCooldowns().addCooldown(stack.getItem(), scripts.cooldown());
         }
         CONTEXTS.put(player.getUUID(), new Context(event, stack, hand, target == null ? null : target.getUUID(), pos));
-        FlowManager.start(scripts.flows().get(event), player);
+        FlowManager.start(scripts.flows().get(event), player, com.dimalab.storymodengine.common.scripting.api.SmeContext.of(
+                com.dimalab.storymodengine.common.scripting.api.SmeContext.ITEM, CONTEXTS.get(player.getUUID()),
+                com.dimalab.storymodengine.common.scripting.api.SmeContext.TARGET, target));
         return true;
     }
 

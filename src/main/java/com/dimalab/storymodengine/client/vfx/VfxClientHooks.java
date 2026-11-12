@@ -267,6 +267,12 @@ public final class VfxClientHooks {
                             reply(context, "VFX soft particles " + (next ? "on" : "off"));
                             return 1;
                         }))
+                        .then(Commands.literal("alphatest").executes(context -> {
+                            boolean next = !com.dimalab.storymodengine.client.vfx.render.VfxIrisAlphaTest.INSTANCE.getEnabled();
+                            com.dimalab.storymodengine.client.vfx.render.VfxIrisAlphaTest.INSTANCE.setEnabled(next);
+                            reply(context, "VFX shader pack alpha test " + (next ? "relaxed" : "pack default"));
+                            return 1;
+                        }))
                         .then(Commands.literal("bench")
                                 .then(Commands.literal("stop").executes(context -> {
                                     VfxBenchmark.INSTANCE.stop(true);

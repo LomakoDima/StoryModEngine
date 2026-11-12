@@ -53,9 +53,13 @@ private fun activeNpc(): com.dimalab.storymodengine.client.editor.assetedit.docs
     com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.activeDocument()
         as? com.dimalab.storymodengine.client.editor.assetedit.docs.NpcDocument
 
+private fun activeVfx(): com.dimalab.storymodengine.client.editor.assetedit.docs.VfxDocument? =
+    com.dimalab.storymodengine.client.editor.assetedit.EditorDocuments.activeDocument()
+        as? com.dimalab.storymodengine.client.editor.assetedit.docs.VfxDocument
+
 private fun documentHistory(): com.dimalab.storymodengine.client.editor.assetedit.DocumentHistory? =
     com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()?.history ?: activeRecipe()?.history
-        ?: activeCreativeTabs()?.history ?: activeNpc()?.history
+        ?: activeCreativeTabs()?.history ?: activeNpc()?.history ?: activeVfx()?.history
 
 private fun undoHere() {
     val cutscene = com.dimalab.storymodengine.client.editor.cutscene.CutsceneEditing.focusedDocument()
@@ -71,6 +75,11 @@ private fun undoHere() {
     val npc = activeNpc()
     if (npc != null && npc.history.canUndo) {
         npc.undo()
+        return
+    }
+    val vfx = activeVfx()
+    if (vfx != null && vfx.history.canUndo) {
+        vfx.undo()
         return
     }
     val document = activeRecipe()
@@ -91,6 +100,11 @@ private fun redoHere() {
     val npc = activeNpc()
     if (npc != null && npc.history.canRedo) {
         npc.redo()
+        return
+    }
+    val vfx = activeVfx()
+    if (vfx != null && vfx.history.canRedo) {
+        vfx.redo()
         return
     }
     val document = activeRecipe()

@@ -284,7 +284,7 @@ private fun outlineIcon(kind: String): String = when (kind) {
     "story" -> "script"
     "dialogue" -> "dialogue"
     "quest" -> "quest"
-    "trigger" -> "trigger"
+    "trigger", "on" -> "trigger"
     "npc" -> "npc"
     "shop" -> "shop"
     "trade" -> "trade"

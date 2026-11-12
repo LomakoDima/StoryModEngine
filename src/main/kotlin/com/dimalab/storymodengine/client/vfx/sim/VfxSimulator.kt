@@ -4,7 +4,7 @@ import com.dimalab.storymodengine.client.vfx.VfxEngine
 import com.dimalab.storymodengine.client.vfx.debug.VfxStats
 import com.dimalab.storymodengine.client.vfx.definition.SimulateMode
 import com.dimalab.storymodengine.client.vfx.definition.VfxPriority
-import com.dimalab.storymodengine.client.vfx.ir.EventIR
+import com.dimalab.storymodengine.client.vfx.ir.SubEmitterIR
 import net.minecraft.client.Minecraft
 import java.util.IdentityHashMap
 import java.util.SplittableRandom
@@ -14,7 +14,7 @@ object VfxSimulator {
 
     const val STEP = 1f / 60f
     private const val MAX_STEPS_PER_FRAME = 4
-    private const val MAX_DEPTH = 2
+    const val MAX_CHILD_DEPTH = 2
     private const val EVENT_PASSES = 4
 
     var maxParticles = 40_000
@@ -33,21 +33,15 @@ object VfxSimulator {
 
     private class QueuedEvent {
         lateinit var effect: EffectInstance
-        lateinit var event: EventIR
-        var x = 0f
-        var y = 0f
-        var z = 0f
-        var vx = 0f
-        var vy = 0f
-        var vz = 0f
+        lateinit var rule: SubEmitterIR
+        val source = SpawnSource()
         var count = 0
     }
 
     private val queue = ArrayList<QueuedEvent>()
     private val eventPool = ArrayList<QueuedEvent>()
     private var queued = 0
-    private val eventBudget = IdentityHashMap<EventIR, IntArray>()
-    private val point = FloatArray(3)
+    private val eventBudget = IdentityHashMap<SubEmitterIR, IntArray>()
 
     fun effects(): List<EffectInstance> = effects
 
@@ -86,9 +80,18 @@ object VfxSimulator {
             val old = list[i]
             if (old.effect.id != id) continue
             val next = EffectInstance(compiled, old.seed, old.originX, old.originY, old.originZ, old.attach, old.depth)
-            for (name in old.effect.params.names) {
-                if (compiled.params.slotOf(name) >= 0) next.setParam(name, old.param(name))
+            val table = old.effect.params
+            for (index in table.names.indices) {
+                val name = table.names[index]
+                val slot = compiled.params.slotOf(name)
+                if (slot < 0 || compiled.params.kindOf(name) != table.kinds[index]) continue
+                val width = if (table.kinds[index] == com.dimalab.storymodengine.client.vfx.definition.ParamKind.COLOR) 4 else 1
+                System.arraycopy(old.params, table.slots[index], next.params, slot, width)
             }
+            next.target = old.target
+            next.cpuOnly = old.cpuOnly
+            if (old.lifetimeLimit > 0f) next.lifetimeLimit = (old.lifetimeLimit - old.time).coerceAtLeast(VfxSimulator.STEP)
+            if (old.state != EffectState.PLAYING) next.stop(false)
             old.kill()
             VfxEngine.onEffectReplaced(old, next)
             list[i] = next
@@ -236,19 +239,32 @@ object VfxSimulator {
         if (count > 0) particlesKilled(count)
     }
 
-    fun queueEvent(effect: EffectInstance, event: EventIR, x: Float, y: Float, z: Float, vx: Float, vy: Float, vz: Float, rng: SplittableRandom) {
-        val used = eventBudget.getOrPut(event) { IntArray(1) }
-        if (used[0] >= event.limitPerStep) return
-        val count = event.count.eval(effect.eval, rng).toInt()
+    fun queueEvent(effect: EffectInstance, rule: SubEmitterIR, source: SpawnSource, rng: SplittableRandom) {
+        val used = eventBudget.getOrPut(rule) { IntArray(1) }
+        if (used[0] >= rule.limitPerStep) return
+        val raw = rule.count.eval(effect.eval, rng).coerceAtLeast(0f)
+        var count = raw.toInt()
+        if (rng.nextDouble() < raw - count) count++
+        count = minOf(count, rule.limitPerStep - used[0])
         if (count <= 0) return
         used[0] += count
         val entry = if (queued < queue.size) queue[queued] else (eventPool.removeLastOrNull() ?: QueuedEvent()).also { queue += it }
         entry.effect = effect
-        entry.event = event
-        entry.x = x; entry.y = y; entry.z = z
-        entry.vx = vx; entry.vy = vy; entry.vz = vz
+        entry.rule = rule
+        entry.source.copyFrom(source)
+        entry.source.rule = rule
         entry.count = count
         queued++
+    }
+
+    fun flushEvents() {
+        var pass = 0
+        while (queued > 0 && pass < EVENT_PASSES) {
+            processEvents()
+            pass++
+        }
+        queued = 0
+        eventBudget.clear()
     }
 
     private fun processEvents() {
@@ -259,18 +275,14 @@ object VfxSimulator {
         queue.clear()
         for (entry in batch) {
             val effect = entry.effect
-            val event = entry.event
+            val rule = entry.rule
             if (!effect.alive) continue
-            if (event.targetEmitter >= 0) {
-                val target = effect.emitters[event.targetEmitter]
+            if (rule.targetEmitter >= 0) {
+                val target = effect.emitters[rule.targetEmitter]
                 val granted = grant(effect, target, entry.count)
-                if (granted > 0) {
-                    point[0] = entry.x; point[1] = entry.y; point[2] = entry.z
-                    val k = event.inheritVelocity
-                    target.spawn(granted, point, entry.vx * k, entry.vy * k, entry.vz * k)
-                }
-            } else if (event.effect != null && effect.depth < MAX_DEPTH) {
-                VfxEngine.playChild(event.effect, effect, entry.x, entry.y, entry.z)
+                if (granted > 0) target.spawnFrom(granted, entry.source)
+            } else if (rule.effect != null && effect.depth < MAX_CHILD_DEPTH) {
+                repeat(entry.count) { VfxEngine.playChild(rule.effect, effect, entry.source.toX, entry.source.toY, entry.source.toZ) }
             }
         }
         eventPool.addAll(batch)

@@ -23,7 +23,7 @@ object ObjectRenderers {
         effect.transforms.point(node.index, a)
         b[0] = def.targetX; b[1] = def.targetY; b[2] = def.targetZ
         effect.transforms.point(node.index, b)
-        ribbon(effect, def.material, view, batches, def.width, def.segments) { index, total, out ->
+        ribbon(effect, def.material, effect.transforms.alphaOf(node.index), view, batches, def.width, def.segments) { index, total, out ->
             val t = index / total.toFloat()
             out[0] = a[0] + (b[0] - a[0]) * t
             out[1] = a[1] + (b[1] - a[1]) * t
@@ -31,10 +31,10 @@ object ObjectRenderers {
         }
     }
 
-    fun trail(effect: EffectInstance, trail: NodeTrail, def: CompiledTrailObject, view: VfxView, batches: VfxBatches) {
+    fun trail(effect: EffectInstance, trail: NodeTrail, def: CompiledTrailObject, view: VfxView, batches: VfxBatches, fade: Float = 1f) {
         val points = trail.count
         if (points < 2) return
-        ribbon(effect, def.material, view, batches, def.width, points - 1) { index, _, out ->
+        ribbon(effect, def.material, fade, view, batches, def.width, points - 1) { index, _, out ->
             trail.get(index, out)
         }
     }
@@ -42,6 +42,7 @@ object ObjectRenderers {
     private inline fun ribbon(
         effect: EffectInstance,
         material: PrimitiveMaterial,
+        fade: Float,
         view: VfxView,
         batches: VfxBatches,
         width: Float,
@@ -59,7 +60,7 @@ object ObjectRenderers {
         val cr = (material.red.coerceIn(0f, 1f) * 255f).toInt()
         val cg = (material.green.coerceIn(0f, 1f) * 255f).toInt()
         val cb = (material.blue.coerceIn(0f, 1f) * 255f).toInt()
-        val ca = (material.alpha.coerceIn(0f, 1f) * 255f).toInt()
+        val ca = ((material.alpha * fade).coerceIn(0f, 1f) * 255f).toInt()
         if (ca <= 1) return
         val light = LightTexture.FULL_BRIGHT
         val half = width * 0.5f

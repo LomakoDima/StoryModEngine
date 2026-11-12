@@ -36,7 +36,7 @@ public final class MarkupPass {
     }
 
     private static void check(ValidationContext ctx, SourcePos pos, String text) {
-        for (RichTextDocument.Diagnostic diagnostic : RichTextMarkup.parse(text).diagnostics()) {
+        for (RichTextDocument.Diagnostic diagnostic : RichTextMarkup.parse(com.dimalab.storymodengine.common.scripting.parser.SmeParser.unescape(text)).diagnostics()) {
             ctx.warn(pos, "SME510", "Text markup: " + diagnostic.message());
         }
     }

@@ -26,12 +26,17 @@ public final class FlowManager {
     }
 
     public static FlowHandle start(ResourceLocation flowId, ServerPlayer player) {
+        return start(flowId, player, Map.of());
+    }
+
+    public static FlowHandle start(ResourceLocation flowId, ServerPlayer player, Map<String, Object> variables) {
         Flow flow = FlowRegistry.get(flowId);
         if (flow == null) {
             EngineLog.channel("Flow").warn("start({}) — no Flow registered under this id", flowId);
             return null;
         }
         FlowContext context = new FlowContext(player, flowId);
+        variables.forEach(context::put);
         FlowRuntime runtime = FlowRuntime.start(flowId, flow, context);
         FlowInstance instance = new FlowInstance(flowId, runtime, FlowRunState.RUNNING);
         instancesFor(player).put(flowId, instance);

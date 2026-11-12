@@ -1,0 +1,1 @@
+C:\Users\lomak\.gradle\caches\modules-2\files-2.1\org.bytedeco\ffmpeg\8.0.1-1.5.13\b2b6c3b5aab1b43b759de0cc9ead9fc5dd00a3e0\ffmpeg-8.0.1-1.5.13-windows-x86_64.jar

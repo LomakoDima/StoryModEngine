@@ -23,7 +23,9 @@ public final class ReferenceResolutionPass {
             } else if (decl instanceof SequenceDeclNode s) {
                 StmtWalker.walk(s.body(), visitor(ctx));
             } else if (decl instanceof NpcDeclNode n) {
-                StmtWalker.walk(n.onInteract(), visitor(ctx));
+                for (NpcHandlerNode handler : n.handlers()) {
+                    StmtWalker.walk(handler.body(), visitor(ctx));
+                }
             } else if (decl instanceof ItemDeclNode i) {
                 checkItem(ctx, i);
                 i.handlers().values().forEach(body -> StmtWalker.walk(body, visitor(ctx)));
@@ -62,9 +64,10 @@ public final class ReferenceResolutionPass {
                 } else if (stmt instanceof JumpStmtNode j) {
                     checkDialogueLocalTarget(ctx, d, j.targetId(), j.pos());
                 } else if (stmt instanceof WaitStmtNode || stmt instanceof WaitEventStmtNode
-                        || stmt instanceof CallStmtNode || stmt instanceof ReturnStmtNode) {
-                    ctx.error(stmt.pos(), "SME305", stmt.getClass().getSimpleName()
-                            + " is not supported inside a dialogue body — it runs synchronously and cannot suspend");
+                        || stmt instanceof CallStmtNode || stmt instanceof ReturnStmtNode
+                        || stmt instanceof WaitUntilStmtNode || (stmt instanceof ExprStmtNode e && e.awaited())) {
+                    ctx.error(stmt.pos(), "SME305", "wait / await / call / return cannot be used inside a dialogue — "
+                            + "it runs in one step. Move the waiting part into a sequence and start it after the dialogue");
                 }
             }
         };

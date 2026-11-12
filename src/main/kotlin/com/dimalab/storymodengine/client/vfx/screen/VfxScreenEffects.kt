@@ -47,7 +47,7 @@ object VfxScreenEffects {
                 val dz = effect.originZ + point[2] - eyeZ
                 val distance = sqrt(dx * dx + dy * dy + dz * dz).toFloat()
                 if (distance > def.radius) continue
-                var strength = def.strength * (1f - distance / def.radius)
+                var strength = def.strength * (1f - distance / def.radius) * effect.transforms.alphaOf(node.index)
                 if (def.fade > 0f) {
                     val age = effect.time
                     val life = effect.lifetimeLimit

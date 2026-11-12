@@ -10,6 +10,7 @@ class NodeTransforms(private val count: Int) {
 
     private val data = FloatArray(count * 12)
     private val flags = BooleanArray(count)
+    private val alpha = FloatArray(count) { 1f }
     private val scratch = FloatArray(3)
 
     val size: Int get() = count
@@ -25,9 +26,13 @@ class NodeTransforms(private val count: Int) {
 
     fun isIdentity(index: Int): Boolean = index < 0 || index >= count || flags[index]
 
+    fun alphaOf(index: Int): Float = if (index in 0 until count) alpha[index] else 1f
+
     fun evaluate(nodes: List<CompiledNode>, eval: EvalContext, rng: SplittableRandom) {
         for (node in nodes) {
             val index = node.index
+            val own = node.timeAlpha?.eval(eval, rng)?.coerceAtLeast(0f) ?: 1f
+            alpha[index] = if (node.parent >= 0) own * alpha[node.parent] else own
             if (node.identity) {
                 if (node.parent < 0) {
                     identity(index)
@@ -42,9 +47,10 @@ class NodeTransforms(private val count: Int) {
             val rx = Math.toRadians(node.transform.rotation.x.eval(eval, rng).toDouble()).toFloat()
             val ry = Math.toRadians(node.transform.rotation.y.eval(eval, rng).toDouble()).toFloat()
             val rz = Math.toRadians(node.transform.rotation.z.eval(eval, rng).toDouble()).toFloat()
-            val sx = node.transform.scale.x.eval(eval, rng)
-            val sy = node.transform.scale.y.eval(eval, rng)
-            val sz = node.transform.scale.z.eval(eval, rng)
+            val grow = node.timeScale?.eval(eval, rng) ?: 1f
+            val sx = node.transform.scale.x.eval(eval, rng) * grow
+            val sy = node.transform.scale.y.eval(eval, rng) * grow
+            val sz = node.transform.scale.z.eval(eval, rng) * grow
             local(index, px, py, pz, rx, ry, rz, sx, sy, sz)
             if (node.parent >= 0) combine(node.parent, index)
             flags[index] = false

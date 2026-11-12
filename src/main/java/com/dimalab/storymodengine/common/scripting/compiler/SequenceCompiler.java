@@ -15,7 +15,10 @@ import com.dimalab.storymodengine.common.entity.search.EntitySearch;
 import com.dimalab.storymodengine.common.flow.Flow;
 import com.dimalab.storymodengine.common.flow.FlowContext;
 import com.dimalab.storymodengine.common.flow.FlowManager;
+import com.dimalab.storymodengine.common.flow.Result;
 import com.dimalab.storymodengine.common.flow.Scope;
+import com.dimalab.storymodengine.common.flow.Task;
+import com.dimalab.storymodengine.common.scripting.api.SmeValues;
 import com.dimalab.storymodengine.common.flow.wait.PersistentWaitTask;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.quest.QuestSystem;
@@ -77,6 +80,41 @@ public final class SequenceCompiler {
         }
         if (stmt instanceof IfStmtNode ifStmt) {
             return compileIf(ifStmt);
+        }
+        if (stmt instanceof WhileStmtNode loop) {
+            return Flow.loop(exprCompiler.compileBoolean(loop.cond()), compile(loop.body()));
+        }
+        if (stmt instanceof RepeatStmtNode loop) {
+            Evaluator<Object> count = exprCompiler.compileValue(loop.count());
+            return Flow.repeat(fc -> SmeValues.toLong(count.evaluate(fc)), compile(loop.body()));
+        }
+        if (stmt instanceof WaitUntilStmtNode until) {
+            return Flow.waitUntil(exprCompiler.compileBoolean(until.cond()));
+        }
+        if (stmt instanceof ExprStmtNode exprStmt && exprStmt.awaited()) {
+            Evaluator<Object> value = exprCompiler.compileValue(exprStmt.expr());
+            return Flow.task(() -> new Task() {
+                private Task inner;
+                private boolean started;
+
+                @Override
+                public Result tick(FlowContext context) {
+                    if (!started) {
+                        started = true;
+                        if (value.evaluate(context) instanceof Task task) {
+                            inner = task;
+                        }
+                    }
+                    return inner == null ? Result.SUCCESS : inner.tick(context);
+                }
+
+                @Override
+                public void cancel(FlowContext context) {
+                    if (inner != null) {
+                        inner.cancel(context);
+                    }
+                }
+            });
         }
         if (stmt instanceof RaycastIfStmtNode r) {
             Evaluator<Boolean> cond = RaycastCompiler.compileCondition(r);

@@ -35,6 +35,11 @@ class VfxDocument(entry: AssetEntry) : AssetDocument(entry), com.dimalab.storymo
 
     val effectId: ResourceLocation = AssetIndex.vfxEffectId(entry) ?: ResourceLocation(entry.id.namespace, entry.id.path)
 
+    val history = com.dimalab.storymodengine.client.editor.assetedit.DocumentHistory()
+    private var snapshot: JsonObject = JsonObject()
+    var historyRevision by mutableStateOf(0)
+        private set
+
     val mutedEmitters = HashSet<String>()
     val mutedModules = HashSet<String>()
     var solo: String? = null
@@ -55,6 +60,9 @@ class VfxDocument(entry: AssetEntry) : AssetDocument(entry), com.dimalab.storymo
         "Параметров" to VfxTree.parameters(root).entrySet().size.toString(),
     )
 
+    var migrated = false
+        private set
+
     override fun read() {
         val manager = Minecraft.getInstance().resourceManager
         val resource = manager.getResource(entry.id).orElseThrow { IllegalStateException("Файл ${entry.id} не найден") }
@@ -69,9 +77,13 @@ class VfxDocument(entry: AssetEntry) : AssetDocument(entry), com.dimalab.storymo
                 JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
             }
         }
+        migrated = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxSubEmitters.migrate(root)
         mutedEmitters.clear()
         mutedModules.clear()
         solo = null
+        snapshot = root.deepCopy()
+        history.reset()
+        historyRevision++
         recompile()
     }
 
@@ -106,7 +118,30 @@ override fun restoreFromDisk() {
         VfxRegistry.register(VfxJson.parse(effectId, onDisk))
     }
 
-    fun edited() {
+    fun edited(merge: String? = null) {
+        if (snapshot != root) {
+            history.record(snapshot, merge)
+            snapshot = root.deepCopy()
+            historyRevision++
+        }
+        changed()
+        recompile()
+    }
+
+    fun undo() {
+        val previous = history.undo(root) ?: return
+        root = previous
+        snapshot = root.deepCopy()
+        historyRevision++
+        changed()
+        recompile()
+    }
+
+    fun redo() {
+        val next = history.redo(root) ?: return
+        root = next
+        snapshot = root.deepCopy()
+        historyRevision++
         changed()
         recompile()
     }

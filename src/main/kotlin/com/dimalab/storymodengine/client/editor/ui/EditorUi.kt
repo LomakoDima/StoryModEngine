@@ -602,69 +602,6 @@ private fun EditorDialogs() {
             modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
         )
     }
-    Dialog(
-        open = content.textureDialogOpen,
-        onDismiss = { content.textureDialogOpen = false },
-        onConfirm = { content.createTexture() },
-        title = "Новая текстура",
-        confirmText = "Создать",
-    ) {
-        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
-            TextField(
-                content.textureName,
-                { content.textureName = it },
-                placeholder = "Имя текстуры",
-                onSubmit = { content.createTexture() },
-                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
-            )
-            Row(modifier = Modifier.gap(UiSpacing.XS).alignItems(UiAlign.START, UiAlign.CENTER)) {
-                Text("Размер", modifier = Modifier.foreground(colors.textMuted))
-                for (size in content.textureSizes) {
-                    Button(
-                        size.toString(),
-                        { content.textureSize = size },
-                        variant = if (content.textureSize == size) UiButtonVariant.PRIMARY else UiButtonVariant.GHOST,
-                    )
-                }
-            }
-        }
-    }
-    Dialog(
-        open = content.soundDialogOpen,
-        onDismiss = { content.soundDialogOpen = false },
-        onConfirm = { content.createSound() },
-        title = "Новое звуковое событие",
-        confirmText = "Создать",
-    ) {
-        Column(modifier = Modifier.gap(UiSpacing.SM).width(UiLength.Percent(100f))) {
-            TextField(
-                content.soundName,
-                { content.soundName = it },
-                placeholder = "Имя события, например ambient.cave_wind",
-                modifier = Modifier.width(UiLength.Percent(100f)).autoFocus(),
-            )
-            TextField(
-                content.soundFile,
-                { content.soundFile = it },
-                placeholder = "Звуковой файл, например minecraft:sounds/ambient/cave/cave1.ogg",
-                modifier = Modifier.width(UiLength.Percent(100f)),
-            )
-            for (suggestion in content.soundSuggestions(content.soundFile)) {
-                Box(
-                    modifier = Modifier
-                        .width(UiLength.Percent(100f))
-                        .padding(4f, 1f)
-                        .borderRadius(2f)
-                        .background(withAlpha(0xFF000000.toInt(), 0x50))
-                        .cursor(UiCursorShape.POINTER)
-                        .hovered { background(colors.surfaceHover) }
-                        .onClick { content.soundFile = suggestion },
-                ) {
-                    Text(suggestion, modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).textOverflow(UiTextOverflow.ELLIPSIS))
-                }
-            }
-        }
-    }
     val creation = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxCreation
     Dialog(
         open = creation.dialogOpen,

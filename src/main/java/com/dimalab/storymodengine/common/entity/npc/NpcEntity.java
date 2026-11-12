@@ -140,6 +140,26 @@ public class NpcEntity extends PathfinderMob {
     protected void customServerAiStep() {
         super.customServerAiStep();
         checkDespawn();
+        NpcEvents.tickNear(this, playersNear);
+    }
+
+    private final java.util.Set<java.util.UUID> playersNear = new java.util.HashSet<>();
+
+    @Override
+    public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && !level().isClientSide && isAlive()) {
+            NpcEvents.onHit(this, source);
+        }
+        return hurt;
+    }
+
+    @Override
+    public void die(net.minecraft.world.damagesource.DamageSource source) {
+        if (!level().isClientSide) {
+            NpcEvents.onDeath(this, source);
+        }
+        super.die(source);
     }
 
     @Override
@@ -801,12 +821,13 @@ public class NpcEntity extends PathfinderMob {
         if (!level().isClientSide && player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && !scriptName().isEmpty()) {
             NpcDefinition definition = NpcDefinitionRegistry.get(scriptName());
             if (definition != null) {
+                var scriptContext = com.dimalab.storymodengine.common.scripting.api.SmeContext.of(com.dimalab.storymodengine.common.scripting.api.SmeContext.SELF, this);
                 if (player.isShiftKeyDown() && definition.onShiftInteractFlowId() != null) {
-                    FlowManager.start(definition.onShiftInteractFlowId(), serverPlayer);
+                    FlowManager.start(definition.onShiftInteractFlowId(), serverPlayer, scriptContext);
                     return InteractionResult.sidedSuccess(false);
                 }
                 if (definition.onInteractFlowId() != null) {
-                    FlowManager.start(definition.onInteractFlowId(), serverPlayer);
+                    FlowManager.start(definition.onInteractFlowId(), serverPlayer, scriptContext);
                     return InteractionResult.sidedSuccess(false);
                 }
             }

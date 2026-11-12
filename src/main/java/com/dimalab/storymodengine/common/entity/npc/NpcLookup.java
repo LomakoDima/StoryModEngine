@@ -25,6 +25,13 @@ public final class NpcLookup {
                 return npc;
             }
         }
+        if (name != null && name.length() == 36 && name.charAt(8) == '-') {
+            try {
+                Entity entity = level.getEntity(UUID.fromString(name));
+                return entity instanceof NpcEntity npc && npc.isAlive() ? npc : null;
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
         return resolveByScan(level, name, index);
     }
 

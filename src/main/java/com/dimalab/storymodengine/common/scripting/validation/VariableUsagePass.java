@@ -1,8 +1,11 @@
 package com.dimalab.storymodengine.common.scripting.validation;
 
+import com.dimalab.storymodengine.common.scripting.api.SmeApi;
+import com.dimalab.storymodengine.common.scripting.api.SmeContext;
 import com.dimalab.storymodengine.common.scripting.ast.*;
 
 import java.util.List;
+import java.util.Set;
 
 public final class VariableUsagePass {
 
@@ -10,60 +13,43 @@ public final class VariableUsagePass {
     }
 
     public static void run(ValidationContext ctx) {
-        collectDecls(ctx, ctx.story().declarations());
-
         for (SmeNode decl : ctx.story().declarations()) {
-            if (decl instanceof DialogueDeclNode d) {
-                checkDialogue(ctx, d);
-            } else if (decl instanceof TriggerDeclNode t) {
-                StmtWalker.walk(t.runBody(), visitorFor(ctx));
-            } else if (decl instanceof SequenceDeclNode s) {
-                StmtWalker.walk(s.body(), visitorFor(ctx));
-            } else if (decl instanceof NpcDeclNode n) {
-                StmtWalker.walk(n.onInteract(), visitorFor(ctx));
-            } else if (decl instanceof ItemDeclNode i) {
-                i.handlers().values().forEach(body -> StmtWalker.walk(body, visitorFor(ctx)));
-            }
-        }
-    }
-
-    private static void collectDecls(ValidationContext ctx, List<SmeNode> decls) {
-        for (SmeNode decl : decls) {
             if (decl instanceof VarDeclNode v) {
                 declare(ctx, v);
-            } else if (decl instanceof TriggerDeclNode t) {
-                collectDeclsInStmts(ctx, t.runBody());
-            } else if (decl instanceof SequenceDeclNode s) {
-                collectDeclsInStmts(ctx, s.body());
-            } else if (decl instanceof NpcDeclNode n) {
-                collectDeclsInStmts(ctx, n.onInteract());
-            } else if (decl instanceof ItemDeclNode i) {
-                i.handlers().values().forEach(body -> collectDeclsInStmts(ctx, body));
-            } else if (decl instanceof DialogueDeclNode d) {
-                for (DialogueNodeNode node : d.nodes()) {
-                    for (DialogueEntryNode entry : node.entries()) {
-                        if (entry instanceof ActionEntryNode a) {
-                            collectDeclsInStmts(ctx, a.body());
-                        } else if (entry instanceof ChoiceGroupNode g) {
-                            for (ChoiceNode choice : g.options()) {
-                                collectDeclsInStmts(ctx, choice.body());
-                            }
-                        }
-                    }
-                }
             }
         }
-    }
-
-    private static void collectDeclsInStmts(ValidationContext ctx, List<StmtNode> stmts) {
-        StmtWalker.walk(stmts, new StmtWalker.Visitor() {
-            @Override
-            public void visitStmt(StmtNode stmt) {
-                if (stmt instanceof VarDeclNode v) {
-                    declare(ctx, v);
+        List<SmeBodies.Body> bodies = SmeBodies.of(ctx.story());
+        for (SmeBodies.Body body : bodies) {
+            StmtWalker.walk(body.stmts(), new StmtWalker.Visitor() {
+                @Override
+                public void visitStmt(StmtNode stmt) {
+                    if (stmt instanceof VarDeclNode v) {
+                        declare(ctx, v);
+                    }
                 }
-            }
-        });
+            });
+        }
+        for (SmeBodies.Body body : bodies) {
+            Set<String> locals = body.locals();
+            Set<String> context = body.contextNames();
+            SmeBodies.walk(body, new StmtWalker.Visitor() {
+                @Override
+                public void visitStmt(StmtNode stmt) {
+                    if (stmt instanceof SetStmtNode set) {
+                        checkSet(ctx, set, locals);
+                    } else if (stmt instanceof LetStmtNode let) {
+                        checkLet(ctx, let);
+                    }
+                }
+
+                @Override
+                public void visitExpr(ExprNode expr) {
+                    if (expr instanceof VarRefExprNode ref) {
+                        checkRead(ctx, ref, locals, context, body);
+                    }
+                }
+            });
+        }
     }
 
     private static void declare(ValidationContext ctx, VarDeclNode v) {
@@ -72,66 +58,58 @@ public final class VariableUsagePass {
             return;
         }
         ctx.varTypes().put(v.name(), v.initial().type());
-    }
-
-    private static void checkDialogue(ValidationContext ctx, DialogueDeclNode d) {
-        for (DialogueNodeNode node : d.nodes()) {
-            for (DialogueEntryNode entry : node.entries()) {
-                if (entry instanceof ActionEntryNode a) {
-                    StmtWalker.walk(a.body(), visitorFor(ctx));
-                } else if (entry instanceof GateEntryNode g) {
-                    checkExprVars(ctx, g.condition());
-                } else if (entry instanceof ChoiceGroupNode group) {
-                    for (ChoiceNode choice : group.options()) {
-                        if (choice.condition() != null) {
-                            checkExprVars(ctx, choice.condition());
-                        }
-                        StmtWalker.walk(choice.body(), visitorFor(ctx));
-                    }
-                }
-            }
+        if (v.name().startsWith("player.") && SmeApi.find(SmeApi.PLAYER, v.name().substring(7)) != null) {
+            ctx.warn(v.pos(), "SME208", "Variable '" + v.name() + "' hides the built-in player property of the same name — pick another name");
         }
     }
 
-    private static void checkExprVars(ValidationContext ctx, ExprNode expr) {
-        if (expr instanceof VarRefExprNode ref) {
-            checkRead(ctx, ref);
-        } else if (expr instanceof UnaryExprNode u) {
-            checkExprVars(ctx, u.operand());
-        } else if (expr instanceof BinaryExprNode b) {
-            checkExprVars(ctx, b.left());
-            checkExprVars(ctx, b.right());
+    private static void checkLet(ValidationContext ctx, LetStmtNode let) {
+        if (SmeContext.isName(let.name())) {
+            ctx.error(let.pos(), "SME207", "'" + let.name() + "' is a built-in name and cannot be used for 'let'");
+        } else if (ctx.varTypes().containsKey(let.name())) {
+            ctx.error(let.pos(), "SME207", "'let " + let.name() + "' has the same name as a story variable");
         }
     }
 
-    private static StmtWalker.Visitor visitorFor(ValidationContext ctx) {
-        return new StmtWalker.Visitor() {
-            @Override
-            public void visitStmt(StmtNode stmt) {
-                if (stmt instanceof SetStmtNode set) {
-                    checkSet(ctx, set);
-                }
+    private static void checkRead(ValidationContext ctx, VarRefExprNode ref, Set<String> locals, Set<String> context, SmeBodies.Body body) {
+        String name = ref.dottedName();
+        if (ctx.varTypes().containsKey(name)) {
+            return;
+        }
+        int dot = name.indexOf('.');
+        String head = dot < 0 ? name : name.substring(0, dot);
+        if (locals.contains(head)) {
+            return;
+        }
+        if (SmeContext.isName(head)) {
+            if (!context.contains(head)) {
+                ctx.error(ref.pos(), "SME206", "'" + head + "' is not available here — " + availability(head));
             }
+            return;
+        }
+        if (name.indexOf(':') >= 0) {
+            return;
+        }
+        ctx.error(ref.pos(), "SME203", "Unknown name '" + name + "' — declare it with 'var' (story variable) or 'let' (local value)");
+    }
 
-            @Override
-            public void visitExpr(ExprNode expr) {
-                if (expr instanceof VarRefExprNode ref) {
-                    checkRead(ctx, ref);
-                }
-            }
+    private static String availability(String name) {
+        return switch (name) {
+            case SmeContext.SELF -> "it exists only inside an npc block";
+            case SmeContext.ITEM -> "it exists only inside an item block";
+            case SmeContext.ATTACKER -> "it exists only in npc 'on hit' and 'on death'";
+            case SmeContext.TARGET -> "it exists only in item handlers and npc 'on hit' / 'on death'";
+            default -> "it has no value in this block";
         };
     }
 
-    private static void checkRead(ValidationContext ctx, VarRefExprNode ref) {
-        if (!ctx.varTypes().containsKey(ref.dottedName())) {
-            ctx.error(ref.pos(), "SME203", "Read of undeclared variable '" + ref.dottedName() + "'");
-        }
-    }
-
-    private static void checkSet(ValidationContext ctx, SetStmtNode set) {
+    private static void checkSet(ValidationContext ctx, SetStmtNode set, Set<String> locals) {
         var type = ctx.varTypes().get(set.varName());
         if (type == null) {
-            ctx.error(set.pos(), "SME204", "Assignment to undeclared variable '" + set.varName() + "' — declare it with 'var' first");
+            if (set.varName().indexOf('.') < 0 && locals.contains(set.varName())) {
+                return;
+            }
+            ctx.error(set.pos(), "SME204", "Assignment to unknown name '" + set.varName() + "' — declare it with 'var' or 'let' first");
             return;
         }
         if (set.op() != SetOp.ASSIGN && (type == SmeValueType.BOOL || type == SmeValueType.STRING)) {

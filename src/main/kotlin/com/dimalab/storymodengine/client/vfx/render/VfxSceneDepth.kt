@@ -25,7 +25,7 @@ object VfxSceneDepth {
     var allowed = true
     var restrictBuffers = false
     var debugMode = 0
-    var preferAttachment = true
+    var preferAttachment = false
 
     var borrowed = false
         private set

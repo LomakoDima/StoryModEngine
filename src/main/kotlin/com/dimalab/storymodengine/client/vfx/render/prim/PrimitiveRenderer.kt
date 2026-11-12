@@ -84,7 +84,7 @@ object PrimitiveRenderer {
         val cr = (prim.material.red.coerceIn(0f, 1f) * 255f).toInt()
         val cg = (prim.material.green.coerceIn(0f, 1f) * 255f).toInt()
         val cb = (prim.material.blue.coerceIn(0f, 1f) * 255f).toInt()
-        val ca = (prim.material.alpha.coerceIn(0f, 1f) * 255f).toInt()
+        val ca = ((prim.material.alpha * effect.transforms.alphaOf(node.index)).coerceIn(0f, 1f) * 255f).toInt()
         if (ca <= 1) return
         val level = view.level
         var light = LightTexture.FULL_BRIGHT

@@ -11,6 +11,7 @@ public enum TokenType {
     COLON,
     AT,
     EQ, PLUS_EQ, MINUS_EQ, MINUS,
+    PLUS, STAR, SLASH, PERCENT, COMMA, DOT,
     EQEQ, NEQ, GT, LT, GTE, LTE,
     AND, OR, NOT,
     EOF

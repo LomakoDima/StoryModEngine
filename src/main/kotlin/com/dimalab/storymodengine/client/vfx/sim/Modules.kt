@@ -44,19 +44,6 @@ object VfxModules {
     fun names(): Collection<String> = types.keys
 
     init {
-        register(ModuleType("sub_emitter", {
-            SubEmitterDef(
-                it.stringOrNull("emitter") ?: it.fail("emitter", "a sub emitter needs the name of the target emitter"),
-                it.scalar("rate", ScalarDef.Constant(0f)),
-                it.float("inherit", 0f),
-                it.int("burst", 0),
-                it.int("max_per_step", 4).coerceIn(1, 64),
-                it.float("spacing", 0f).coerceAtLeast(0f),
-            )
-        }) { def, ctx ->
-            def as SubEmitterDef
-            SubEmitterModule(def.target, ctx.scalar(def.rate), def.inherit, def.burst, def.maxPerStep, def.spacing)
-        })
         register(ModuleType("gravity", { GravityDef(it.scalar("strength", ScalarDef.Constant(9.8f))) }) { def, ctx ->
             GravityModule(ctx.scalar((def as GravityDef).strength))
         })

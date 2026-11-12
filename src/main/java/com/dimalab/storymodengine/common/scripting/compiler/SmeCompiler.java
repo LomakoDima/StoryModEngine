@@ -24,6 +24,7 @@ public final class SmeCompiler {
 
     public static void compile(String file, StoryNode story, Map<String, SmeValueType> varTypes) {
         CompileContext ctx = new CompileContext(file, story, varTypes);
+        com.dimalab.storymodengine.common.scripting.api.SmeText.declare(varTypes);
         DialogueCompiler dialogueCompiler = new DialogueCompiler(ctx);
 
         for (SmeNode decl : story.declarations()) {

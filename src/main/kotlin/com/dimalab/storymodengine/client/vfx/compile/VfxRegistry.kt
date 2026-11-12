@@ -62,9 +62,15 @@ object VfxRegistry : SimpleJsonResourceReloadListener(Gson(), "sme_vfx") {
                 location.path.removePrefix("sme_vfx/").removeSuffix(suffix),
             )
             try {
-                val file = resource.open().use { com.dimalab.storymodengine.client.vfx.format.SmeVfx.decode(it) }
-                com.dimalab.storymodengine.client.vfx.format.VfxEmbeddedTextures.put(file.textures)
-                definitions[id] = VfxJson.parse(id, file.root)
+                val bytes = resource.open().use { it.readBytes() }
+                val root = if (com.dimalab.storymodengine.client.vfx.format.SmeVfx.isContainer(bytes)) {
+                    val file = com.dimalab.storymodengine.client.vfx.format.SmeVfx.decode(bytes)
+                    com.dimalab.storymodengine.client.vfx.format.VfxEmbeddedTextures.put(file.textures)
+                    file.root
+                } else {
+                    com.google.gson.JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
+                }
+                definitions[id] = VfxJson.parse(id, root)
             } catch (e: VfxDefinitionException) {
                 errors[id] = e.message ?: e.toString()
             } catch (e: Exception) {

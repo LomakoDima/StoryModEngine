@@ -88,5 +88,7 @@ class ScriptDocument(entry: AssetEntry) : AssetDocument(entry) {
         }
 
         fun hasDraft(id: ResourceLocation): Boolean = drafts.containsKey(id)
+
+        fun draftText(id: ResourceLocation): String? = drafts[id]
     }
 }

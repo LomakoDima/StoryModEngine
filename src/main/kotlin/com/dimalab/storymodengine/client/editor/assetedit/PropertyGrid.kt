@@ -50,8 +50,8 @@ private object PropertyGridState {
 @Composable
 fun PropertyGrid(document: AssetDocument, compact: Boolean, labelWidth: Float = 64f, filter: String = "") {
     val revision = document.revision
-    val all = remember(document, revision) { document.properties() }
     val needle = filter.trim().lowercase(Locale.ROOT)
+    val all = remember(document, revision, needle.isEmpty()) { if (needle.isEmpty()) document.properties() else document.searchProperties() }
     val properties = (if (compact) all.filter { it.compact } else all)
         .filter { needle.isEmpty() || it.label.lowercase(Locale.ROOT).contains(needle) || it.group.lowercase(Locale.ROOT).contains(needle) }
     val enabled = document.editable && !document.saving

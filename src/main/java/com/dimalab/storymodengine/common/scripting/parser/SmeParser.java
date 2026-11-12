@@ -14,15 +14,17 @@ import java.util.Set;
 
 public final class SmeParser {
 
-    private static final Set<String> TOP_DECL_KEYWORDS = Set.of("var", "dialogue", "quest", "trigger", "sequence", "include", "play", "npc", "shop", "container", "trade", "item");
+    private static final Set<String> TOP_DECL_KEYWORDS = Set.of("var", "dialogue", "quest", "trigger", "sequence", "include", "play", "npc", "shop", "container", "trade", "item", "on");
     private static final Set<String> STMT_KEYWORDS = Set.of(
             "set", "var", "if", "raycast", "wait", "jump", "call", "return", "end",
-            "start", "play", "dialogue", "cinematic");
+            "start", "play", "dialogue", "cinematic", "let", "while", "repeat", "await");
 
     private final String file;
     private final List<Token> tokens;
     private final List<SmeDiagnostic> diagnostics = new ArrayList<>();
     private int idx;
+    private String currentStoryId = "story";
+    private int onCounter;
 
     private SmeParser(String file, List<Token> tokens) {
         this.file = file;
@@ -63,6 +65,8 @@ public final class SmeParser {
         SourcePos pos = peekPos();
         advance();
         String id = expectAnyIdent("story id");
+        currentStoryId = id;
+        onCounter = 0;
         expect(TokenType.LBRACE, "'{'");
         List<SmeNode> decls = new ArrayList<>();
         while (!check(TokenType.RBRACE) && !check(TokenType.EOF)) {
@@ -134,6 +138,7 @@ public final class SmeParser {
             case "container" -> parseContainerDecl(tags);
             case "trade" -> parseTradeDecl(tags);
             case "item" -> parseItemDecl(tags);
+            case "on" -> parseStoryOn(tags);
             default -> {
                 error(t, "SME102", "Expected a declaration (var/dialogue/quest/trigger/sequence/include/npc/shop/container/trade/item), found '" + t.text() + "'");
                 panicRecover(TOP_DECL_KEYWORDS);
@@ -203,7 +208,7 @@ public final class SmeParser {
 
     private ExprNode parseOr() {
         ExprNode left = parseAnd();
-        while (check(TokenType.OR)) {
+        while (check(TokenType.OR) || checkIdent("or")) {
             SourcePos pos = peekPos();
             advance();
             ExprNode right = parseAnd();
@@ -214,7 +219,7 @@ public final class SmeParser {
 
     private ExprNode parseAnd() {
         ExprNode left = parseNot();
-        while (check(TokenType.AND)) {
+        while (check(TokenType.AND) || checkIdent("and")) {
             SourcePos pos = peekPos();
             advance();
             ExprNode right = parseNot();
@@ -224,16 +229,16 @@ public final class SmeParser {
     }
 
     private ExprNode parseNot() {
-        if (check(TokenType.NOT)) {
+        if (check(TokenType.NOT) || (checkIdent("not") && !callFollows())) {
             SourcePos pos = peekPos();
             advance();
-            return new UnaryExprNode(pos, UnaryOp.NOT, parseCmp());
+            return new UnaryExprNode(pos, UnaryOp.NOT, parseNot());
         }
         return parseCmp();
     }
 
     private ExprNode parseCmp() {
-        ExprNode left = parsePrimary();
+        ExprNode left = parseAdditive();
         BinaryOp op = switch (peek().type()) {
             case EQEQ -> BinaryOp.EQ;
             case NEQ -> BinaryOp.NEQ;
@@ -246,10 +251,62 @@ public final class SmeParser {
         if (op != null) {
             SourcePos pos = peekPos();
             advance();
-            ExprNode right = parsePrimary();
+            ExprNode right = parseAdditive();
             return new BinaryExprNode(pos, op, left, right);
         }
         return left;
+    }
+
+    private ExprNode parseAdditive() {
+        ExprNode left = parseMultiplicative();
+        while ((check(TokenType.PLUS) || check(TokenType.MINUS)) && sameLineAsPreviousToken()) {
+            SourcePos pos = peekPos();
+            ArithOp op = advance().type() == TokenType.PLUS ? ArithOp.ADD : ArithOp.SUB;
+            left = new ArithExprNode(pos, op, left, parseMultiplicative());
+        }
+        return left;
+    }
+
+    private ExprNode parseMultiplicative() {
+        ExprNode left = parseUnary();
+        while (check(TokenType.STAR) || check(TokenType.SLASH) || check(TokenType.PERCENT)) {
+            SourcePos pos = peekPos();
+            TokenType type = advance().type();
+            ArithOp op = type == TokenType.STAR ? ArithOp.MUL : type == TokenType.SLASH ? ArithOp.DIV : ArithOp.MOD;
+            left = new ArithExprNode(pos, op, left, parseUnary());
+        }
+        return left;
+    }
+
+    private ExprNode parseUnary() {
+        if (check(TokenType.MINUS)) {
+            if (peekIs(1, TokenType.INT) || peekIs(1, TokenType.DOUBLE)) {
+                return parseSignedNumberLiteral();
+            }
+            SourcePos pos = peekPos();
+            advance();
+            return new UnaryExprNode(pos, UnaryOp.NEG, parseUnary());
+        }
+        return parsePostfix();
+    }
+
+    private ExprNode parsePostfix() {
+        ExprNode expr = parsePrimary();
+        while (check(TokenType.DOT) && peekIs(1, TokenType.IDENT)) {
+            advance();
+            Token member = advance();
+            String[] parts = member.text().split("\\.");
+            for (int i = 0; i < parts.length - 1; i++) {
+                expr = new MemberExprNode(member.pos(), expr, parts[i]);
+            }
+            String last = parts[parts.length - 1];
+            if (check(TokenType.LPAREN) && adjacent(member, peek())) {
+                expr = new CallExprNode(member.pos(), expr, last, parseCallArgs());
+            } else {
+                expr = new MemberExprNode(member.pos(), expr, last);
+            }
+        }
+        return expr;
     }
 
     private ExprNode parsePrimary() {
@@ -258,16 +315,28 @@ public final class SmeParser {
             expect(TokenType.RPAREN, "')'");
             return inner;
         }
-        if (check(TokenType.MINUS)) {
-            return parseSignedNumberLiteral();
-        }
         Token t = peek();
-        if (t.type() == TokenType.STRING || t.type() == TokenType.INT || t.type() == TokenType.DOUBLE) {
+        if (t.type() == TokenType.STRING) {
+            advance();
+            return interpolate(file, t.pos(), t.text());
+        }
+        if (t.type() == TokenType.INT || t.type() == TokenType.DOUBLE) {
             return parseLiteral();
+        }
+        if (t.type() == TokenType.DURATION) {
+            advance();
+            return new LiteralExprNode(t.pos(), SmeValueType.INT, (long) (Integer) t.value());
         }
         if (t.type() == TokenType.IDENT) {
             if (t.text().equals("true") || t.text().equals("false")) {
                 return parseLiteral();
+            }
+            if (callFollows()) {
+                advance();
+                String full = t.text();
+                int dot = full.lastIndexOf('.');
+                ExprNode target = dot > 0 ? new VarRefExprNode(t.pos(), full.substring(0, dot)) : null;
+                return new CallExprNode(t.pos(), target, dot > 0 ? full.substring(dot + 1) : full, parseCallArgs());
             }
             advance();
             return new VarRefExprNode(t.pos(), t.text());
@@ -275,6 +344,89 @@ public final class SmeParser {
         error(t, "SME104", "Expected an expression");
         advance();
         return new LiteralExprNode(t.pos(), SmeValueType.BOOL, Boolean.FALSE);
+    }
+
+    private List<ExprNode> parseCallArgs() {
+        expect(TokenType.LPAREN, "'('");
+        List<ExprNode> args = new ArrayList<>();
+        if (!check(TokenType.RPAREN)) {
+            args.add(parseExpr());
+            while (match(TokenType.COMMA)) {
+                args.add(parseExpr());
+            }
+        }
+        expect(TokenType.RPAREN, "')'");
+        return args;
+    }
+
+    private boolean callFollows() {
+        return peek().type() == TokenType.IDENT && peekIs(1, TokenType.LPAREN) && adjacent(peek(), tokens.get(idx + 1));
+    }
+
+    private static boolean adjacent(Token ident, Token next) {
+        return ident.pos().line() == next.pos().line() && ident.pos().column() + ident.text().length() == next.pos().column();
+    }
+
+    public static ExprNode interpolate(String file, SourcePos pos, String raw) {
+        if (raw.indexOf('{') < 0) {
+            return new LiteralExprNode(pos, SmeValueType.STRING, unescape(raw));
+        }
+        List<ExprNode> parts = new ArrayList<>();
+        StringBuilder literal = new StringBuilder();
+        boolean dynamic = false;
+        int i = 0;
+        while (i < raw.length()) {
+            char c = raw.charAt(i);
+            int close = c == '{' ? raw.indexOf('}', i + 1) : -1;
+            if (close > i + 1) {
+                ExprNode expr = parseEmbedded(file, pos, raw.substring(i + 1, close), i + 2);
+                if (expr != null) {
+                    if (literal.length() > 0) {
+                        parts.add(new LiteralExprNode(pos, SmeValueType.STRING, unescape(literal.toString())));
+                        literal.setLength(0);
+                    }
+                    parts.add(expr);
+                    dynamic = true;
+                    i = close + 1;
+                    continue;
+                }
+            }
+            literal.append(c);
+            i++;
+        }
+        if (!dynamic) {
+            return new LiteralExprNode(pos, SmeValueType.STRING, unescape(raw));
+        }
+        if (literal.length() > 0) {
+            parts.add(new LiteralExprNode(pos, SmeValueType.STRING, unescape(literal.toString())));
+        }
+        return new InterpExprNode(pos, parts);
+    }
+
+    private static ExprNode parseEmbedded(String file, SourcePos pos, String inner, int offset) {
+        if (inner.isBlank()) {
+            return null;
+        }
+        var lex = com.dimalab.storymodengine.common.scripting.lexer.SmeLexer.lex(file, inner, pos.line(), pos.column() + offset);
+        if (!lex.diagnostics().isEmpty()) {
+            return null;
+        }
+        for (Token token : lex.tokens()) {
+            if (token.type() == TokenType.IDENT && token.text().indexOf(':') >= 0) {
+                return null;
+            }
+        }
+        SmeParser parser = new SmeParser(file, lex.tokens());
+        ExprNode expr = parser.parseExpr();
+        if (!parser.diagnostics.isEmpty() || !parser.check(TokenType.EOF)) {
+            return null;
+        }
+        return expr;
+    }
+
+    public static String unescape(String raw) {
+        return raw.replace(com.dimalab.storymodengine.common.scripting.lexer.SmeLexer.ESCAPED_OPEN, '{')
+                .replace(com.dimalab.storymodengine.common.scripting.lexer.SmeLexer.ESCAPED_CLOSE, '}');
     }
 
     private List<StmtNode> parseBlock() {
@@ -299,10 +451,14 @@ public final class SmeParser {
         }
         return switch (t.text()) {
             case "set" -> parseSetStmt();
+            case "let" -> parseLetStmt();
+            case "while" -> { SourcePos p = t.pos(); advance(); ExprNode cond = parseExpr(); yield new WhileStmtNode(p, cond, parseBlock()); }
+            case "repeat" -> { SourcePos p = t.pos(); advance(); ExprNode count = parseExpr(); yield new RepeatStmtNode(p, count, parseBlock()); }
+            case "await" -> { SourcePos p = t.pos(); advance(); yield new ExprStmtNode(p, parseExpr(), true); }
             case "var" -> parseVarDecl();
             case "if" -> peekIsIdentPrefix(1, "raycast.") ? parseRaycastSugar() : parseIfStmt();
             case "raycast" -> parseRaycastBlock();
-            case "wait" -> peekIsIdent(1, "event") ? parseWaitEventStmt() : parseWaitStmt();
+            case "wait" -> peekIsIdent(1, "event") ? parseWaitEventStmt() : peekIsIdent(1, "until") ? parseWaitUntilStmt() : parseWaitStmt();
             case "jump" -> { SourcePos p = t.pos(); advance(); yield new JumpStmtNode(p, expectAnyIdent("jump target")); }
             case "call" -> parseCallStmt();
             case "return" -> { advance(); yield new ReturnStmtNode(t.pos()); }
@@ -311,13 +467,47 @@ public final class SmeParser {
             case "play" -> parsePlayStmt();
             case "dialogue" -> { SourcePos p = t.pos(); advance(); yield new StartDialogueStmtNode(p, expectAnyIdent("dialogue id")); }
             case "cinematic" -> { SourcePos p = t.pos(); advance(); yield new PlayCinematicStmtNode(p, expectAnyIdent("cutscene id")); }
-            default -> parseActionCallStmt();
+            default -> parseIdentStmt();
         };
+    }
+
+    private StmtNode parseIdentStmt() {
+        SourcePos pos = peekPos();
+        if (callFollows()) {
+            return new ExprStmtNode(pos, parseExpr(), false);
+        }
+        if (peekIs(1, TokenType.EQ) || peekIs(1, TokenType.PLUS_EQ) || peekIs(1, TokenType.MINUS_EQ)) {
+            return parseAssignment(pos);
+        }
+        return parseActionCallStmt();
+    }
+
+    private LetStmtNode parseLetStmt() {
+        SourcePos pos = peekPos();
+        advance();
+        Token nameToken = peek();
+        String name = expectAnyIdent("local variable name");
+        if (name.indexOf('.') >= 0 || name.indexOf(':') >= 0) {
+            error(nameToken, "SME135", "A 'let' name must be a single word, found '" + name + "'");
+        }
+        expect(TokenType.EQ, "'='");
+        return new LetStmtNode(pos, name, parseExpr());
+    }
+
+    private WaitUntilStmtNode parseWaitUntilStmt() {
+        SourcePos pos = peekPos();
+        advance();
+        advance();
+        return new WaitUntilStmtNode(pos, parseExpr());
     }
 
     private SetStmtNode parseSetStmt() {
         SourcePos pos = peekPos();
         advance();
+        return parseAssignment(pos);
+    }
+
+    private SetStmtNode parseAssignment(SourcePos pos) {
         String varName = expectAnyIdent("variable name");
         SetOp op = switch (peek().type()) {
             case EQ -> SetOp.ASSIGN;
@@ -338,16 +528,15 @@ public final class SmeParser {
     private IfStmtNode parseIfStmt() {
         SourcePos pos = peekPos();
         advance();
-        expect(TokenType.LPAREN, "'('");
         ExprNode cond = parseExpr();
-        expect(TokenType.RPAREN, "')'");
         List<StmtNode> thenBlock = parseBlock();
         List<ElseIfBranch> elseIfs = new ArrayList<>();
-        while (checkIdent("elseif")) {
+        while (checkIdent("elseif") || (checkIdent("else") && peekIsIdent(1, "if") && !peekIsIdentPrefix(2, "raycast."))) {
+            if (checkIdent("else")) {
+                advance();
+            }
             advance();
-            expect(TokenType.LPAREN, "'('");
             ExprNode elseIfCond = parseExpr();
-            expect(TokenType.RPAREN, "')'");
             elseIfs.add(new ElseIfBranch(elseIfCond, parseBlock()));
         }
         List<StmtNode> elseBlock = List.of();
@@ -388,6 +577,9 @@ public final class SmeParser {
         advance();
         String id = expectAnyIdent("sequence id");
         List<ExprNode> args = parseArgListOptional();
+        if (!args.isEmpty()) {
+            error(pos, "SME138", "'call " + id + "' takes no arguments — sequences have no parameters");
+        }
         return new CallStmtNode(pos, id, args);
     }
 
@@ -614,14 +806,14 @@ public final class SmeParser {
         }
         return switch (t.text()) {
             case "choice" -> parseChoiceGroup();
-            case "gate" -> { advance(); expect(TokenType.LPAREN, "'('"); ExprNode cond = parseExpr(); expect(TokenType.RPAREN, "')'"); yield new GateEntryNode(t.pos(), cond); }
+            case "gate" -> { advance(); yield new GateEntryNode(t.pos(), parseExpr()); }
             case "jump" -> { advance(); yield new JumpEntryNode(t.pos(), expectAnyIdent("jump target")); }
             case "end" -> { advance(); yield new EndEntryNode(t.pos()); }
             default -> {
                 if (peekIs(1, TokenType.COLON)) {
                     advance();
                     advance();
-                    yield new LineEntryNode(t.pos(), t.text(), expectString("line text"));
+                    yield new LineEntryNode(t.pos(), t.text(), expectText("line text"));
                 }
                 error(t, "SME112", "Expected a dialogue line ('Speaker: \"text\"'), choice, gate, jump, or end");
                 panicRecoverStmt();
@@ -644,19 +836,19 @@ public final class SmeParser {
 
     private ChoiceNode parseChoiceOption() {
         SourcePos pos = peekPos();
-        String text = expectString("choice text");
+        String text = expectText("choice text");
         ExprNode condition = null;
         if (checkIdent("when")) {
             advance();
-            expect(TokenType.LPAREN, "'('");
             condition = parseExpr();
-            expect(TokenType.RPAREN, "')'");
         }
         List<StmtNode> body = parseBlock();
         return new ChoiceNode(pos, text, condition, body);
     }
 
     private static final Set<String> NPC_BEHAVIOR_KEYWORDS = Set.of("passive", "hostile", "stationary");
+    private static final Set<String> NPC_EVENTS = Set.of("interact", "shift_interact", "hit", "death", "near");
+    private static final Set<String> NPC_DATA_FIELDS = Set.of("model", "skin", "displayName", "attribute", "behavior", "pos", "inventory");
 
     private static final Set<String> ITEM_EVENTS = Set.of("onUse", "onHit", "onMine", "onEat", "onTick");
 
@@ -676,8 +868,21 @@ public final class SmeParser {
             } else if (checkIdent("tick")) {
                 advance();
                 tickInterval = Math.max(1, ticks("item tick interval"));
+            } else if (checkIdent("on")) {
+                advance();
+                Token eventToken = peek();
+                String event = expectAnyIdent("item event (use/hit/mine/eat/tick)");
+                String key = "on" + Character.toUpperCase(event.charAt(0)) + event.substring(1);
+                if (!ITEM_EVENTS.contains(key)) {
+                    error(eventToken, "SME128", "Unknown item event '" + event + "' — expected use/hit/mine/eat/tick");
+                }
+                if (handlers.containsKey(key)) {
+                    error(eventToken, "SME129", "item '" + id + "' already has 'on " + event + "'");
+                }
+                handlers.put(key, parseGuardedBlock(eventToken.pos()));
             } else if (t.type() == TokenType.IDENT && ITEM_EVENTS.contains(t.text())) {
                 advance();
+                warn(t, "SME600", "'" + t.text() + "' is the old form — write 'on " + t.text().substring(2).toLowerCase(java.util.Locale.ROOT) + " { }'");
                 if (handlers.containsKey(t.text())) {
                     error(t, "SME129", "item '" + id + "' already has " + t.text());
                 }
@@ -716,9 +921,41 @@ public final class SmeParser {
         List<StmtNode> onInteract = List.of();
         List<StmtNode> onShiftInteract = List.of();
         int inventorySize = 0;
+        List<NpcHandlerNode> handlers = new ArrayList<>();
+        Token firstDataField = null;
 
         while (!check(TokenType.RBRACE) && !check(TokenType.EOF)) {
-            if (checkIdent("inventory")) {
+            if (firstDataField == null && peek().type() == TokenType.IDENT && NPC_DATA_FIELDS.contains(peek().text())) {
+                firstDataField = peek();
+            }
+            if (checkIdent("on")) {
+                advance();
+                Token eventToken = peek();
+                String event = expectAnyIdent("npc event (interact/shift_interact/hit/death/near)");
+                double radius = 0;
+                if (event.equals("near")) {
+                    radius = expectSignedNumber("near radius in blocks");
+                    if (radius <= 0 || radius > 64) {
+                        error(eventToken, "SME136", "'on near' radius must be between 0 and 64 blocks");
+                    }
+                }
+                List<StmtNode> body = parseGuardedBlock(eventToken.pos());
+                if (!NPC_EVENTS.contains(event)) {
+                    error(eventToken, "SME134", "Unknown npc event '" + event + "' — expected interact/shift_interact/hit/death/near");
+                } else {
+                    for (NpcHandlerNode existing : handlers) {
+                        if (existing.event().equals(event)) {
+                            error(eventToken, "SME137", "npc '" + name + "' already has 'on " + event + "'");
+                        }
+                    }
+                    handlers.add(new NpcHandlerNode(eventToken.pos(), event, radius, body));
+                    if (event.equals("interact")) {
+                        onInteract = body;
+                    } else if (event.equals("shift_interact")) {
+                        onShiftInteract = body;
+                    }
+                }
+            } else if (checkIdent("inventory")) {
                 advance();
                 inventorySize = (int) (long) (Long) expect(TokenType.INT, "npc inventory size").value();
                 if (inventorySize < 0 || inventorySize > 54) {
@@ -751,17 +988,24 @@ public final class SmeParser {
                 z = expectSignedNumber("npc pos z");
                 sawPos = true;
             } else if (checkIdent("onInteract")) {
-                advance();
+                warn(peek(), "SME600", "'onInteract' is the old form — write 'on interact { }'");
+                SourcePos handlerPos = advance().pos();
                 onInteract = parseBlock();
+                handlers.add(new NpcHandlerNode(handlerPos, "interact", 0, onInteract));
             } else if (checkIdent("onShiftInteract")) {
-                advance();
+                warn(peek(), "SME600", "'onShiftInteract' is the old form — write 'on shift_interact { }'");
+                SourcePos handlerPos = advance().pos();
                 onShiftInteract = parseBlock();
+                handlers.add(new NpcHandlerNode(handlerPos, "shift_interact", 0, onShiftInteract));
             } else {
-                error(peek(), "SME123", "Expected model/skin/behavior/displayName/attribute/inventory/pos/onInteract/onShiftInteract");
+                error(peek(), "SME123", "Expected 'on interact/shift_interact/hit/death/near { }' in npc '" + name + "'");
                 panicRecoverStmt();
             }
         }
         expect(TokenType.RBRACE, "'}'");
+        if (firstDataField != null) {
+            warn(firstDataField, "SME601", "npc '" + name + "': model, skin, position, attributes, behavior and inventory belong to the NPC Editor template — keep only 'on …' handlers here");
+        }
         boolean logicOnly = model == null && !sawPos && skin == null && behavior == null && displayName == null
                 && attributes.isEmpty() && inventorySize == 0;
         if (!logicOnly && model == null) {
@@ -770,7 +1014,7 @@ public final class SmeParser {
         if (!logicOnly && !sawPos) {
             error(pos, "SME124", "npc '" + name + "' has no 'pos'");
         }
-        return new NpcDeclNode(pos, name, tags, model, skin, behavior, displayName, attributes, x, y, z, onInteract, onShiftInteract, inventorySize);
+        return new NpcDeclNode(pos, name, tags, model, skin, behavior, displayName, attributes, x, y, z, onInteract, onShiftInteract, inventorySize, handlers);
     }
 
     private ShopDeclNode parseShopDecl(List<MetadataTag> tags) {
@@ -1074,6 +1318,58 @@ public final class SmeParser {
         return new WhenTimeNode(t.pos(), 0);
     }
 
+    private TriggerDeclNode parseStoryOn(List<MetadataTag> tags) {
+        SourcePos pos = peekPos();
+        advance();
+        Token t = peek();
+        TriggerConditionNode when;
+        if (checkIdent("player") && peekIsIdent(1, "enters")) {
+            advance();
+            advance();
+            when = new WhenEntersNode(t.pos(), expectString("zone name"));
+        } else if (checkIdent("time")) {
+            advance();
+            when = new WhenTimeNode(t.pos(), (int) (long) (Long) expect(TokenType.INT, "time value").value());
+        } else if (checkIdent("event")) {
+            advance();
+            when = new WhenEventNode(t.pos(), expectAnyIdent("event name"));
+        } else if (t.type() == TokenType.IDENT && t.text().indexOf('.') > 0) {
+            advance();
+            when = new WhenEventNode(t.pos(), t.text());
+        } else {
+            error(t, "SME133", "Expected 'player enters <zone>', 'time <ticks>' or an event name such as quest.completed after 'on'");
+            when = new WhenTimeNode(t.pos(), 0);
+        }
+        TriggerPolicyKind policy = TriggerPolicyKind.REPEAT;
+        boolean persistent = false;
+        while (checkIdent("once") || checkIdent("repeat") || checkIdent("persistent")) {
+            String modifier = advance().text();
+            if (modifier.equals("once")) {
+                policy = TriggerPolicyKind.ONCE;
+            } else if (modifier.equals("persistent")) {
+                persistent = true;
+            }
+        }
+        List<StmtNode> body = parseGuardedBlock(pos);
+        String id = currentStoryId + "_on_" + (++onCounter);
+        return new TriggerDeclNode(pos, id, tags, when, policy, persistent, body);
+    }
+
+    private List<StmtNode> parseGuardedBlock(SourcePos pos) {
+        ExprNode guard = null;
+        if (checkIdent("when")) {
+            advance();
+            guard = parseExpr();
+        }
+        List<StmtNode> body = parseBlock();
+        if (guard == null) {
+            return body;
+        }
+        List<StmtNode> wrapped = new ArrayList<>();
+        wrapped.add(new IfStmtNode(pos, guard, body, List.of(), List.of()));
+        return wrapped;
+    }
+
     private SequenceDeclNode parseSequenceDecl(List<MetadataTag> tags) {
         SourcePos pos = peekPos();
         advance();
@@ -1156,6 +1452,13 @@ public final class SmeParser {
         return "<error>";
     }
 
+    private String expectText(String what) {
+        if (check(TokenType.STRING)) {
+            return advance().text();
+        }
+        return expectString(what);
+    }
+
     private String expectString(String what) {
         if (check(TokenType.STRING)) {
             return (String) advance().value();
@@ -1170,6 +1473,10 @@ public final class SmeParser {
 
     private void error(SourcePos at, String code, String message) {
         diagnostics.add(new SmeDiagnostic(Severity.ERROR, at, code, message));
+    }
+
+    private void warn(Token at, String code, String message) {
+        diagnostics.add(new SmeDiagnostic(Severity.WARNING, at.pos(), code, message));
     }
 
     private void panicRecover(Set<String> keywords) {

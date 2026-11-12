@@ -122,6 +122,9 @@ public final class NpcTemplateApplier {
         NpcTemplate.Action action = effective.interaction().onInteract();
         if (shift && !effective.interaction().onShiftInteract().isNone()) action = effective.interaction().onShiftInteract();
         String target = action.target().trim();
+        if (action.isNone()) {
+            return runLogic(npc, player, shift);
+        }
         switch (action.type()) {
             case "dialogue" -> {
                 var definition = ScriptingRegistryFacade.dialogue(target);
@@ -154,16 +157,22 @@ public final class NpcTemplateApplier {
                 return true;
             }
             case "script" -> {
-                NpcLogicRegistry.Logic logic = NpcLogicRegistry.forTemplate(effective.id());
-                ResourceLocation flow = logic == null ? null : (shift && logic.onShiftInteract() != null ? logic.onShiftInteract() : logic.onInteract());
-                if (flow == null) return warn(npc, "логика .sme", effective.id().toString());
-                FlowManager.start(flow, player);
+                if (!runLogic(npc, player, shift)) return warn(npc, "логика .sme", effective.id().toString());
                 return true;
             }
             default -> {
                 return false;
             }
         }
+    }
+
+    private static boolean runLogic(NpcEntity npc, ServerPlayer player, boolean shift) {
+        NpcLogicRegistry.Logic logic = NpcLogicRegistry.forNpc(npc);
+        if (logic == null) return false;
+        ResourceLocation flow = shift && logic.onShiftInteract() != null ? logic.onShiftInteract() : logic.onInteract();
+        if (flow == null) return false;
+        FlowManager.start(flow, player, com.dimalab.storymodengine.common.scripting.api.SmeContext.of(com.dimalab.storymodengine.common.scripting.api.SmeContext.SELF, npc));
+        return true;
     }
 
     private static boolean warn(NpcEntity npc, String what, String target) {

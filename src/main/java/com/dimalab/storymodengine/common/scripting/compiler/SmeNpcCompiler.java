@@ -4,7 +4,9 @@ import com.dimalab.storymodengine.api.entity.NpcBehavior;
 import com.dimalab.storymodengine.common.entity.npc.NpcDefinition;
 import com.dimalab.storymodengine.common.flow.Flow;
 import com.dimalab.storymodengine.common.flow.registry.FlowRegistry;
+import com.dimalab.storymodengine.common.entity.npc.template.NpcLogicRegistry;
 import com.dimalab.storymodengine.common.scripting.ast.NpcDeclNode;
+import com.dimalab.storymodengine.common.scripting.ast.NpcHandlerNode;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
@@ -21,21 +23,35 @@ public final class SmeNpcCompiler {
     }
 
     public static void compileLogic(NpcDeclNode node, CompileContext ctx) {
-        ResourceLocation onInteract = null;
+        java.util.Map<String, ResourceLocation> events = new java.util.HashMap<>();
+        String base = "npc_logic/" + sanitize(node.name());
         if (!node.onInteract().isEmpty()) {
-            onInteract = new ResourceLocation("storymodengine", "npc_logic/" + sanitize(node.name()));
-            FlowRegistry.register(onInteract, new SequenceCompiler(ctx).compile(node.onInteract()));
+            ResourceLocation id = new ResourceLocation("storymodengine", base);
+            FlowRegistry.register(id, new SequenceCompiler(ctx).compile(node.onInteract()));
+            events.put(NpcLogicRegistry.INTERACT, id);
         }
-        ResourceLocation onShift = null;
         if (!node.onShiftInteract().isEmpty()) {
-            onShift = new ResourceLocation("storymodengine", "npc_logic/" + sanitize(node.name()) + "_shift");
-            FlowRegistry.register(onShift, new SequenceCompiler(ctx).compile(node.onShiftInteract()));
+            ResourceLocation id = new ResourceLocation("storymodengine", base + "_shift");
+            FlowRegistry.register(id, new SequenceCompiler(ctx).compile(node.onShiftInteract()));
+            events.put(NpcLogicRegistry.SHIFT_INTERACT, id);
         }
-        com.dimalab.storymodengine.common.entity.npc.template.NpcLogicRegistry.register(node.name(),
-                new com.dimalab.storymodengine.common.entity.npc.template.NpcLogicRegistry.Logic(onInteract, onShift));
+        double nearRadius = 0;
+        for (NpcHandlerNode handler : node.handlers()) {
+            if (events.containsKey(handler.event())) {
+                continue;
+            }
+            ResourceLocation id = new ResourceLocation("storymodengine", base + "_" + handler.event());
+            FlowRegistry.register(id, new SequenceCompiler(ctx).compile(handler.body()));
+            events.put(handler.event(), id);
+            if (handler.event().equals(NpcLogicRegistry.NEAR)) {
+                nearRadius = handler.radius();
+            }
+        }
+        NpcLogicRegistry.register(node.name(), new NpcLogicRegistry.Logic(java.util.Map.copyOf(events), nearRadius));
     }
 
     public static NpcDefinition compile(NpcDeclNode node, CompileContext ctx) {
+        compileLogic(node, ctx);
         ResourceLocation onInteractFlowId = null;
         if (!node.onInteract().isEmpty()) {
             Flow flow = new SequenceCompiler(ctx).compile(node.onInteract());

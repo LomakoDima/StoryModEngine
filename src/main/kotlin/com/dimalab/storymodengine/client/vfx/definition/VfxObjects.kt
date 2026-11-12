@@ -43,6 +43,8 @@ data class NodeDef(
     val emitterIndex: Int = -1,
     val children: List<NodeDef> = emptyList(),
     val source: com.google.gson.JsonObject? = null,
+    val timeScale: ScalarDef? = null,
+    val timeAlpha: ScalarDef? = null,
 )
 
 object VfxObjects {

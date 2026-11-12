@@ -58,6 +58,8 @@ abstract class AssetDocument(val entry: AssetEntry) {
 
     abstract fun properties(): List<AssetProperty>
 
+    open fun searchProperties(): List<AssetProperty> = properties()
+
     open fun info(): List<Pair<String, String>> = emptyList()
 
     protected abstract fun read()

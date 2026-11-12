@@ -5,7 +5,10 @@ import com.dimalab.storymodengine.common.cinematic.registry.CutsceneRegistry;
 import com.dimalab.storymodengine.common.cinematic.CinematicManager;
 import com.dimalab.storymodengine.common.dialogue.DialogueSystem;
 import com.dimalab.storymodengine.common.flow.FlowContext;
+import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.quest.QuestSystem;
+import com.dimalab.storymodengine.common.scripting.api.SmeContext;
+import com.dimalab.storymodengine.common.scripting.api.SmeValues;
 import com.dimalab.storymodengine.common.scripting.ast.*;
 import com.dimalab.storymodengine.common.scripting.persistence.SmeValue;
 import com.dimalab.storymodengine.common.scripting.persistence.StoryVariableStore;
@@ -17,9 +20,13 @@ import java.util.function.Consumer;
 
 public final class EffectCompiler {
 
+    private static final int MAX_LOOP_ITERATIONS = 10000;
+
+    private final CompileContext ctx;
     private final ExprCompiler exprCompiler;
 
     public EffectCompiler(CompileContext ctx) {
+        this.ctx = ctx;
         this.exprCompiler = new ExprCompiler(ctx);
     }
 
@@ -37,6 +44,39 @@ public final class EffectCompiler {
         }
         if (stmt instanceof VarDeclNode) {
             return fc -> {
+            };
+        }
+        if (stmt instanceof LetStmtNode let) {
+            String name = let.name();
+            Evaluator<Object> value = exprCompiler.compileValue(let.value());
+            return fc -> SmeContext.setLocal(fc, name, value.evaluate(fc));
+        }
+        if (stmt instanceof ExprStmtNode exprStmt) {
+            Evaluator<Object> value = exprCompiler.compileValue(exprStmt.expr());
+            return value::evaluate;
+        }
+        if (stmt instanceof WhileStmtNode loop) {
+            Evaluator<Boolean> cond = exprCompiler.compileBoolean(loop.cond());
+            Consumer<FlowContext> body = compile(loop.body());
+            return fc -> {
+                int spins = 0;
+                while (Boolean.TRUE.equals(cond.evaluate(fc))) {
+                    if (++spins > MAX_LOOP_ITERATIONS) {
+                        EngineLog.channel("SME").error("'while' ran {} iterations without stopping — aborted", MAX_LOOP_ITERATIONS);
+                        return;
+                    }
+                    body.accept(fc);
+                }
+            };
+        }
+        if (stmt instanceof RepeatStmtNode loop) {
+            Evaluator<Object> count = exprCompiler.compileValue(loop.count());
+            Consumer<FlowContext> body = compile(loop.body());
+            return fc -> {
+                long times = Math.min(MAX_LOOP_ITERATIONS, SmeValues.toLong(count.evaluate(fc)));
+                for (long i = 0; i < times; i++) {
+                    body.accept(fc);
+                }
             };
         }
         if (stmt instanceof IfStmtNode ifStmt) {
@@ -105,10 +145,30 @@ public final class EffectCompiler {
     private Consumer<FlowContext> compileSet(SetStmtNode set) {
         String name = set.varName();
         Evaluator<Object> value = exprCompiler.compileValue(set.value());
+        if (!ctx.isVariable(name) && name.indexOf('.') < 0) {
+            return switch (set.op()) {
+                case ASSIGN -> fc -> SmeContext.setLocal(fc, name, value.evaluate(fc));
+                case ADD_ASSIGN -> fc -> SmeContext.setLocal(fc, name, SmeValues.arithmetic(ArithOp.ADD, SmeContext.local(fc, name), value.evaluate(fc)));
+                case SUB_ASSIGN -> fc -> SmeContext.setLocal(fc, name, SmeValues.arithmetic(ArithOp.SUB, SmeContext.local(fc, name), value.evaluate(fc)));
+            };
+        }
+        SmeValueType type = ctx.typeOf(name);
+        if (set.op() == SetOp.ASSIGN) {
+            return fc -> StoryVariableStore.set(fc.player(), name, toSmeValue(SmeValues.coerce(value.evaluate(fc), boxed(type))));
+        }
         return switch (set.op()) {
             case ASSIGN -> fc -> StoryVariableStore.set(fc.player(), name, toSmeValue(value.evaluate(fc)));
-            case ADD_ASSIGN -> fc -> StoryVariableStore.add(fc.player(), name, toSmeValue(value.evaluate(fc)));
-            case SUB_ASSIGN -> fc -> StoryVariableStore.subtract(fc.player(), name, toSmeValue(value.evaluate(fc)));
+            case ADD_ASSIGN -> fc -> StoryVariableStore.add(fc.player(), name, toSmeValue(SmeValues.coerce(value.evaluate(fc), boxed(type))));
+            case SUB_ASSIGN -> fc -> StoryVariableStore.subtract(fc.player(), name, toSmeValue(SmeValues.coerce(value.evaluate(fc), boxed(type))));
+        };
+    }
+
+    private static Class<?> boxed(SmeValueType type) {
+        return switch (type) {
+            case BOOL -> Boolean.class;
+            case INT -> Long.class;
+            case DOUBLE -> Double.class;
+            case STRING -> String.class;
         };
     }
 

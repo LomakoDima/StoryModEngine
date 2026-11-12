@@ -153,7 +153,7 @@ class GpuEmitterLayout private constructor(val def: CompiledEmitter, val rendere
             val renderer = def.renderer as? SpriteRenderer ?: return refuse("рендерер не sprite")
             val incompatible = (def.updateModules + def.postModules).filter { it !is GpuParticleModule }
             if (incompatible.isNotEmpty()) return refuse("модули без GPU-версии: " + incompatible.joinToString { it.javaClass.simpleName })
-            if (def.onDeath.isNotEmpty() || def.onCollide.isNotEmpty()) return refuse("события onDeath/onCollide")
+            if (def.hasRules) return refuse("саб-эмиттеры")
             if (def.trailLength > 1) return refuse("трейлы")
             if (def.shaded) return refuse("освещённые частицы")
             val alphaSorted = def.sort && renderer.def.blend == VfxBlend.ALPHA

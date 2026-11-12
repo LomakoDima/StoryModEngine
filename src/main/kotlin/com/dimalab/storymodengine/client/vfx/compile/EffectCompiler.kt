@@ -10,7 +10,7 @@ import com.dimalab.storymodengine.client.vfx.definition.TransformDef
 import com.dimalab.storymodengine.client.vfx.ir.CompiledNode
 import com.dimalab.storymodengine.client.vfx.ir.CompiledTransform
 import com.dimalab.storymodengine.client.vfx.definition.EmitterDef
-import com.dimalab.storymodengine.client.vfx.definition.EventTrigger
+import com.dimalab.storymodengine.client.vfx.definition.SubTrigger
 import com.dimalab.storymodengine.client.vfx.definition.GradientKey
 import com.dimalab.storymodengine.client.vfx.definition.ParamKind
 import com.dimalab.storymodengine.client.vfx.definition.ScalarDef
@@ -23,7 +23,7 @@ import com.dimalab.storymodengine.client.vfx.ir.ColorLut
 import com.dimalab.storymodengine.client.vfx.ir.CompiledEffect
 import com.dimalab.storymodengine.client.vfx.ir.CompiledEmitter
 import com.dimalab.storymodengine.client.vfx.ir.EvalContext
-import com.dimalab.storymodengine.client.vfx.ir.EventIR
+import com.dimalab.storymodengine.client.vfx.ir.SubEmitterIR
 import com.dimalab.storymodengine.client.vfx.ir.VfxExpression
 import com.dimalab.storymodengine.client.vfx.ir.VfxExpressionException
 import com.dimalab.storymodengine.client.vfx.ir.FloatLut
@@ -72,10 +72,15 @@ class EmitterCompileContext(private val params: ParamTable, private val path: St
     fun scalar(def: ScalarDef): ScalarIR = when (def) {
         is ScalarDef.Constant -> ScalarIR.Const(def.value)
         is ScalarDef.Range -> if (def.min == def.max) ScalarIR.Const(def.min) else ScalarIR.Range(def.min, def.max)
-        is ScalarDef.Curve -> ScalarIR.Curve(lut(def.keys))
+        is ScalarDef.Curve -> if (def.source == com.dimalab.storymodengine.client.vfx.definition.CurveSource.CYCLE) {
+            ScalarIR.Curve(lut(def.keys))
+        } else {
+            ScalarIR.SourceCurve(lut(def.keys), def.source, def.span)
+        }
         is ScalarDef.Param -> ScalarIR.Param(floatSlot(def.name), def.scale, def.offset)
         is ScalarDef.Mul -> ScalarIR.Mul(scalar(def.inner), floatSlot(def.param))
         is ScalarDef.Expr -> expression(def.source)
+        is ScalarDef.Track -> ScalarIR.Track(def.key, def.channel, scalar(def.inner))
     }
 
     fun expression(source: String): ScalarIR {
@@ -108,6 +113,7 @@ class EmitterCompileContext(private val params: ParamTable, private val path: St
         }
         is ColorDef.Between -> ColorIR.Between(color(def.from), color(def.to))
         is ColorDef.Choice -> ColorIR.Choice(def.options.map { color(it) })
+        is ColorDef.Track -> ColorIR.Track(def.key, color(def.inner))
     }
 
     fun lut(keys: List<CurveKey>): FloatLut {
@@ -174,20 +180,7 @@ object EffectCompiler {
             if (names.put(emitter.name, index) != null) throw VfxDefinitionException("${def.id}: two emitters are named '${emitter.name}'")
         }
         val emitters = def.emitters.mapIndexed { index, emitter -> compileEmitter(def, emitter, index, params) }
-        val events = def.events.mapIndexed { index, event ->
-            val path = "${def.id}.events[$index]"
-            val source = names[event.source] ?: throw VfxDefinitionException("$path: no emitter named '${event.source}'")
-            val target = event.emitter?.let { names[it] ?: throw VfxDefinitionException("$path: no emitter named '$it'") } ?: -1
-            if (target == source && event.on == EventTrigger.SPAWN) throw VfxDefinitionException("$path: an emitter cannot spawn into itself on spawn")
-            val ctx = EmitterCompileContext(params, path)
-            EventIR(event.on, source, target, event.effect, event.chance.coerceIn(0f, 1f), ctx.scalar(event.count), event.inheritVelocity, event.limitPerStep.coerceAtLeast(1))
-        }
-        for (emitter in emitters) {
-            val own = events.filter { it.source == emitter.index }
-            emitter.onSpawn = own.filter { it.trigger == EventTrigger.SPAWN }
-            emitter.onDeath = own.filter { it.trigger == EventTrigger.DEATH }
-            emitter.onCollide = own.filter { it.trigger == EventTrigger.COLLIDE }
-        }
+        compileSubEmitters(def, emitters, names, params)
         val lod = def.lod.sortedBy { it.distance }
         val emitterBounds = def.emitters.zip(emitters)
             .maxOfOrNull { (source, compiled) -> VfxShapes.extent(source.shape) + compiled.maxSize } ?: 0f
@@ -224,7 +217,9 @@ object EffectCompiler {
         val out = ArrayList<CompiledNode>()
         fun walk(node: NodeDef, parent: Int) {
             val ctx = EmitterCompileContext(params, "node ${node.name}")
-            val identity = node.transform == TransformDef.IDENTITY
+            val timeScale = node.timeScale?.takeUnless { it == ScalarDef.Constant(1f) }?.let { ctx.scalar(it) }
+            val timeAlpha = node.timeAlpha?.takeUnless { it == ScalarDef.Constant(1f) }?.let { ctx.scalar(it) }
+            val identity = node.transform == TransformDef.IDENTITY && timeScale == null
             val compiled = CompiledNode(
                 index = out.size,
                 parent = parent,
@@ -245,6 +240,8 @@ object EffectCompiler {
                 model = compileModelObject(node),
                 screen = compileScreen(node),
                 shake = compileShake(node),
+                timeScale = timeScale,
+                timeAlpha = timeAlpha,
             )
             out += compiled
             val self = compiled.index
@@ -564,7 +561,28 @@ object EffectCompiler {
             ctx.fail("max", if (maxLimit == HARD_MAX) "must be between 1 and $HARD_MAX (GPU emitters allow up to $GPU_HARD_MAX)" else "must be between 1 and $maxLimit")
         }
         if (def.loop && def.duration <= 0f) ctx.fail("duration", "a looping emitter needs a positive duration")
-        val shape = VfxShapes.compile(def.shape, ctx)
+        val animated = effect.timeline.tracks.mapTo(HashSet()) { "${it.node}|${it.property}" }
+        val emitterNode = com.dimalab.storymodengine.client.vfx.definition.VfxNodes.emitter(def.name)
+        val shapeKey = "$emitterNode/shape|"
+        val initKey = "$emitterNode/init|"
+        fun track(key: String, channel: Int, value: ScalarDef): ScalarDef =
+            if (key in animated) ScalarDef.Track(key, channel, value) else value
+        fun trackVector(key: String, value: com.dimalab.storymodengine.client.vfx.definition.VectorDef) =
+            if (key in animated) {
+                com.dimalab.storymodengine.client.vfx.definition.VectorDef(
+                    ScalarDef.Track(key, 0, value.x), ScalarDef.Track(key, 1, value.y), ScalarDef.Track(key, 2, value.z),
+                )
+            } else {
+                value
+            }
+        val shapeDef = def.shape.copy(
+            radius = track(shapeKey + "radius", 0, def.shape.radius),
+            size = trackVector(shapeKey + "size", def.shape.size),
+            offset = trackVector(shapeKey + "offset", def.shape.offset),
+            pitch = track(shapeKey + "rotation", 0, def.shape.pitch),
+            yaw = track(shapeKey + "rotation", 1, def.shape.yaw),
+        )
+        val shape = VfxShapes.compile(shapeDef, ctx)
         val velocity = def.init.velocity
         val direction = FloatArray(3)
         if (velocity.mode == DirectionMode.VECTOR) {
@@ -576,19 +594,22 @@ object EffectCompiler {
             if (length < 1e-6f) ctx.fail("init.velocity.direction", "the direction vector is zero")
             direction[0] = x / length; direction[1] = y / length; direction[2] = z / length
         }
+        val sizeLife = lifeCurve(def.init.size)
+        val alphaLife = lifeCurve(def.init.alpha)
+        val speedLife = lifeCurve(velocity.speed)
         val init = InitIR(
-            lifetime = ctx.scalar(def.init.lifetime),
+            lifetime = ctx.scalar(track(initKey + "lifetime", 0, def.init.lifetime)),
             mode = velocity.mode,
             direction = direction,
             coneRadians = Math.toRadians(velocity.cone.toDouble().coerceIn(0.0, 180.0)).toFloat(),
-            speed = ctx.scalar(velocity.speed),
+            speed = if (speedLife != null) ScalarIR.Const(1f) else ctx.scalar(velocity.speed),
             add = ctx.vector(velocity.add),
             inherit = velocity.inherit,
-            size = ctx.scalar(def.init.size),
-            rotationDegrees = ctx.scalar(def.init.rotation),
+            size = if (sizeLife != null) ScalarIR.Const(1f) else ctx.scalar(track(initKey + "size", 0, def.init.size)),
+            rotationDegrees = ctx.scalar(track(initKey + "rotation", 0, def.init.rotation)),
             angularVelocityDegrees = ctx.scalar(def.init.angularVelocity),
-            color = ctx.color(def.init.color),
-            alpha = ctx.scalar(def.init.alpha),
+            color = ctx.color(if (initKey + "color" in animated) ColorDef.Track(initKey + "color", def.init.color) else def.init.color),
+            alpha = if (alphaLife != null) ScalarIR.Const(1f) else ctx.scalar(track(initKey + "alpha", 0, def.init.alpha)),
         )
         val initModules = ArrayList<ParticleModule>()
         val updateModules = ArrayList<ParticleModule>()
@@ -604,6 +625,9 @@ object EffectCompiler {
         }
         val rendererType = VfxRenderers.get(def.renderer.type) ?: ctx.fail("renderer.type", "unknown renderer '${def.renderer.type}'")
         val renderer = rendererType.compile(def.renderer, ctx)
+        if (sizeLife != null) ctx.sizeOverLife = multiply(ctx.sizeOverLife, ctx.lut(sizeLife.keys))
+        if (alphaLife != null) ctx.alphaOverLife = multiply(ctx.alphaOverLife, ctx.lut(alphaLife.keys))
+        if (speedLife != null) ctx.speedOverLife = multiply(ctx.speedOverLife, ctx.lut(speedLife.keys))
         val sizeMax = init.size.maxEstimate(params.defaults) * (ctx.sizeOverLife?.samples?.max()?.coerceAtLeast(0f) ?: 1f)
         return CompiledEmitter(
             index = index,
@@ -611,10 +635,16 @@ object EffectCompiler {
             delay = def.delay.coerceAtLeast(0f),
             duration = def.duration,
             loop = def.loop,
+            delayMax = maxOf(def.delay, def.delayMax).coerceAtLeast(0f),
+            loopCount = def.loopCount.coerceAtLeast(0),
+            loopDelay = def.loopDelay?.let { ctx.scalar(it) },
+            prewarm = def.prewarm.coerceIn(0f, 5f),
+            clearOnStop = def.onStop == com.dimalab.storymodengine.client.vfx.definition.StopMode.CLEAR,
+            rateOverDistance = if (def.enabled) def.spawn.rateOverDistance?.let { ctx.scalar(it) } else null,
             max = def.max,
             space = def.space,
             rate = if (def.enabled) def.spawn.rate?.let { ctx.scalar(it) } else null,
-            bursts = if (def.enabled) def.spawn.bursts.map { BurstIR(it.time.coerceAtLeast(0f), ctx.scalar(it.count), it.cycles.coerceAtLeast(1), it.interval.coerceAtLeast(0f)) } else emptyList(),
+            bursts = if (def.enabled) def.spawn.bursts.map { BurstIR(it.time.coerceAtLeast(0f), ctx.scalar(it.count), it.cycles.coerceAtLeast(1), it.interval.coerceAtLeast(0f), it.chance.coerceIn(0f, 1f)) } else emptyList(),
             shape = shape,
             init = init,
             initModules = initModules,
@@ -629,6 +659,85 @@ object EffectCompiler {
             shaded = ctx.shaded,
             simulation = def.simulation,
         )
+    }
+
+    private fun compileSubEmitters(def: EffectDefinition, emitters: List<CompiledEmitter>, names: Map<String, Int>, params: ParamTable) {
+        val parents = Array(emitters.size) { ArrayList<Pair<Int, SubEmitterIR>>() }
+        val edges = Array(emitters.size) { HashSet<Int>() }
+        def.emitters.forEachIndexed { index, source ->
+            val built = source.subEmitters.filter { it.enabled }.mapIndexed { r, rule ->
+                val path = "${def.id}.emitters[$index:${source.name}].sub_emitters[$r]"
+                val target = rule.emitter?.let { names[it] ?: throw VfxDefinitionException("$path: no emitter named '$it'") } ?: -1
+                if (target < 0 && rule.effect == null) throw VfxDefinitionException("$path: a sub emitter needs a target emitter")
+                if (target == index && !rule.on.selfAllowed()) throw VfxDefinitionException("$path: an emitter cannot spawn into itself on ${rule.on.id}")
+                val ctx = EmitterCompileContext(params, path)
+                val inherit = rule.inherit
+                SubEmitterIR(
+                    trigger = rule.on,
+                    targetEmitter = target,
+                    effect = if (target >= 0) null else rule.effect,
+                    count = ctx.scalar(rule.count),
+                    chance = rule.chance.coerceIn(0f, 1f),
+                    limitPerStep = rule.limit.coerceAtLeast(1),
+                    maxPerParent = rule.maxPerParent.coerceAtLeast(1),
+                    spacing = rule.spacing.coerceAtLeast(0f),
+                    orient = rule.orient,
+                    inheritVelocity = inherit.velocity,
+                    inheritColor = inherit.color.coerceIn(0f, 1f),
+                    inheritSize = inherit.size.coerceIn(0f, 1f),
+                    inheritAlpha = inherit.alpha.coerceIn(0f, 1f),
+                    inheritRotation = inherit.rotation.coerceIn(0f, 1f),
+                    inheritLifetime = inherit.lifetime.coerceIn(0f, 1f),
+                )
+            }
+            val emitter = emitters[index]
+            emitter.onBirth = built.filter { it.trigger == SubTrigger.BIRTH }
+            emitter.onDeath = built.filter { it.trigger == SubTrigger.DEATH }
+            emitter.onCollide = built.filter { it.trigger == SubTrigger.COLLISION }
+            emitter.continuous = built.filter { it.trigger.continuous }
+            emitter.continuous.forEachIndexed { k, rule -> rule.column = k * SUB_COLUMNS }
+            for (rule in built) {
+                if (rule.targetEmitter < 0) continue
+                parents[rule.targetEmitter] += index to rule
+                if (!rule.trigger.selfAllowed()) edges[index] += rule.targetEmitter
+            }
+        }
+        val state = IntArray(emitters.size)
+        fun visit(node: Int, trail: MutableList<Int>) {
+            state[node] = 1
+            trail += node
+            for (next in edges[node]) {
+                if (state[next] == 1) {
+                    val loop = trail.subList(trail.indexOf(next), trail.size).map { emitters[it].name } + emitters[next].name
+                    throw VfxDefinitionException("${def.id}.emitters[$next:${emitters[next].name}]: sub emitters form a loop: ${loop.joinToString(" → ")}")
+                }
+                if (state[next] == 0) visit(next, trail)
+            }
+            trail.removeAt(trail.size - 1)
+            state[node] = 2
+        }
+        for (index in emitters.indices) if (state[index] == 0) visit(index, ArrayList())
+        emitters.forEachIndexed { index, emitter ->
+            emitter.parents = parents[index]
+            emitter.subTarget = parents[index].isNotEmpty()
+            emitter.selfSpawn = !emitter.subTarget || def.emitters[index].spawn.self
+        }
+    }
+
+    private fun SubTrigger.selfAllowed(): Boolean = this == SubTrigger.DEATH || this == SubTrigger.COLLISION
+
+    const val SUB_COLUMNS = 4
+
+    private fun lifeCurve(def: ScalarDef): ScalarDef.Curve? =
+        (def as? ScalarDef.Curve)?.takeIf { it.source == com.dimalab.storymodengine.client.vfx.definition.CurveSource.LIFE && it.keys.isNotEmpty() }
+
+    private fun multiply(base: FloatLut?, extra: FloatLut): FloatLut {
+        if (base == null) return extra
+        val size = maxOf(base.samples.size, extra.samples.size)
+        return FloatLut(FloatArray(size) { index ->
+            val t = if (size <= 1) 0f else index / (size - 1f)
+            base.sample(t) * extra.sample(t)
+        })
     }
 
     private fun constant(def: ScalarDef, ctx: EmitterCompileContext, key: String): Float {

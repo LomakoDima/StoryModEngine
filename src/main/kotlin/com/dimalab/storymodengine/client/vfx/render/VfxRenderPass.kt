@@ -119,14 +119,18 @@ class VfxBatches {
                     } else {
                         RenderSystem.depthMask(false)
                     }
-                    BufferUploader.drawWithShader(rendered)
+                    VfxIrisAlphaTest.relaxed(RenderSystem.getShader()) { BufferUploader.drawWithShader(rendered) }
                     type.clearRenderState()
                     restoreSharedState()
                     calls++
                     continue
                 }
-                RenderSystem.setShaderTexture(0, page.location)
                 val custom = applyShader(batch.key, depth, depthTexture)
+                val shader = if (custom) null else RenderSystem.getShader()
+                val relaxed = VfxIrisAlphaTest.applies(shader)
+                val premultiplied = !relaxed && premultipliedFor(blend)
+                if (premultiplied) premultiplyColors(rendered)
+                RenderSystem.setShaderTexture(0, if (premultiplied) page.premultiplied else page.location)
                 val drawBuffers = if (custom) restrictDrawBuffers() else null
                 when (blend) {
                     VfxBlend.ALPHA -> {
@@ -148,15 +152,17 @@ class VfxBatches {
                     val buffer = batch.vertexBuffer()
                     buffer.bind()
                     buffer.upload(rendered)
-                    buffer.drawWithShader(
-                        RenderSystem.getModelViewMatrix(),
-                        RenderSystem.getProjectionMatrix(),
-                        RenderSystem.getShader(),
-                    )
+                    VfxIrisAlphaTest.relaxed(shader) {
+                        buffer.drawWithShader(
+                            RenderSystem.getModelViewMatrix(),
+                            RenderSystem.getProjectionMatrix(),
+                            RenderSystem.getShader(),
+                        )
+                    }
                     glow += GlowDraw(buffer, batch.key, page.location)
                     com.mojang.blaze3d.vertex.VertexBuffer.unbind()
                 } else {
-                    BufferUploader.drawWithShader(rendered)
+                    VfxIrisAlphaTest.relaxed(shader) { BufferUploader.drawWithShader(rendered) }
                 }
                 releaseDrawBuffers(drawBuffers)
                 calls++
@@ -169,7 +175,7 @@ class VfxBatches {
                 val custom = applyShader(key, depth, depthTexture)
                 val drawBuffers = if (custom) restrictDrawBuffers() else null
                 applyBlend(blend)
-                RenderSystem.getShader()?.let { system.draw(it) }
+                RenderSystem.getShader()?.let { active -> VfxIrisAlphaTest.relaxed(if (custom) null else active) { system.draw(active) } }
                 releaseDrawBuffers(drawBuffers)
                 if (key.glow > 0f && VfxBloom.available()) gpuGlow += system
                 calls++
@@ -177,6 +183,29 @@ class VfxBatches {
         }
         gpuDraws.clear()
         return calls
+    }
+
+    private fun premultipliedFor(blend: VfxBlend): Boolean =
+        blend == VfxBlend.ADDITIVE && !VfxShadowPass.active && com.dimalab.storymodengine.client.model.IrisCompat.isShaderPackActive()
+
+    private fun premultiplyColors(rendered: BufferBuilder.RenderedBuffer) {
+        val state = rendered.drawState()
+        val format = state.format()
+        val element = format.elements.indexOf(DefaultVertexFormat.ELEMENT_COLOR)
+        if (element < 0) return
+        val offset = format.getOffset(element)
+        val stride = format.vertexSize
+        val data = rendered.vertexBuffer()
+        for (vertex in 0 until state.vertexCount()) {
+            val at = vertex * stride + offset
+            val a = data.get(at + 3).toInt() and 0xFF
+            if (a == 255) continue
+            for (channel in 0 until 3) {
+                val c = data.get(at + channel).toInt() and 0xFF
+                data.put(at + channel, ((c * a + 127) / 255).toByte())
+            }
+            data.put(at + 3, 255.toByte())
+        }
     }
 
     private fun applyBlend(blend: VfxBlend) {
@@ -370,7 +399,7 @@ object VfxRenderPass {
                     node.primitive?.let { com.dimalab.storymodengine.client.vfx.render.prim.PrimitiveRenderer.render(effect, node, it, view, batches) }
                     node.beam?.let { com.dimalab.storymodengine.client.vfx.render.prim.ObjectRenderers.beam(effect, node, it, view, batches) }
                     node.trail?.let { def ->
-                        effect.nodeTrails[node.index]?.let { com.dimalab.storymodengine.client.vfx.render.prim.ObjectRenderers.trail(effect, it, def, view, batches) }
+                        effect.nodeTrails[node.index]?.let { com.dimalab.storymodengine.client.vfx.render.prim.ObjectRenderers.trail(effect, it, def, view, batches, effect.transforms.alphaOf(node.index)) }
                     }
                 }
             }

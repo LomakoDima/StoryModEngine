@@ -25,6 +25,10 @@ public final class CompileContext {
         return story;
     }
 
+    public boolean isVariable(String varName) {
+        return varTypes.containsKey(varName);
+    }
+
     public SmeValueType typeOf(String varName) {
         return varTypes.getOrDefault(varName, SmeValueType.STRING);
     }

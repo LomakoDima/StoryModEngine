@@ -41,6 +41,13 @@ class ParticleBuffer(val capacity: Int) {
 
     val free: Int get() = capacity - count
 
+    private val extras = ArrayList<FloatArray>()
+
+    fun extra(slot: Int): FloatArray {
+        while (extras.size <= slot) extras += FloatArray(capacity)
+        return extras[slot]
+    }
+
     fun normalizedAge(i: Int): Float {
         val l = life[i]
         return if (l <= 0f) 1f else age[i] / l
@@ -60,6 +67,7 @@ class ParticleBuffer(val capacity: Int) {
             soft[i] = soft[last]; softAge[i] = softAge[last]; shade[i] = shade[last]
             nx[i] = nx[last]; ny[i] = ny[last]; nz[i] = nz[last]
             anchor[i] = anchor[last]; ax[i] = ax[last]; ay[i] = ay[last]; az[i] = az[last]
+            for (column in extras) column[i] = column[last]
             trail?.move(last, i)
         }
         count = last

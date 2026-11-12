@@ -10,6 +10,7 @@ import com.dimalab.storymodengine.common.flow.node.Checkpoint;
 import com.dimalab.storymodengine.common.flow.node.Choice;
 import com.dimalab.storymodengine.common.flow.node.Condition;
 import com.dimalab.storymodengine.common.flow.node.EventWaiter;
+import com.dimalab.storymodengine.common.flow.node.Loop;
 import com.dimalab.storymodengine.common.flow.node.Node;
 import com.dimalab.storymodengine.common.flow.node.Parallel;
 import com.dimalab.storymodengine.common.flow.node.PolicyNode;
@@ -100,6 +101,18 @@ public final class Flow {
 
     public static Flow task(Supplier<Task> factory) {
         return new Flow(() -> new TaskAction(factory));
+    }
+
+    public static Flow loop(Evaluator<Boolean> condition, Flow body) {
+        return new Flow(() -> new Loop(condition, null, body));
+    }
+
+    public static Flow repeat(Evaluator<Long> times, Flow body) {
+        return new Flow(() -> new Loop(null, times, body));
+    }
+
+    public static Flow waitUntil(Evaluator<Boolean> condition) {
+        return task(() -> context -> Boolean.TRUE.equals(condition.evaluate(context)) ? Result.SUCCESS : Result.RUNNING);
     }
 
     public static Flow checkpoint() {

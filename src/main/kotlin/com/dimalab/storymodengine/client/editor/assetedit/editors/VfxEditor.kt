@@ -60,6 +60,8 @@ import com.dimalab.storymodengine.client.ui.gap
 import com.dimalab.storymodengine.client.ui.grow
 import com.dimalab.storymodengine.client.ui.hovered
 import com.dimalab.storymodengine.client.ui.menu
+import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxSubEmitters
+import com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxSubLink
 import com.dimalab.storymodengine.client.ui.onClick
 import com.dimalab.storymodengine.client.ui.onDrag
 import com.dimalab.storymodengine.client.ui.onKeyInput
@@ -75,6 +77,9 @@ import com.dimalab.storymodengine.client.ui.shrink
 import com.dimalab.storymodengine.client.ui.size
 import com.dimalab.storymodengine.client.ui.textOverflow
 import com.dimalab.storymodengine.client.ui.width
+import com.dimalab.storymodengine.client.ui.textWrap
+import com.dimalab.storymodengine.client.ui.withAlpha
+import com.dimalab.storymodengine.client.ui.ColorField
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import net.minecraft.client.Minecraft
@@ -84,10 +89,10 @@ import java.util.Locale
 class VfxEditorState(document: com.dimalab.storymodengine.client.editor.assetedit.docs.VfxDocument) {
     val scene = VfxPreviewScene()
     val camera = OrbitCamera()
-    val session = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxSession(document)
     var selectedEmitter by mutableStateOf(0)
     var selectedNode by mutableStateOf<String?>(null)
     var selectedObject by mutableStateOf("")
+    var renamingObject by mutableStateOf("")
     val gizmo = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxGizmoSettings()
     val gizmoDriver = VfxGizmo(gizmo)
     var gizmoRevision by mutableStateOf(0)
@@ -97,12 +102,13 @@ class VfxEditorState(document: com.dimalab.storymodengine.client.editor.assetedi
     var viewportWidth = 0f
     var viewportHeight = 0f
     var bottomTab by mutableStateOf(0)
-    var curveOwner by mutableStateOf<JsonObject?>(null)
-    var curveKey by mutableStateOf("")
-    var curveIsGradient by mutableStateOf(false)
+    var timelineZoom by mutableStateOf(0f)
+    var addingModule by mutableStateOf(false)
+    var addingRule by mutableStateOf(false)
+    var moduleQuery by mutableStateOf("")
     var inWorld by mutableStateOf(false)
     var lastCompile = -1
-    var expanded = HashMap<String, Boolean>()
+    val expanded = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
     fun sync(document: com.dimalab.storymodengine.client.editor.assetedit.docs.VfxDocument) {
         VfxPreview.activate(scene)
@@ -150,7 +156,7 @@ private fun VfxToolbar(document: VfxDocument, state: VfxEditorState) {
         scene.playing = !scene.playing
     }
     BigToolButton("refresh", "Заново", "Перезапустить с тем же зерном") { scene.restart(false) }
-    BigToolButton("redo", "Кадр", "Один шаг симуляции") { scene.stepOnce() }
+    BigToolButton("step_forward", "Кадр", "Один шаг симуляции") { scene.stepOnce() }
     BigToolButton("select", "Зерно", "Новое случайное зерно") { scene.restart(true) }
     BigToolButton("camera", if (state.inWorld) "В мире" else "Изолировано", "Где показывать эффект", active = state.inWorld) {
         state.inWorld = !state.inWorld
@@ -161,6 +167,9 @@ private fun VfxToolbar(document: VfxDocument, state: VfxEditorState) {
         BigToolButton("focus", "Сюда", "Переместить превью к камере") { placeInWorld(scene) }
     }
     BigToolButton("add_prop", "Эмиттер", "Добавить эмиттер") { addEmitter(document, state) }
+    @Suppress("UNUSED_VARIABLE") val history = document.historyRevision
+    BigToolButton("undo", "Отменить", "Отменить последнее изменение (Ctrl+Z)", enabled = document.history.canUndo) { document.undo() }
+    BigToolButton("redo", "Повторить", "Повторить отменённое (Ctrl+Y)", enabled = document.history.canRedo) { document.redo() }
 }
 
 @Composable
@@ -325,7 +334,7 @@ private fun VfxViewport(document: VfxDocument, state: VfxEditorState) {
             } else {
                 scene3D { w, h -> com.dimalab.storymodengine.client.vfx.preview.VfxPostFxPreview.render(state.scene, state.camera, w, h) }
                 val target = VfxGizmoTargets.resolve(document.root, document.compiled, state.selectedObject, state.selectedNode)
-                val view = state.gizmoDriver.build(state.scene, state.camera, target, width, height)
+                val view = state.gizmoDriver.build(state.scene, state.camera, target, width, height, document.root, document.compiled)
                 state.gizmoView = view
                 state.gizmoDriver.draw(this, view, state.gizmoDrag, state.gizmoHover)
             }
@@ -338,7 +347,7 @@ private fun VfxViewport(document: VfxDocument, state: VfxEditorState) {
                 "Частиц: ${scene.particleCount} · пик ${scene.peakParticles}",
                 "Симуляция: ${format(scene.simulationMillis)} мс/шаг",
                 "Время: ${format(scene.time)} с из ${format(scene.duration)}",
-                document.compileError?.let { "Ошибка: $it" } ?: "",
+                document.compileError?.let { "Ошибка: ${friendlyError(it)}" } ?: "",
             ).filter { it.isNotEmpty() },
         )
         OverlayText(
@@ -352,126 +361,59 @@ private fun VfxViewport(document: VfxDocument, state: VfxEditorState) {
 }
 
 @Composable
-private fun VfxEmitterList(document: VfxDocument, state: VfxEditorState) {
-    val colors = LocalUiTheme.current.colors
-    val emitters = VfxTree.emitterList(document.root)
-    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f)) {
-        if (emitters.isEmpty()) {
-            Text("Нет эмиттеров", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-        }
-        for ((index, emitter) in emitters.withIndex()) {
-            val name = VfxTree.name(emitter)
-            val selected = index == state.selectedEmitter
-            val stats = state.scene.emitterStats.getOrNull(index)
-            var at by remember(name, index) { mutableStateOf<UiPoint?>(null) }
-            Row(
-                modifier = Modifier
-                    .width(UiLength.Percent(100f))
-                    .padding(3f, 2f)
-                    .gap(3f)
-                    .alignItems(UiAlign.START, UiAlign.CENTER)
-                    .background(if (selected) colors.surfaceHover else 0)
-                    .border(1f, if (selected) colors.accent else 0, 3f)
-                    .cursor(UiCursorShape.POINTER)
-                    .hovered { background(colors.surfaceHover) }
-                    .onClick { state.selectedEmitter = index }
-                    .onPress { event -> if (event.button == 1) at = UiPoint(event.x, event.y) },
-            ) {
-                ToggleIcon(if (document.mutedEmitters.contains(name)) "eye_off" else "eye", document.mutedEmitters.contains(name)) {
-                    document.muteEmitter(name, !document.mutedEmitters.contains(name))
-                }
-                ToggleIcon("star", document.solo == name) { document.toggleSolo(name) }
-                Column(modifier = Modifier.grow(1f)) {
-                    Text(name, modifier = Modifier.textStyle(UiTextRole.BODY).textOverflow(UiTextOverflow.ELLIPSIS))
-                    Text(
-                        "${stats?.particles ?: 0} / ${stats?.max ?: 0}",
-                        modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
-                    )
-                }
-                ContextMenu(
-                    at,
-                    onDismiss = { at = null },
-                    menu = menu {
-                        item("Дублировать") {
-                            at = null
-                            duplicateEmitter(document, state, index)
-                        }
-                        item("Вверх", enabled = index > 0) {
-                            at = null
-                            VfxTree.move(VfxTree.emitters(document.root), index, index - 1)
-                            state.selectedEmitter = index - 1
-                            document.edited()
-                        }
-                        item("Вниз", enabled = index < emitters.size - 1) {
-                            at = null
-                            VfxTree.move(VfxTree.emitters(document.root), index, index + 1)
-                            state.selectedEmitter = index + 1
-                            document.edited()
-                        }
-                        separator()
-                        item("Удалить", enabled = emitters.size > 1) {
-                            at = null
-                            VfxTree.removeAt(VfxTree.emitters(document.root), index)
-                            state.selectedEmitter = 0
-                            document.edited()
-                        }
-                    },
-                )
-            }
-        }
-        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).padding(0f, 4f)) {
-            SmallButton("+ эмиттер") { addEmitter(document, state) }
-        }
-        Text("Параметры", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted).padding(0f, 4f))
-        ParameterList(document)
-    }
-}
-
-@Composable
 private fun ParameterList(document: VfxDocument) {
     val colors = LocalUiTheme.current.colors
     val parameters = VfxTree.parameters(document.root)
+    if (parameters.size() == 0) {
+        Text(
+            "Параметры задаются при запуске эффекта (например, \$intensity) и меняются из катсцен и .sme.",
+            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+        )
+    }
     for (entry in parameters.entrySet().toList()) {
         Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-            Text(entry.key, modifier = Modifier.width(UiLength.Px(60f)).textStyle(UiTextRole.CAPTION).textOverflow(UiTextOverflow.ELLIPSIS))
+            Text(entry.key, modifier = Modifier.width(UiLength.Px(80f)).textStyle(UiTextRole.BODY).textOverflow(UiTextOverflow.ELLIPSIS))
             val value = entry.value
-            if (value.isJsonPrimitive && value.asJsonPrimitive.isString) {
-                Box(modifier = Modifier.grow(1f)) {
-                    CommitTextField(value.asString, true) { next ->
-                        parameters.addProperty(entry.key, next)
-                        document.edited()
-                    }
-                }
-            } else {
-                Box(modifier = Modifier.grow(1f)) {
+            Box(modifier = Modifier.grow(1f)) {
+                if (value.isJsonPrimitive && value.asJsonPrimitive.isString) {
+                    ColorField(VfxFields.parseHex(value.asString) ?: -1, { color ->
+                        parameters.addProperty(entry.key, VfxFields.hexOf(color))
+                        document.edited(fieldMerge(parameters, entry.key))
+                    }, alpha = false)
+                } else {
                     NumberInput(if (value.isJsonPrimitive) value.asDouble else 0.0, 3, true) { next ->
                         parameters.addProperty(entry.key, VfxTree.trim(next))
-                        document.edited()
+                        document.edited(fieldMerge(parameters, entry.key))
                     }
                 }
             }
-            Icon(
-                "delete", size = 8f, color = colors.textMuted,
-                modifier = Modifier.cursor(UiCursorShape.POINTER).onClick {
-                    parameters.remove(entry.key)
-                    document.edited()
-                },
-            )
+            com.dimalab.storymodengine.client.ui.IconButton("delete", {
+                parameters.remove(entry.key)
+                document.edited()
+            }, size = 8f, tooltip = "Удалить параметр")
         }
     }
     var name by remember { mutableStateOf("") }
     Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
         Box(modifier = Modifier.grow(1f)) {
-            CommitTextField(name, true) { next ->
-                val clean = next.trim()
-                if (clean.isNotEmpty()) {
-                    VfxTree.parameters(document.root).addProperty(clean, 1.0)
-                    document.edited()
-                }
+            com.dimalab.storymodengine.client.ui.TextField(name, { name = it }, placeholder = "имя параметра")
+        }
+        SmallButton("+ число") {
+            val clean = name.trim()
+            if (clean.isNotEmpty()) {
+                VfxTree.parameters(document.root).addProperty(clean, 1.0)
                 name = ""
+                document.edited()
             }
         }
-        Text("+ параметр", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(LocalUiTheme.current.colors.textMuted))
+        SmallButton("+ цвет") {
+            val clean = name.trim()
+            if (clean.isNotEmpty()) {
+                VfxTree.parameters(document.root).addProperty(clean, "#FFFFFF")
+                name = ""
+                document.edited()
+            }
+        }
     }
 }
 
@@ -507,249 +449,738 @@ private fun ScreenEffectHint(effect: String) {
     }
 }
 
+private val GROUP_EFFECT = 0xFF6BA8E0.toInt()
+private val GROUP_EMITTER = 0xFFE0913A.toInt()
+private val GROUP_PARTICLE = 0xFF5FC27E.toInt()
+private val GROUP_RENDER = 0xFFE06464.toInt()
+private val GROUP_SUB = 0xFFB07CE8.toInt()
+
 @Composable
-internal fun VfxStack(document: VfxDocument, state: VfxEditorState) {
+private fun StatusStrip(document: VfxDocument) {
     val colors = LocalUiTheme.current.colors
-    val emitters = VfxTree.emitterList(document.root)
-    val emitter = emitters.getOrNull(state.selectedEmitter)
-    val onCurve: (JsonObject, String) -> Unit = { owner, key ->
-        state.curveOwner = owner
-        state.curveKey = key
-        state.curveIsGradient = false
-        state.bottomTab = 1
-    }
-    val onGradient: (JsonObject, String) -> Unit = { owner, key ->
-        state.curveOwner = owner
-        state.curveKey = key
-        state.curveIsGradient = true
-        state.bottomTab = 1
-    }
-    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f)) {
-        document.compileError?.let { error ->
-            Box(modifier = Modifier.width(UiLength.Percent(100f)).padding(4f).background(0x30E5534B).border(1f, colors.danger, 3f)) {
-                Text(error, modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.danger))
-            }
-        }
-        Section(state, "effect", "Эффект") {
-            for (field in VfxFieldSchema.effectFields) VfxFieldEditor(document, document.root, field, onCurve, onGradient)
-            for (field in VfxFieldSchema.cullFields) VfxFieldEditor(document, VfxTree.obj(document.root, "cull"), field, onCurve, onGradient)
-        }
-        val screenRow = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectTree.rows(document.root)
-            .firstOrNull {
-                it.path == state.selectedObject &&
-                    it.kind == com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SCREEN
-            }
-        if (screenRow != null) {
-            Section(state, "screen", "Эффект экрана") {
-                val node = screenRow.json
-                val effect = node.get("effect")?.takeIf { it.isJsonPrimitive }?.asString
-                    ?: com.dimalab.storymodengine.client.postfx.PostFxRegistry
-                        .legacyMode(node.get("mode")?.takeIf { it.isJsonPrimitive }?.asString).id
-                VfxFieldEditor(document, node, VfxFieldSchema.screenEffectField(effect), onCurve, onGradient)
-                for (field in VfxFieldSchema.screenNodeFields) VfxFieldEditor(document, node, field, onCurve, onGradient)
-                val params = VfxTree.obj(node, "params")
-                for (field in VfxFieldSchema.screenParamFields(effect)) {
-                    VfxFieldEditor(document, params, field, onCurve, onGradient)
+    @Suppress("UNUSED_VARIABLE") val history = document.historyRevision
+    val error = document.compileError
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f)) {
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            when {
+                error != null -> {
+                    Icon("warning", 9f, colors.danger)
+                    Text("Эффект не собирается", modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY_STRONG).foreground(colors.danger))
                 }
-                ScreenEffectHint(effect)
+                document.dirty -> {
+                    Icon("save", 9f, colors.warning)
+                    Text("Не сохранено · Ctrl+S", modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY_STRONG).foreground(colors.warning))
+                }
+                else -> {
+                    Icon("success", 9f, colors.success)
+                    Text("Сохранено", modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY).foreground(colors.textMuted))
+                }
             }
+            com.dimalab.storymodengine.client.ui.IconButton("undo", { document.undo() }, enabled = document.history.canUndo, size = 9f, tooltip = "Отменить (Ctrl+Z)")
+            com.dimalab.storymodengine.client.ui.IconButton("redo", { document.redo() }, enabled = document.history.canRedo, size = 9f, tooltip = "Повторить (Ctrl+Y)")
         }
-        if (emitter == null) {
-            Text("Выберите эмиттер слева", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-            return@Column
-        }
-        Section(state, "emitter", "Эмиттер") {
-            for (field in VfxFieldSchema.emitterFields) VfxFieldEditor(document, emitter, field, onCurve, onGradient)
-        }
-        Section(state, "spawn", "Спавн") {
-            for (field in VfxFieldSchema.spawnFields) VfxFieldEditor(document, VfxTree.spawn(emitter), field, onCurve, onGradient)
-            BurstList(document, emitter)
-        }
-        Section(state, "shape", "Форма") {
-            val shape = VfxTree.shape(emitter)
-            val type = VfxTree.string(shape, "type", "point")
-            FieldRow("Тип") {
-                Dropdown(
-                    options = VfxFieldSchema.shapes.map { it.id },
-                    selected = type,
-                    onSelect = { next ->
-                        shape.addProperty("type", next)
-                        document.edited()
-                    },
-                    label = { VfxFieldSchema.shape(it)?.title ?: it },
-                    modifier = Modifier.width(UiLength.Percent(100f)),
+        if (error != null) {
+            Box(modifier = Modifier.width(UiLength.Percent(100f)).padding(4f).background(0x30E5534B).border(1f, colors.danger, 3f)) {
+                Text(
+                    friendlyError(error),
+                    modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.danger),
                 )
             }
-            VfxFieldSchema.shape(type)?.fields?.forEach { field -> VfxFieldEditor(document, shape, field, onCurve, onGradient) }
-        }
-        Section(state, "init", "Начальные значения") {
-            val init = VfxTree.init(emitter)
-            for (field in VfxFieldSchema.initFields) VfxFieldEditor(document, init, field, onCurve, onGradient)
-            Text("Скорость", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-            val velocity = VfxTree.obj(init, "velocity")
-            for (field in VfxFieldSchema.velocityFields) VfxFieldEditor(document, velocity, field, onCurve, onGradient)
-        }
-        ModuleStack(document, state, emitter, onCurve, onGradient)
-        Section(state, "renderer", "Рендерер") {
-            val renderer = VfxTree.renderer(emitter)
-            val type = VfxTree.string(renderer, "type", "sprite")
-            FieldRow("Тип") {
-                Dropdown(
-                    options = VfxFieldSchema.renderers.map { it.id },
-                    selected = type,
-                    onSelect = { next ->
-                        renderer.addProperty("type", next)
-                        document.edited()
-                    },
-                    label = { VfxFieldSchema.renderer(it)?.title ?: it },
-                    modifier = Modifier.width(UiLength.Percent(100f)),
-                )
-            }
-            VfxFieldSchema.renderer(type)?.fields?.forEach { field -> VfxFieldEditor(document, renderer, field, onCurve, onGradient) }
+            Text(
+                "В превью и в мире пока играет последняя рабочая версия. Отменить последнее изменение — Ctrl+Z.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+            )
+        } else {
+            Text(
+                "Правки сразу видны в превью и в мире; сохранение пишет файл в «${com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.NAME}».",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+            )
         }
     }
 }
 
 @Composable
-private fun ModuleStack(
-    document: VfxDocument,
+private fun StackSection(
     state: VfxEditorState,
-    emitter: JsonObject,
-    onCurve: (JsonObject, String) -> Unit,
-    onGradient: (JsonObject, String) -> Unit,
+    id: String,
+    title: String,
+    color: Int,
+    defaultExpanded: Boolean = true,
+    action: Pair<String, () -> Unit>? = null,
+    content: @Composable () -> Unit,
 ) {
+    val colors = LocalUiTheme.current.colors
+    val expanded = state.sectionExpanded(id, defaultExpanded)
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(0f).border(1f, withAlpha(color, 0x60), 3f).background(colors.surface)) {
+        Row(
+            modifier = Modifier
+                .width(UiLength.Percent(100f))
+                .gap(4f)
+                .alignItems(UiAlign.START, UiAlign.CENTER)
+                .background(withAlpha(color, 0x2A)),
+        ) {
+            Box(modifier = Modifier.size(UiLength.Px(3f), UiLength.Px(18f)).background(color))
+            Row(
+                modifier = Modifier
+                    .grow(1f)
+                    .padding(0f, 3f)
+                    .gap(4f)
+                    .alignItems(UiAlign.START, UiAlign.CENTER)
+                    .cursor(UiCursorShape.POINTER)
+                    .onClick { state.toggleSection(id, defaultExpanded) },
+            ) {
+                Icon(if (expanded) "chevron_down" else "chevron_right", 8f, colors.textMuted)
+                Text(title, modifier = Modifier.grow(1f).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS).textStyle(UiTextRole.BODY_STRONG))
+            }
+            if (action != null) {
+                Box(modifier = Modifier.padding(0f, 0f, 4f, 0f)) { SmallButton(action.first, action.second) }
+            }
+        }
+        if (expanded) {
+            Column(modifier = Modifier.width(UiLength.Percent(100f)).padding(6f, 4f).gap(3f)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun SubHeader(title: String) {
+    val colors = LocalUiTheme.current.colors
+    Text(title, modifier = Modifier.padding(0f, 3f, 0f, 0f).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+}
+
+@Composable
+internal fun VfxStack(document: VfxDocument, state: VfxEditorState) {
+    val colors = LocalUiTheme.current.colors
+    @Suppress("UNUSED_VARIABLE") val revision = document.revision
+    val rows = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectTree.rows(document.root)
+    val selectedRow = rows.firstOrNull { it.path == state.selectedObject }
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(5f).padding(4f)) {
+        StatusStrip(document)
+        if (selectedRow == null) {
+            Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                Icon("vfx", 10f, colors.accent)
+                Text(document.title, modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY_STRONG))
+            }
+            EffectSection(document, state, true)
+            Text(
+                "Выберите эмиттер или объект в панели «Сцена», чтобы настроить его.",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+            )
+            return@Column
+        }
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Icon(selectedRow.kind.icon, 10f, colors.accent)
+            Text(selectedRow.name, modifier = Modifier.grow(1f).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS).textStyle(UiTextRole.BODY_STRONG))
+            Text(selectedRow.kind.title, modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        }
+        when (selectedRow.kind) {
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.EMITTER -> EmitterSections(document, state, selectedRow.json)
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.SCREEN -> ScreenSection(document, state, selectedRow.json)
+            com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.GROUP -> Text(
+                "Группа объединяет узлы: двигайте, вращайте и масштабируйте её гизмо во вьюпорте (W / E / R).",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+            )
+            else -> ObjectSection(document, state, selectedRow)
+        }
+        TimeSection(document, state, selectedRow)
+        EffectSection(document, state, false)
+    }
+}
+
+@Composable
+private fun EffectSection(document: VfxDocument, state: VfxEditorState, expanded: Boolean) {
+    StackSection(state, if (expanded) "effect-root" else "effect", "Эффект: лимиты и параметры", GROUP_EFFECT, defaultExpanded = expanded) {
+        for (field in VfxFieldSchema.effectFields) VfxFieldEditor(document, document.root, field)
+        val cull = VfxTree.obj(document.root, "cull")
+        for (field in VfxFieldSchema.cullFields) VfxFieldEditor(document, cull, field)
+        SubHeader("Параметры эффекта")
+        ParameterList(document)
+    }
+}
+
+@Composable
+private fun TimeSection(document: VfxDocument, state: VfxEditorState, row: com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectRow) {
+    val fields = VfxFieldSchema.timeFields(row.kind)
+    if (fields.isEmpty()) return
+    StackSection(state, "time", "Во времени эффекта", GROUP_EFFECT) {
+        Text(
+            "Множители, которые меняются по ходу эффекта: выберите режим «Кривая» и нарисуйте, например, рост и затухание ударной волны." +
+                if (row.kind == com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.GROUP) " Действует на всё внутри группы." else "",
+            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(LocalUiTheme.current.colors.textMuted),
+        )
+        for (field in fields) VfxFieldEditor(document, row.json, field)
+    }
+}
+
+@Composable
+private fun ObjectSection(document: VfxDocument, state: VfxEditorState, row: com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectRow) {
+    val fields = VfxFieldSchema.objectFields(row.kind)
+    StackSection(state, "object", row.kind.title, GROUP_PARTICLE) {
+        for (field in fields) VfxFieldEditor(document, row.json, field)
+        Text(
+            "Положение, поворот и масштаб — гизмо во вьюпорте (W / E / R).",
+            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(LocalUiTheme.current.colors.textMuted),
+        )
+    }
+    if (VfxFieldSchema.hasMaterial(row.kind)) {
+        StackSection(state, "material", "Материал", GROUP_RENDER) {
+            val material = VfxTree.obj(row.json, "material")
+            for (field in VfxFieldSchema.materialFields) VfxFieldEditor(document, material, field)
+        }
+    }
+}
+
+@Composable
+private fun ScreenSection(document: VfxDocument, state: VfxEditorState, node: JsonObject) {
+    StackSection(state, "screen", "Эффект экрана", GROUP_RENDER) {
+        val effect = node.get("effect")?.takeIf { it.isJsonPrimitive }?.asString
+            ?: com.dimalab.storymodengine.client.postfx.PostFxRegistry
+                .legacyMode(node.get("mode")?.takeIf { it.isJsonPrimitive }?.asString).id
+        VfxFieldEditor(document, node, VfxFieldSchema.screenEffectField(effect))
+        for (field in VfxFieldSchema.screenNodeFields) VfxFieldEditor(document, node, field)
+        val params = VfxTree.obj(node, "params")
+        for (field in VfxFieldSchema.screenParamFields(effect)) VfxFieldEditor(document, params, field)
+        ScreenEffectHint(effect)
+    }
+}
+
+@Composable
+private fun EmitterSections(document: VfxDocument, state: VfxEditorState, emitter: JsonObject) {
+    StackSection(state, "emitter", "Эмиттер · жизнь и лимиты", GROUP_EMITTER) {
+        for (field in VfxFieldSchema.emitterFields(emitter)) {
+            if (field.key == "name") continue
+            VfxFieldEditor(document, emitter, field)
+        }
+        Text(
+            "Задержку и длительность удобнее тянуть мышью на таймлайне внизу.",
+            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(LocalUiTheme.current.colors.textMuted),
+        )
+    }
+    StackSection(
+        state, "spawn", "Спавн · сколько частиц рождается", GROUP_EMITTER,
+        action = "+ Вспышка" to {
+            com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxTimelineOps.addBurst(
+                emitter, com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxTimelineOps.delay(emitter).toDouble(),
+            )
+            document.edited()
+        },
+    ) {
+        val links = VfxSubEmitters.parentsOf(document.root, VfxTree.name(emitter))
+        if (links.isNotEmpty()) SubTargetBanner(document, state, emitter, links)
+        if (links.isEmpty() || VfxSubEmitters.spawnsItself(emitter)) {
+            val spawn = VfxTree.spawn(emitter)
+            for (field in VfxFieldSchema.spawnFields) VfxFieldEditor(document, spawn, field)
+            BurstList(document, emitter)
+        }
+    }
+    StackSection(state, "shape", "Форма · где рождаются частицы", GROUP_PARTICLE) {
+        val shape = VfxTree.shape(emitter)
+        val type = VfxTree.string(shape, "type", "point")
+        FieldRow("Тип") {
+            Dropdown(
+                options = VfxFieldSchema.shapes.map { it.id },
+                selected = type,
+                onSelect = { next ->
+                    shape.addProperty("type", next)
+                    VfxFieldSchema.shape(next)?.fields?.forEach { field ->
+                        val initial = field.initial
+                        if (initial != null && !shape.has(field.key)) shape.add(field.key, initial.deepCopy())
+                    }
+                    document.edited()
+                },
+                label = { VfxFieldSchema.shape(it)?.title ?: it },
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+        }
+        VfxFieldSchema.shape(type)?.fields?.forEach { field -> VfxFieldEditor(document, shape, field) }
+    }
+    StackSection(state, "init", "Рождение частицы · начальные значения", GROUP_PARTICLE) {
+        val init = VfxTree.init(emitter)
+        for (field in VfxFieldSchema.initFields) VfxFieldEditor(document, init, field)
+        SubHeader("Скорость при рождении")
+        val velocity = VfxTree.obj(init, "velocity")
+        for (field in VfxFieldSchema.velocityFields) VfxFieldEditor(document, velocity, field)
+    }
+    ModuleSection(document, state, emitter)
+    SubEmitterSection(document, state, emitter)
+    StackSection(state, "renderer", "Отрисовка", GROUP_RENDER) {
+        val renderer = VfxTree.renderer(emitter)
+        val type = VfxTree.string(renderer, "type", "sprite")
+        FieldRow("Тип") {
+            Dropdown(
+                options = VfxFieldSchema.renderers.map { it.id },
+                selected = type,
+                onSelect = { next ->
+                    renderer.addProperty("type", next)
+                    document.edited()
+                },
+                label = { VfxFieldSchema.renderer(it)?.title ?: it },
+                modifier = Modifier.width(UiLength.Percent(100f)),
+            )
+        }
+        VfxFieldSchema.rendererFields(type, renderer).forEach { field -> VfxFieldEditor(document, renderer, field) }
+    }
+}
+
+@Composable
+private fun ModuleSection(document: VfxDocument, state: VfxEditorState, emitter: JsonObject) {
     val colors = LocalUiTheme.current.colors
     val emitterName = VfxTree.name(emitter)
     val modules = VfxTree.moduleList(emitter)
-    var adding by remember { mutableStateOf<UiPoint?>(null) }
-    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f)) {
-        Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.START, UiAlign.CENTER).gap(4f)) {
-            Text("Модули", modifier = Modifier.textStyle(UiTextRole.BODY).grow(1f))
-            SmallButton("+ модуль") { adding = UiPoint(200f, 120f) }
+    StackSection(
+        state, "modules", "Модули · что происходит с частицей каждый кадр", GROUP_PARTICLE,
+        action = (if (state.addingModule) "Закрыть" else "+ Модуль") to {
+            state.addingModule = !state.addingModule
+            state.moduleQuery = ""
+            if (state.addingModule) state.expanded["modules"] = true
+        },
+    ) {
+        if (state.addingModule) ModulePicker(document, state, emitter)
+        if (modules.isEmpty() && !state.addingModule) {
+            Text(
+                "Модулей нет. Гравитация, шум, размер и цвет по жизни частицы, столкновения — кнопкой «+ Модуль».",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+            )
+        }
+        for ((index, module) in modules.withIndex()) {
+            ModuleCard(document, state, emitter, emitterName, index, module, modules.size)
+        }
+    }
+}
+
+@Composable
+private fun ModulePicker(document: VfxDocument, state: VfxEditorState, emitter: JsonObject) {
+    val colors = LocalUiTheme.current.colors
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f).padding(4f).border(1f, colors.accent, 3f).background(colors.surfaceRaised)) {
+        com.dimalab.storymodengine.client.ui.TextField(state.moduleQuery, { state.moduleQuery = it }, placeholder = "Поиск модуля…")
+        val query = state.moduleQuery.trim()
+        var any = false
+        for (category in VfxFieldSchema.categories()) {
+            val matching = VfxFieldSchema.modules.filter {
+                it.category == category && (query.isEmpty() || it.title.contains(query, ignoreCase = true) || it.id.contains(query, ignoreCase = true))
+            }
+            if (matching.isEmpty()) continue
+            any = true
+            SubHeader(category)
+            for (schema in matching) {
+                Row(
+                    modifier = Modifier
+                        .width(UiLength.Percent(100f))
+                        .padding(4f, 2f)
+                        .gap(4f)
+                        .alignItems(UiAlign.START, UiAlign.CENTER)
+                        .cursor(UiCursorShape.POINTER)
+                        .hovered { background(colors.surfaceHover) }
+                        .onClick {
+                            addModule(document, emitter, schema.id)
+                            state.addingModule = false
+                            state.moduleQuery = ""
+                        },
+                ) {
+                    Icon("add", 8f, colors.accent)
+                    Text(schema.title, modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY))
+                }
+            }
+        }
+        if (!any) Text("Ничего не найдено", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+    }
+}
+
+@Composable
+private fun ModuleCard(
+    document: VfxDocument,
+    state: VfxEditorState,
+    emitter: JsonObject,
+    emitterName: String,
+    index: Int,
+    module: JsonObject,
+    count: Int,
+) {
+    val colors = LocalUiTheme.current.colors
+    val type = VfxTree.moduleType(module)
+    val schema = VfxFieldSchema.module(type)
+    val enabled = VfxTree.bool(module, "enabled", true)
+    val key = "module:$emitterName#$index:$type"
+    val open = state.sectionExpanded(key, true)
+    var menuAt by remember(key) { mutableStateOf<UiPoint?>(null) }
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(0f).border(1f, colors.border, 3f).background(colors.surfaceRaised)) {
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).padding(3f, 2f).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Checkbox(enabled, { value ->
+                if (value) module.remove("enabled") else module.addProperty("enabled", false)
+                document.edited()
+            })
+            Row(
+                modifier = Modifier.grow(1f).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER).cursor(UiCursorShape.POINTER)
+                    .onClick { state.toggleSection(key, true) },
+            ) {
+                Icon(if (open) "chevron_down" else "chevron_right", 8f, colors.textMuted)
+                Text(
+                    schema?.title ?: type,
+                    modifier = Modifier.grow(1f).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS).textStyle(UiTextRole.BODY_STRONG)
+                        .foreground(if (enabled) colors.text else colors.textMuted),
+                )
+            }
+            com.dimalab.storymodengine.client.ui.IconButton("chevron_up", {
+                VfxTree.move(VfxTree.modules(emitter), index, index - 1)
+                document.edited()
+            }, enabled = index > 0, size = 8f, tooltip = "Выше — выполняется раньше")
+            com.dimalab.storymodengine.client.ui.IconButton("chevron_down", {
+                VfxTree.move(VfxTree.modules(emitter), index, index + 1)
+                document.edited()
+            }, enabled = index < count - 1, size = 8f, tooltip = "Ниже — выполняется позже")
+            Box(modifier = Modifier.onClick { event -> menuAt = UiPoint(event.x, event.y) }) {
+                Icon("more_vertical", 9f, colors.textMuted)
+            }
+            com.dimalab.storymodengine.client.ui.IconButton("delete", {
+                VfxTree.removeAt(VfxTree.modules(emitter), index)
+                document.edited()
+            }, size = 8f, tooltip = "Удалить модуль")
             ContextMenu(
-                adding,
-                onDismiss = { adding = null },
+                menuAt,
+                onDismiss = { menuAt = null },
                 menu = menu {
-                    for (category in VfxFieldSchema.categories()) {
-                        submenu(category) {
-                            for (schema in VfxFieldSchema.modules.filter { it.category == category }) {
-                                item(schema.title) {
-                                    adding = null
-                                    addModule(document, emitter, schema.id)
-                                }
-                            }
-                        }
+                    item("Дублировать", image = "duplicate") {
+                        menuAt = null
+                        val modules = VfxTree.modules(emitter)
+                        modules.add(module.deepCopy())
+                        VfxTree.move(modules, modules.size() - 1, index + 1)
+                        document.edited()
+                    }
+                    item("Сбросить к значениям по умолчанию", image = "restore") {
+                        menuAt = null
+                        val keep = setOf("type", "enabled", "emitter")
+                        for (name in module.keySet().toList()) if (name !in keep) module.remove(name)
+                        schema?.fields?.forEach { applyFieldDefault(module, it) }
+                        document.edited()
+                    }
+                    separator()
+                    item("Удалить", image = "delete") {
+                        menuAt = null
+                        VfxTree.removeAt(VfxTree.modules(emitter), index)
+                        document.edited()
                     }
                 },
             )
         }
-        for ((index, module) in modules.withIndex()) {
-            val type = VfxTree.moduleType(module)
-            val schema = VfxFieldSchema.module(type)
-            val muted = document.moduleMuted(emitterName, index)
-            var at by remember(emitterName, index, type) { mutableStateOf<UiPoint?>(null) }
-            Column(
-                modifier = Modifier
-                    .width(UiLength.Percent(100f))
-                    .background(colors.surface)
-                    .border(1f, colors.border, 3f)
-                    .padding(4f, 3f)
-                    .gap(2f),
-            ) {
-                Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.START, UiAlign.CENTER).gap(3f)) {
-                    ToggleIcon(if (muted) "eye_off" else "eye", muted) { document.muteModule(emitterName, index, !muted) }
-                    Text(
-                        schema?.title ?: type,
-                        modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY)
-                            .foreground(if (muted) colors.textMuted else colors.text)
-                            .textOverflow(UiTextOverflow.ELLIPSIS),
-                    )
-                    Icon(
-                        "more", size = 8f, color = colors.textMuted,
-                        modifier = Modifier.cursor(UiCursorShape.POINTER).onClick { event -> at = UiPoint(event.x, event.y) },
-                    )
-                    ContextMenu(
-                        at,
-                        onDismiss = { at = null },
-                        menu = menu {
-                            item("Вверх", enabled = index > 0) {
-                                at = null
-                                VfxTree.move(VfxTree.modules(emitter), index, index - 1)
-                                document.edited()
-                            }
-                            item("Вниз", enabled = index < modules.size - 1) {
-                                at = null
-                                VfxTree.move(VfxTree.modules(emitter), index, index + 1)
-                                document.edited()
-                            }
-                            item("Дублировать") {
-                                at = null
-                                VfxTree.modules(emitter).add(module.deepCopy())
-                                document.edited()
-                            }
-                            separator()
-                            item("Удалить") {
-                                at = null
-                                VfxTree.removeAt(VfxTree.modules(emitter), index)
-                                document.edited()
-                            }
-                        },
-                    )
-                }
+        if (open) {
+            Column(modifier = Modifier.width(UiLength.Percent(100f)).padding(6f, 3f).gap(3f)) {
                 if (schema == null) {
                     Text("Неизвестный модуль «$type»", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.danger))
                 } else {
-                    for (field in schema.fields) VfxFieldEditor(document, module, field, onCurve, onGradient)
+                    for (field in schema.fields) VfxFieldEditor(document, module, field)
                 }
             }
         }
-        if (modules.isEmpty()) {
-            Text("Модулей нет", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+    }
+}
+
+internal fun friendlyError(raw: String): String {
+    val emitter = Regex("""emitters\[\d+:([^\]]+)]""").find(raw)?.groupValues?.get(1)
+    val message = raw.substringAfter(": ")
+    val text = when {
+        message.startsWith("a sub emitter needs") -> "Саб-эмиттер: не выбран эмиттер, который рождать."
+        message.contains("sub emitters form a loop") -> "Саб-эмиттеры зациклены (${message.substringAfter("loop: ")}): уберите одно из правил «При рождении», «Постоянно» или «По пути»."
+        message.contains("cannot spawn into itself") -> "Эмиттер не может рождать сам себя при рождении, постоянно или по пути — только при смерти или столкновении."
+        message.startsWith("a looping emitter needs a positive duration") -> "Зацикленному эмиттеру нужна длительность больше нуля."
+        message.startsWith("a mesh renderer needs a model") -> "Отрисовка «Модель»: не выбрана модель."
+        message.contains("do not fit a") -> "Кадров больше, чем ячеек флипбука: увеличьте колонки или строки."
+        message.startsWith("unknown parameter") -> "Используется параметр, которого нет в разделе «Эффект → Параметры»: $message"
+        message.startsWith("unknown emitter") || message.contains("no emitter named") -> "Ссылка на несуществующий эмиттер: $message"
+        message.startsWith("must be between") -> "Значение вне допустимого диапазона: $message"
+        else -> message
+    }
+    return if (emitter != null) "Эмиттер «$emitter»: $text" else text
+}
+
+@Composable
+private fun SubEmitterSection(document: VfxDocument, state: VfxEditorState, emitter: JsonObject) {
+    val colors = LocalUiTheme.current.colors
+    val emitterName = VfxTree.name(emitter)
+    val rules = VfxSubEmitters.ruleList(emitter)
+    StackSection(
+        state, "subs", "Саб-эмиттеры · частицы из частиц", GROUP_SUB,
+        action = (if (state.addingRule) "Закрыть" else "+ Правило") to {
+            state.addingRule = !state.addingRule
+            if (state.addingRule) state.expanded["subs"] = true
+        },
+    ) {
+        if (state.addingRule) {
+            Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(1f).padding(4f).border(1f, colors.accent, 3f).background(colors.surfaceRaised)) {
+                SubHeader("Когда рождать частицы другого эмиттера")
+                for ((trigger, title) in VfxSubEmitters.TRIGGERS) {
+                    Row(
+                        modifier = Modifier
+                            .width(UiLength.Percent(100f))
+                            .padding(4f, 2f)
+                            .gap(4f)
+                            .alignItems(UiAlign.START, UiAlign.CENTER)
+                            .cursor(UiCursorShape.POINTER)
+                            .hovered { background(colors.surfaceHover) }
+                            .onClick {
+                                val target = VfxTree.emitterList(document.root).map { VfxTree.name(it) }.firstOrNull { it != emitterName && !VfxSubEmitters.isTarget(document.root, it) } ?: ""
+                                VfxSubEmitters.addRule(emitter, trigger, target)
+                                state.addingRule = false
+                                document.edited()
+                            },
+                    ) {
+                        Icon("add", 8f, colors.accent)
+                        Column(modifier = Modifier.grow(1f).gap(0f)) {
+                            Text(title, modifier = Modifier.textStyle(UiTextRole.BODY))
+                            Text(TRIGGER_HINTS[trigger] ?: "", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+                        }
+                    }
+                }
+            }
+        }
+        if (rules.isEmpty() && !state.addingRule) {
+            Text(
+                "Саб-эмиттер рождает частицы другого эмиттера из каждой частицы этого: искры при смерти, шлейф за полётом, брызги при ударе. Кнопка «+ Правило».",
+                modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+            )
+        }
+        for ((index, rule) in rules.withIndex()) SubRuleCard(document, state, emitter, emitterName, index, rule)
+    }
+}
+
+private val TRIGGER_HINTS = mapOf(
+    "death" to "Взрыв искр, когда частица гаснет: фейерверк, осколки",
+    "birth" to "Сопровождение при появлении: вспышка, кольцо",
+    "collision" to "Брызги и пыль при ударе о блок",
+    "over_time" to "Непрерывно из летящей частицы: дым, искры",
+    "over_distance" to "Ровный шлейф: чем быстрее летит, тем гуще",
+)
+
+@Composable
+private fun SubRuleCard(document: VfxDocument, state: VfxEditorState, emitter: JsonObject, emitterName: String, index: Int, rule: JsonObject) {
+    val colors = LocalUiTheme.current.colors
+    val trigger = VfxSubEmitters.trigger(rule)
+    val target = VfxSubEmitters.target(rule)
+    val effect = VfxTree.string(rule, "effect", "")
+    val enabled = VfxSubEmitters.enabled(rule)
+    val key = "sub:$emitterName#$index"
+    val open = state.sectionExpanded(key, true)
+    var menuAt by remember(key) { mutableStateOf<UiPoint?>(null) }
+    val others = VfxTree.emitterList(document.root).map { VfxTree.name(it) }.filter { it != emitterName || trigger == "death" || trigger == "collision" }
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(0f).border(1f, withAlpha(GROUP_SUB, 0x70), 3f).background(colors.surfaceRaised)) {
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).padding(3f, 2f).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Checkbox(enabled, { value ->
+                if (value) rule.remove("enabled") else rule.addProperty("enabled", false)
+                document.edited()
+            })
+            Row(
+                modifier = Modifier.grow(1f).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER).cursor(UiCursorShape.POINTER)
+                    .onClick { state.toggleSection(key, true) },
+            ) {
+                Icon(if (open) "chevron_down" else "chevron_right", 8f, colors.textMuted)
+                Text(
+                    "${VfxSubEmitters.SHORT[trigger] ?: trigger} → ${target.ifEmpty { effect.ifEmpty { "?" } }}",
+                    modifier = Modifier.grow(1f).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS).textStyle(UiTextRole.BODY_STRONG)
+                        .foreground(if (enabled) colors.text else colors.textMuted),
+                )
+            }
+            Box(modifier = Modifier.onClick { event -> menuAt = UiPoint(event.x, event.y) }) {
+                Icon("more_vertical", 9f, colors.textMuted)
+            }
+            com.dimalab.storymodengine.client.ui.IconButton("delete", {
+                VfxTree.removeAt(VfxSubEmitters.rules(emitter), index)
+                if (VfxSubEmitters.rules(emitter).size() == 0) emitter.remove(VfxSubEmitters.KEY)
+                document.edited()
+            }, size = 8f, tooltip = "Удалить правило")
+            ContextMenu(
+                menuAt,
+                onDismiss = { menuAt = null },
+                menu = menu {
+                    item("Дублировать", image = "duplicate") {
+                        menuAt = null
+                        val array = VfxSubEmitters.rules(emitter)
+                        array.add(rule.deepCopy())
+                        VfxTree.move(array, array.size() - 1, index + 1)
+                        document.edited()
+                    }
+                    if (target.isNotEmpty()) {
+                        item("Перейти к «$target»", image = "link") {
+                            menuAt = null
+                            val at = VfxTree.emitterList(document.root).indexOfFirst { VfxTree.name(it) == target }
+                            if (at >= 0) selectEmitter(document, state, at)
+                        }
+                    }
+                    separator()
+                    item("Удалить", image = "delete") {
+                        menuAt = null
+                        VfxTree.removeAt(VfxSubEmitters.rules(emitter), index)
+                        if (VfxSubEmitters.rules(emitter).size() == 0) emitter.remove(VfxSubEmitters.KEY)
+                        document.edited()
+                    }
+                },
+            )
+        }
+        if (open) {
+            Column(modifier = Modifier.width(UiLength.Percent(100f)).padding(6f, 3f).gap(3f)) {
+                FieldRow("Когда") {
+                    Dropdown(
+                        options = VfxSubEmitters.TRIGGERS.keys.toList(),
+                        selected = trigger,
+                        onSelect = { next ->
+                            if (next != trigger) {
+                                rule.addProperty("on", next)
+                                if (!VfxSubEmitters.continuous(next)) {
+                                    rule.remove("max_per_step")
+                                    rule.remove("spacing")
+                                }
+                                rule.addProperty("count", VfxSubEmitters.defaultCount(next))
+                                document.edited()
+                            }
+                        },
+                        label = { VfxSubEmitters.TRIGGERS[it] ?: it },
+                        modifier = Modifier.width(UiLength.Percent(100f)),
+                    )
+                }
+                if (effect.isNotEmpty() && target.isEmpty()) {
+                    FieldRow("Запускает эффект") {
+                        Text(effect, modifier = Modifier.textStyle(UiTextRole.BODY).textWrap(false).textOverflow(UiTextOverflow.ELLIPSIS))
+                    }
+                } else {
+                    FieldRow("Кого рождать", "эмиттер, чьи частицы появятся из частиц «$emitterName»") {
+                        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                            if (others.isNotEmpty()) {
+                                Box(modifier = Modifier.grow(1f)) {
+                                    Dropdown(
+                                        options = others,
+                                        selected = target.takeIf { it in others },
+                                        onSelect = { name ->
+                                            rule.addProperty("emitter", name)
+                                            document.edited()
+                                        },
+                                        label = { it },
+                                        modifier = Modifier.width(UiLength.Percent(100f)),
+                                    )
+                                }
+                            }
+                            SmallButton("+ Новый") {
+                                val created = createSubEmitter(document, emitterName, trigger)
+                                rule.addProperty("emitter", created)
+                                document.edited()
+                            }
+                        }
+                    }
+                    if (target.isEmpty() || target !in others) {
+                        Text(
+                            "Выберите эмиттер или создайте новый кнопкой «+ Новый».",
+                            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.warning),
+                        )
+                    }
+                }
+                for (field in VfxFieldSchema.subRuleFields[trigger] ?: emptyList()) VfxFieldEditor(document, rule, field)
+                SubHeader("Наследовать от родительской частицы · 0 — нет, 1 — полностью")
+                val inherit = VfxTree.obj(rule, "inherit")
+                for (field in VfxFieldSchema.subInheritFields) VfxFieldEditor(document, inherit, field)
+            }
         }
     }
+}
+
+@Composable
+private fun SubTargetBanner(document: VfxDocument, state: VfxEditorState, emitter: JsonObject, links: List<VfxSubLink>) {
+    val colors = LocalUiTheme.current.colors
+    Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f).padding(4f, 3f).border(1f, withAlpha(GROUP_SUB, 0x90), 3f).background(withAlpha(GROUP_SUB, 0x22))) {
+        Text("Это саб-эмиттер: его частицы рождаются из частиц другого эмиттера", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+        for (link in links) {
+            Row(
+                modifier = Modifier
+                    .width(UiLength.Percent(100f))
+                    .gap(3f)
+                    .alignItems(UiAlign.START, UiAlign.CENTER)
+                    .cursor(UiCursorShape.POINTER)
+                    .hovered { background(colors.surfaceHover) }
+                    .onClick {
+                        val at = VfxTree.emitterList(document.root).indexOfFirst { it === link.parent }
+                        if (at >= 0) selectEmitter(document, state, at)
+                    },
+            ) {
+                Icon("chevron_left", 8f, GROUP_SUB)
+                Text(VfxSubEmitters.summary(link), modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY))
+            }
+        }
+        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+            Checkbox(VfxSubEmitters.spawnsItself(emitter), { value ->
+                val spawn = VfxTree.spawn(emitter)
+                if (value) spawn.addProperty("self", true) else spawn.remove("self")
+                document.edited()
+            })
+            Text("Также рождать частицы самостоятельно", modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY))
+        }
+    }
+}
+
+private fun createSubEmitter(document: VfxDocument, parentName: String, trigger: String): String {
+    val tree = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectTree.nodes(document.root)
+    val emitters = tree ?: VfxTree.emitters(document.root)
+    val emitter = JsonObject()
+    if (tree != null) emitter.addProperty("type", com.dimalab.storymodengine.client.vfx.definition.VfxObjectKind.EMITTER.id)
+    val name = VfxTree.uniqueName(document.root, "$parentName ${VfxSubEmitters.SHORT[trigger] ?: "саб"}")
+    emitter.addProperty("name", name)
+    emitter.addProperty("duration", 1)
+    emitter.addProperty("max", 1000)
+    emitter.add("spawn", JsonObject())
+    val shape = JsonObject()
+    shape.addProperty("type", "point")
+    emitter.add("shape", shape)
+    val init = JsonObject()
+    val lifetime = JsonArray()
+    lifetime.add(0.3)
+    lifetime.add(0.7)
+    init.add("lifetime", lifetime)
+    init.addProperty("size", 0.08)
+    val velocity = JsonObject()
+    velocity.addProperty("direction", if (VfxSubEmitters.continuous(trigger)) "up" else "random")
+    val speed = JsonArray()
+    speed.add(if (VfxSubEmitters.continuous(trigger)) 0.1 else 1.0)
+    speed.add(if (VfxSubEmitters.continuous(trigger)) 0.4 else 3.0)
+    velocity.add("speed", speed)
+    init.add("velocity", velocity)
+    emitter.add("init", init)
+    val modules = JsonArray()
+    val fade = JsonObject()
+    fade.addProperty("type", "alpha_over_life")
+    val curve = JsonArray()
+    curve.add(JsonArray().also { it.add(0); it.add(1) })
+    curve.add(JsonArray().also { it.add(1); it.add(0) })
+    fade.add("curve", curve)
+    modules.add(fade)
+    emitter.add("modules", modules)
+    val renderer = JsonObject()
+    renderer.addProperty("type", "sprite")
+    renderer.addProperty("texture", "storymodengine:vfx/spark")
+    renderer.addProperty("blend", "additive")
+    renderer.addProperty("emissive", true)
+    emitter.add("renderer", renderer)
+    emitters.add(emitter)
+    return name
 }
 
 @Composable
 private fun BurstList(document: VfxDocument, emitter: JsonObject) {
     val colors = LocalUiTheme.current.colors
-    val spawn = VfxTree.spawn(emitter)
-    val bursts = spawn.get("bursts")?.takeIf { it.isJsonArray }?.asJsonArray
-    Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.START, UiAlign.CENTER).gap(4f)) {
-        Text("Бурсты", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted).grow(1f))
-        SmallButton("+ бурст") {
-            val array = VfxTree.array(spawn, "bursts")
-            val burst = JsonObject()
-            burst.addProperty("time", 0)
-            burst.addProperty("count", 10)
-            array.add(burst)
-            document.edited()
-        }
+    val bursts = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxTimelineOps.bursts(emitter)
+    if (bursts == null || bursts.size() == 0) {
+        Text(
+            "Вспышек нет. «+ Вспышка» или двойной клик по строке эмиттера на таймлайне.",
+            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+        )
+        return
     }
-    if (bursts != null) {
-        for (index in 0 until bursts.size()) {
-            val burst = bursts.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: continue
-            Column(modifier = Modifier.width(UiLength.Percent(100f)).background(colors.surface).border(1f, colors.border, 3f).padding(4f, 3f).gap(2f)) {
-                Row(modifier = Modifier.width(UiLength.Percent(100f)).alignItems(UiAlign.START, UiAlign.CENTER)) {
-                    Text("Бурст ${index + 1}", modifier = Modifier.textStyle(UiTextRole.CAPTION).grow(1f))
-                    Icon(
-                        "delete", size = 8f, color = colors.textMuted,
-                        modifier = Modifier.cursor(UiCursorShape.POINTER).onClick {
-                            bursts.remove(index)
-                            document.edited()
-                        },
-                    )
-                }
-                for (field in VfxFieldSchema.burstFields) VfxFieldEditor(document, burst, field, { _, _ -> }, { _, _ -> })
+    for (index in 0 until bursts.size()) {
+        val burst = bursts.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: continue
+        Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f).padding(4f, 3f).border(1f, colors.border, 3f).background(colors.surfaceRaised)) {
+            Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                Text("Вспышка ${index + 1}", modifier = Modifier.grow(1f).textStyle(UiTextRole.BODY_STRONG))
+                com.dimalab.storymodengine.client.ui.IconButton("delete", {
+                    VfxTree.removeAt(bursts, index)
+                    document.edited()
+                }, size = 8f, tooltip = "Удалить вспышку")
             }
+            for (field in VfxFieldSchema.burstFields) VfxFieldEditor(document, burst, field)
         }
-    }
-}
-
-@Composable
-private fun Section(state: VfxEditorState, id: String, title: String, content: @Composable () -> Unit) {
-    val expanded = state.sectionExpanded(id)
-    CollapsibleSection(title, expanded, { state.toggleSection(id) }, modifier = Modifier.width(UiLength.Percent(100f))) {
-        Column(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).padding(2f, 3f)) { content() }
     }
 }
 
@@ -771,6 +1202,7 @@ fun SmallButton(label: String, onClick: () -> Unit) {
         label,
         modifier = Modifier
             .textStyle(UiTextRole.CAPTION)
+            .textWrap(false)
             .padding(4f, 2f)
             .background(colors.surface)
             .border(1f, colors.border, 3f)
@@ -828,7 +1260,7 @@ private fun placeInWorld(scene: VfxPreviewScene) {
     scene.moveTo(camera.x + look.x * 4.0, camera.y + look.y * 4.0, camera.z + look.z * 4.0)
 }
 
-private fun addEmitter(document: VfxDocument, state: VfxEditorState) {
+internal fun addEmitter(document: VfxDocument, state: VfxEditorState) {
     val tree = com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxObjectTree.nodes(document.root)
     val emitters = tree ?: VfxTree.emitters(document.root)
     val emitter = JsonObject()
@@ -858,18 +1290,9 @@ private fun addEmitter(document: VfxDocument, state: VfxEditorState) {
     renderer.addProperty("emissive", true)
     emitter.add("renderer", renderer)
     emitters.add(emitter)
-    state.selectedEmitter = VfxTree.emitterList(document.root).size - 1
     document.edited()
-}
-
-private fun duplicateEmitter(document: VfxDocument, state: VfxEditorState, index: Int) {
-    val emitters = VfxTree.emitters(document.root)
-    val source = emitters.get(index).takeIf { it.isJsonObject }?.asJsonObject ?: return
-    val copy = source.deepCopy()
-    copy.addProperty("name", VfxTree.uniqueName(document.root, VfxTree.name(source)))
-    emitters.add(copy)
-    state.selectedEmitter = emitters.size() - 1
-    document.edited()
+    val index = VfxTree.emitterList(document.root).size - 1
+    selectEmitter(document, state, index)
 }
 
 private fun addModule(document: VfxDocument, emitter: JsonObject, type: String) {
@@ -877,38 +1300,10 @@ private fun addModule(document: VfxDocument, emitter: JsonObject, type: String) 
     module.addProperty("type", type)
     val schema = VfxFieldSchema.module(type)
     if (schema != null) {
-        for (field in schema.fields) applyDefault(module, field)
+        for (field in schema.fields) applyFieldDefault(module, field)
     }
     VfxTree.modules(emitter).add(module)
     document.edited()
-}
-
-private fun applyDefault(owner: JsonObject, field: VfxField) {
-    when (field.type) {
-        com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxFieldType.CURVE -> {
-            val keys = JsonArray()
-            val first = JsonArray()
-            first.add(0)
-            first.add(1)
-            val last = JsonArray()
-            last.add(1)
-            last.add(0)
-            keys.add(first)
-            keys.add(last)
-            owner.add(field.key, keys)
-        }
-        com.dimalab.storymodengine.client.editor.assetedit.vfx.VfxFieldType.GRADIENT -> {
-            val stops = JsonArray()
-            for ((t, color) in listOf(0f to "#FFFFFF", 1f to "#202020")) {
-                val stop = JsonArray()
-                stop.add(t)
-                stop.add(color)
-                stops.add(stop)
-            }
-            owner.add(field.key, stops)
-        }
-        else -> Unit
-    }
 }
 
 private fun format(value: Float): String = String.format(Locale.ROOT, "%.2f", value)

@@ -54,8 +54,12 @@ class VfxGizmoView(
     val locked: Boolean,
     val width: Float,
     val height: Float,
+    val others: List<Pair<UiPoint, UiPoint>> = emptyList(),
+    val arrows: List<Pair<UiPoint, UiPoint>> = emptyList(),
+    val marks: List<Triple<Float, Float, Float>> = emptyList(),
 ) {
-    val empty: Boolean get() = transformHandles.isEmpty() && scalarHandles.isEmpty() && wire.isEmpty() && wireFaint.isEmpty()
+    val empty: Boolean get() = transformHandles.isEmpty() && scalarHandles.isEmpty() && wire.isEmpty() && wireFaint.isEmpty() &&
+        others.isEmpty() && arrows.isEmpty() && marks.isEmpty()
 
     companion object {
         val EMPTY = VfxGizmoView(null, emptyList(), emptyList(), emptyList(), emptyList(), null, false, 0f, 0f)
@@ -75,9 +79,19 @@ class VfxGizmo(private val settings: VfxGizmoSettings) {
         target: VfxGizmoTarget?,
         width: Float,
         height: Float,
+        root: com.google.gson.JsonObject? = null,
+        effect: com.dimalab.storymodengine.client.vfx.ir.CompiledEffect? = null,
     ): VfxGizmoView {
-        if (target == null || width < 16f || height < 16f) {
+        if (width < 16f || height < 16f) {
             return VfxGizmoView.EMPTY
+        }
+        val others = ArrayList<Pair<UiPoint, UiPoint>>()
+        val arrows = ArrayList<Pair<UiPoint, UiPoint>>()
+        val marks = ArrayList<Triple<Float, Float, Float>>()
+        if (root != null) overlay(scene, camera, root, effect, target?.emitter, width, height, others, arrows, marks)
+        if (target == null) {
+            if (others.isEmpty() && marks.isEmpty()) return VfxGizmoView.EMPTY
+            return VfxGizmoView(null, emptyList(), emptyList(), emptyList(), emptyList(), null, false, width, height, others, arrows, marks)
         }
         val frame = VfxPreviewRenderer.projectorFrame(camera, width / height)
         val ownWorld = worldMatrix(scene, target, own = true)
@@ -120,7 +134,119 @@ class VfxGizmo(private val settings: VfxGizmoSettings) {
                 if (segment.faint) wireFaint += projected else wire += projected
             }
         }
-        return VfxGizmoView(target, transformHandles, scalarHandles, wire, wireFaint, origin, locked, width, height)
+        return VfxGizmoView(target, transformHandles, scalarHandles, wire, wireFaint, origin, locked, width, height, others, arrows, marks)
+    }
+
+    private fun overlay(
+        scene: VfxPreviewScene,
+        camera: OrbitCamera,
+        root: com.google.gson.JsonObject,
+        effect: com.dimalab.storymodengine.client.vfx.ir.CompiledEffect?,
+        selected: com.google.gson.JsonObject?,
+        width: Float,
+        height: Float,
+        others: MutableList<Pair<UiPoint, UiPoint>>,
+        arrows: MutableList<Pair<UiPoint, UiPoint>>,
+        marks: MutableList<Triple<Float, Float, Float>>,
+    ) {
+        val frame = VfxPreviewRenderer.projectorFrame(camera, width / height)
+        if (settings.wireframe) {
+            for (emitter in VfxTree.emitterList(root)) {
+                if (emitter === selected || !VfxTree.bool(emitter, "enabled", true)) continue
+                val shape = VfxTree.objOrNull(emitter, "shape") ?: continue
+                val target = VfxGizmoTargets.emitterTarget(root, effect, emitter)
+                capture(frame, worldMatrix(scene, target, own = true), width, height)
+                for (segment in VfxShapeWire.build(shape)) {
+                    geometry.projectClipped(segment.from, segment.to)?.let { others += it }
+                }
+            }
+        }
+        if (selected == null) return
+        val target = VfxGizmoTargets.emitterTarget(root, effect, selected)
+        capture(frame, worldMatrix(scene, target, own = true), width, height)
+        launchArrow(selected, arrows)
+        val instance = scene.instances.firstOrNull() ?: return
+        val name = VfxTree.name(selected)
+        val emitter = instance.emitters.firstOrNull { it.def.name == name } ?: return
+        capture(frame, Matrix4f().translation(instance.originX.toFloat(), instance.originY.toFloat(), instance.originZ.toFloat()), width, height)
+        emitter.recentMarks(MARK_WINDOW) { x, y, z, fade ->
+            val projected = projector.project(Vec3(x.toDouble(), y.toDouble(), z.toDouble()))
+            if (projected.onScreen) marks += Triple(projected.x, projected.y, fade)
+        }
+    }
+
+    private fun launchArrow(emitter: com.google.gson.JsonObject, out: MutableList<Pair<UiPoint, UiPoint>>) {
+        val shape = VfxTree.objOrNull(emitter, "shape")
+        val init = VfxTree.objOrNull(emitter, "init")
+        val velocity = init?.let { VfxTree.objOrNull(it, "velocity") }
+        val raw = velocity?.get("direction")
+        var dx = 0f
+        var dy = 1f
+        var dz = 0f
+        when {
+            raw == null || (raw.isJsonPrimitive && raw.asString == "shape") -> {
+                if (shape == null) return
+                val type = VfxTree.string(shape, "type", "point")
+                if (type !in DIRECTIONAL_SHAPES) return
+                val axis = Vector3f(0f, 1f, 0f).rotate(VfxShapeWire.rotation(shape))
+                dx = axis.x; dy = axis.y; dz = axis.z
+            }
+            raw.isJsonArray && raw.asJsonArray.size() == 3 -> {
+                dx = raw.asJsonArray[0].asFloat
+                dy = raw.asJsonArray[1].asFloat
+                dz = raw.asJsonArray[2].asFloat
+            }
+            raw.isJsonPrimitive && raw.asString == "up" -> Unit
+            else -> return
+        }
+        val length = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+        if (length < 1e-4f) return
+        dx /= length; dy /= length; dz /= length
+        val speedRaw = velocity?.get("speed")
+        val speed = when {
+            speedRaw == null -> 1f
+            speedRaw.isJsonPrimitive && speedRaw.asJsonPrimitive.isNumber -> speedRaw.asFloat
+            speedRaw.isJsonArray && speedRaw.asJsonArray.size() == 2 -> (speedRaw.asJsonArray[0].asFloat + speedRaw.asJsonArray[1].asFloat) / 2f
+            else -> 1f
+        }
+        val reach = (abs(speed) * 0.35f).coerceIn(0.4f, 2.5f)
+        val base = if (shape != null) VfxShapeWire.offset(shape) else floatArrayOf(0f, 0f, 0f)
+        val origin = Vec3(base[0].toDouble(), base[1].toDouble(), base[2].toDouble())
+        val tip = origin.add(dx * reach.toDouble(), dy * reach.toDouble(), dz * reach.toDouble())
+        geometry.projectClipped(origin, tip)?.let { out += it }
+        var ux = dy * 0f - dz * 1f
+        var uy = dz * 0f - dx * 0f
+        var uz = dx * 1f - dy * 0f
+        if (ux * ux + uy * uy + uz * uz < 1e-4f) {
+            ux = 0f; uy = dz; uz = -dy
+        }
+        val ul = kotlin.math.sqrt(ux * ux + uy * uy + uz * uz)
+        ux /= ul; uy /= ul; uz /= ul
+        val vx = dy * uz - dz * uy
+        val vy = dz * ux - dx * uz
+        val vz = dx * uy - dy * ux
+        val head = reach * 0.18f
+        for (sign in listOf(-1f, 1f)) {
+            val back = tip.add(
+                (-dx * head + ux * head * 0.5f * sign).toDouble(),
+                (-dy * head + uy * head * 0.5f * sign).toDouble(),
+                (-dz * head + uz * head * 0.5f * sign).toDouble(),
+            )
+            geometry.projectClipped(tip, back)?.let { out += it }
+        }
+        val cone = velocity?.get("cone")?.takeIf { it.isJsonPrimitive }?.asFloat ?: 0f
+        if (cone <= 0.5f) return
+        val radius = (reach * kotlin.math.tan(Math.toRadians(cone.coerceAtMost(80f).toDouble())).toFloat()).coerceAtMost(reach * 2f)
+        var previous: Vec3? = null
+        for (step in 0..CONE_SEGMENTS) {
+            val angle = step * Math.PI * 2.0 / CONE_SEGMENTS
+            val c = kotlin.math.cos(angle).toFloat() * radius
+            val s = kotlin.math.sin(angle).toFloat() * radius
+            val point = tip.add((ux * c + vx * s).toDouble(), (uy * c + vy * s).toDouble(), (uz * c + vz * s).toDouble())
+            previous?.let { geometry.projectClipped(it, point)?.let { pair -> out += pair } }
+            if (step % (CONE_SEGMENTS / 4) == 0 && step < CONE_SEGMENTS) geometry.projectClipped(origin, point)?.let { out += it }
+            previous = point
+        }
     }
 
     fun pick(view: VfxGizmoView, x: Float, y: Float): GizmoHandleId? {
@@ -159,6 +285,17 @@ class VfxGizmo(private val settings: VfxGizmoSettings) {
             return
         }
         val sink = GizmoUiCanvas(canvas)
+        for (segment in view.others) {
+            GizmoRenderer.stroke(sink, listOf(segment.first, segment.second), OTHER_SHAPES, 1f, closed = false)
+        }
+        for (segment in view.arrows) {
+            GizmoRenderer.stroke(sink, listOf(segment.first, segment.second), ARROW, 1.4f, closed = false)
+        }
+        for ((x, y, fade) in view.marks) {
+            val alpha = (fade.coerceIn(0f, 1f) * 230f).toInt()
+            val color = (alpha shl 24) or (MARK and 0xFFFFFF)
+            GizmoRenderer.stroke(sink, listOf(UiPoint(x - 3f, y), UiPoint(x, y - 3f), UiPoint(x + 3f, y), UiPoint(x, y + 3f)), color, 1.2f, closed = true)
+        }
         for (segment in view.wireFaint) {
             GizmoRenderer.stroke(sink, listOf(segment.first, segment.second), GizmoColors.SHAPE_FAINT, 1f, closed = false)
         }
@@ -296,6 +433,12 @@ class VfxGizmo(private val settings: VfxGizmoSettings) {
 
     companion object {
         private const val MIN_SCALAR_PX = 15f
+        private const val MARK_WINDOW = 0.6f
+        private const val CONE_SEGMENTS = 24
+        private val DIRECTIONAL_SHAPES = setOf("cone", "hemisphere", "circle", "sector")
+        private val OTHER_SHAPES = 0x55B9C2CF
+        private val ARROW = 0xFFFFD25C.toInt()
+        private val MARK = 0xFFB07CE8.toInt()
         private val ZERO = floatArrayOf(0f, 0f, 0f)
 
         fun title(mode: GizmoEditMode): String = when (mode) {

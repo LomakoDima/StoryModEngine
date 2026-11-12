@@ -58,9 +58,9 @@ import java.util.Locale
 
 enum class ScalarMode(val title: String) {
     CONSTANT("Число"),
-    RANGE("Диапазон"),
+    RANGE("Случайно"),
     CURVE("Кривая"),
-    EXPRESSION("Выражение"),
+    EXPRESSION("Формула"),
     PARAMETER("Параметр"),
 }
 
@@ -138,6 +138,13 @@ object VfxFields {
     }
 
     fun hexOf(color: Int): String = String.format(Locale.ROOT, "#%06X", color and 0xFFFFFF)
+
+    fun freeParameterName(parameters: JsonObject, base: String): String {
+        if (!parameters.has(base)) return base
+        var index = 2
+        while (parameters.has("$base$index")) index++
+        return "$base$index"
+    }
 }
 
 @Composable
@@ -212,45 +219,93 @@ private fun drawBlendSample(canvas: UiCanvas, mode: String) {
 }
 
 @Composable
-fun FieldRow(label: String, hint: String? = null, content: @Composable () -> Unit) {
+fun FieldRow(
+    label: String,
+    hint: String? = null,
+    onReset: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     val colors = LocalUiTheme.current.colors
     Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
         Column(modifier = Modifier.width(UiLength.Px(92f)).shrink(false)) {
-            Text(label, modifier = Modifier.textStyle(UiTextRole.BODY).foreground(colors.textMuted).textOverflow(UiTextOverflow.ELLIPSIS))
+            Text(
+                label,
+                modifier = Modifier.textStyle(UiTextRole.BODY)
+                    .foreground(if (onReset != null) colors.text else colors.textMuted)
+                    .textOverflow(UiTextOverflow.ELLIPSIS),
+            )
             if (hint != null) Text(hint, modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
         }
         Box(modifier = Modifier.grow(1f)) { content() }
+        if (trailing != null) trailing()
+        Box(modifier = Modifier.size(UiLength.Px(14f), UiLength.Px(14f)).shrink(false).alignItems(UiAlign.CENTER, UiAlign.CENTER)) {
+            if (onReset != null) {
+                com.dimalab.storymodengine.client.ui.IconButton("restore", onReset, size = 8f, tooltip = "Сбросить к значению по умолчанию")
+            }
+        }
+    }
+}
+
+internal fun fieldMerge(owner: JsonObject, key: String): String = "vfx:${System.identityHashCode(owner)}:$key"
+
+internal fun defaultFieldValue(field: VfxField): JsonElement? = when (field.type) {
+    VfxFieldType.CURVE -> com.google.gson.JsonParser.parseString("[[0,1],[1,0]]")
+    VfxFieldType.GRADIENT -> com.google.gson.JsonParser.parseString("[[0,\"#FFFFFF\"],[1,\"#202020\"]]")
+    else -> null
+}
+
+internal fun applyFieldDefault(owner: JsonObject, field: VfxField) {
+    val value = defaultFieldValue(field) ?: field.initial ?: return
+    owner.add(field.key, value.deepCopy())
+}
+
+private fun resetOf(document: VfxDocument, owner: JsonObject, field: VfxField): (() -> Unit)? {
+    val current = owner.get(field.key) ?: return null
+    val fallback = defaultFieldValue(field)
+    if (fallback != null) {
+        if (current == fallback) return null
+        return {
+            owner.add(field.key, fallback.deepCopy())
+            document.edited()
+        }
+    }
+    return {
+        owner.remove(field.key)
+        document.edited()
     }
 }
 
 @Composable
-fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, onCurve: (JsonObject, String) -> Unit, onGradient: (JsonObject, String) -> Unit) {
+fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField) {
+    val reset = resetOf(document, owner, field)
+    val merge = fieldMerge(owner, field.key)
     when (field.type) {
-        VfxFieldType.BOOL -> FieldRow(field.label) {
+        VfxFieldType.BOOL -> FieldRow(field.label, onReset = reset) {
             Checkbox(VfxTree.bool(owner, field.key, field.flag), { value ->
                 owner.addProperty(field.key, value)
                 document.edited()
             })
         }
-        VfxFieldType.INT -> FieldRow(field.label) {
+        VfxFieldType.INT -> FieldRow(field.label, onReset = reset) {
             NumberInput(VfxTree.number(owner, field.key, field.number), 0, true) { value ->
                 owner.addProperty(field.key, value.coerceIn(field.min, field.max).toInt())
-                document.edited()
+                document.edited(merge)
             }
         }
-        VfxFieldType.FLOAT -> FieldRow(field.label) {
+        VfxFieldType.FLOAT -> FieldRow(field.label, onReset = reset) {
             NumberInput(VfxTree.number(owner, field.key, field.number), 3, true) { value ->
                 VfxTree.putNumber(owner, field.key, value.coerceIn(field.min, field.max))
-                document.edited()
+                document.edited(merge)
             }
         }
-        VfxFieldType.TEXT -> FieldRow(field.label) {
+        VfxFieldType.TEXT -> FieldRow(field.label, onReset = reset) {
             CommitTextField(VfxTree.string(owner, field.key, field.text), true) { value ->
                 if (value.isEmpty()) owner.remove(field.key) else owner.addProperty(field.key, value)
                 document.edited()
             }
         }
-        VfxFieldType.MODEL -> FieldRow(field.label, "имя модели glTF") {
+        VfxFieldType.MODEL -> FieldRow(field.label, "имя модели glTF", onReset = reset) {
             com.dimalab.storymodengine.client.editor.assetedit.AssetPathField(
                 VfxTree.string(owner, field.key, field.text), true, com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.MODEL,
             ) { value ->
@@ -258,7 +313,7 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
                 document.edited()
             }
         }
-        VfxFieldType.STRINGS -> FieldRow(field.label) {
+        VfxFieldType.STRINGS -> FieldRow(field.label, onReset = reset) {
             val current = owner.get(field.key)?.takeIf { it.isJsonArray }?.asJsonArray?.joinToString(", ") { it.asString } ?: ""
             CommitTextField(current, true) { value ->
                 val parts = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
@@ -272,7 +327,7 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
                 document.edited()
             }
         }
-        VfxFieldType.CHOICE -> FieldRow(field.label) {
+        VfxFieldType.CHOICE -> FieldRow(field.label, onReset = reset) {
             if (field.illustrated) {
                 BlendChoice(VfxTree.string(owner, field.key, field.text), field) { value ->
                     owner.addProperty(field.key, value)
@@ -291,7 +346,7 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
                 modifier = Modifier.width(UiLength.Percent(100f)),
             )
         }
-        VfxFieldType.VEC3 -> FieldRow(field.label) {
+        VfxFieldType.VEC3 -> FieldRow(field.label, onReset = reset) {
             val value = VfxTree.vector(owner, field.key, field.vector)
             Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f)) {
                 for (axis in 0..2) {
@@ -299,42 +354,50 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
                         NumberInput(value[axis].toDouble(), 3, true) { next ->
                             value[axis] = next.toFloat()
                             VfxTree.putVector(owner, field.key, value)
-                            document.edited()
+                            document.edited(merge)
                         }
                     }
                 }
             }
         }
-        VfxFieldType.COLOR -> FieldRow(field.label) {
+        VfxFieldType.COLOR -> FieldRow(field.label, onReset = reset) {
             val raw = owner.get(field.key)
             if (VfxFields.colorIsPlain(raw)) {
                 Row(modifier = Modifier.gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
                     ColorField(VfxFields.colorValue(raw, VfxFields.parseHex(field.text) ?: -1), { color ->
                         owner.addProperty(field.key, VfxFields.hexOf(color))
-                        document.edited()
+                        document.edited(merge)
                     }, alpha = false)
                     TextLink("→ параметр") {
-                        owner.addProperty(field.key, "\$color")
+                        val parameters = VfxTree.parameters(document.root)
+                        val existing = parameters.entrySet().firstOrNull { it.value.isJsonPrimitive && it.value.asJsonPrimitive.isString }?.key
+                        val name = existing ?: VfxFields.freeParameterName(parameters, "color")
+                        if (existing == null) parameters.addProperty(name, VfxFields.hexOf(VfxFields.colorValue(raw, VfxFields.parseHex(field.text) ?: -1)))
+                        owner.addProperty(field.key, "$" + name)
                         document.edited()
                     }
                 }
             } else {
-                CommitTextField(raw?.toString() ?: "", true) { value ->
+                CommitTextField(raw?.toString()?.trim('"') ?: "", true) { value ->
                     val hex = VfxFields.parseHex(value)
                     if (hex != null) owner.addProperty(field.key, VfxFields.hexOf(hex)) else owner.addProperty(field.key, value.trim('"'))
                     document.edited()
                 }
             }
         }
-        VfxFieldType.CURVE -> FieldRow(field.label) {
-            val keys = VfxFields.curveKeys(owner.get(field.key))
-            CurveButton(if (keys == null) "задать кривую" else "точек: ${keys.size()}") { onCurve(owner, field.key) }
+        VfxFieldType.CURVE -> {
+            FieldRow(field.label, "по жизни частицы", onReset = reset) {
+                Text("0 — рождение, 1 — гибель", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(LocalUiTheme.current.colors.textMuted))
+            }
+            InlineCurve(document, owner, field.key)
         }
-        VfxFieldType.GRADIENT -> FieldRow(field.label) {
-            val stops = owner.get(field.key)?.takeIf { it.isJsonArray }?.asJsonArray
-            CurveButton(if (stops == null) "задать градиент" else "стопов: ${stops.size()}") { onGradient(owner, field.key) }
+        VfxFieldType.GRADIENT -> {
+            FieldRow(field.label, onReset = reset) {
+                Text("двойной клик — добавить цвет", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(LocalUiTheme.current.colors.textMuted))
+            }
+            InlineGradient(document, owner, field.key)
         }
-        VfxFieldType.TEXTURE -> FieldRow(field.label) {
+        VfxFieldType.TEXTURE -> FieldRow(field.label, onReset = reset) {
             com.dimalab.storymodengine.client.editor.assetedit.AssetPathField(
                 VfxTree.string(owner, field.key, field.text), true, com.dimalab.storymodengine.client.editor.assetedit.AssetPathKind.TEXTURE_ID,
             ) { value ->
@@ -342,13 +405,40 @@ fun VfxFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, on
                 document.edited()
             }
         }
-        VfxFieldType.DIRECTION -> DirectionField(document, owner, field)
-        VfxFieldType.SCALAR -> ScalarFieldEditor(document, owner, field, onCurve)
+        VfxFieldType.DIRECTION -> DirectionField(document, owner, field, reset)
+        VfxFieldType.SCALAR -> ScalarFieldEditor(document, owner, field, reset)
     }
 }
 
 @Composable
-private fun DirectionField(document: VfxDocument, owner: JsonObject, field: VfxField) {
+private fun InlineCurve(document: VfxDocument, owner: JsonObject, key: String) {
+    Box(modifier = Modifier.width(UiLength.Percent(100f)).padding(0f, 0f, 0f, 2f)) {
+        com.dimalab.storymodengine.client.ui.CurveEditor(
+            readCurve(owner, key),
+            { keys ->
+                writeCurve(owner, key, keys)
+                document.edited(fieldMerge(owner, key))
+            },
+            height = 72f,
+        )
+    }
+}
+
+@Composable
+private fun InlineGradient(document: VfxDocument, owner: JsonObject, key: String) {
+    Box(modifier = Modifier.width(UiLength.Percent(100f)).padding(0f, 0f, 0f, 2f)) {
+        com.dimalab.storymodengine.client.ui.GradientEditor(
+            readGradient(owner, key),
+            { stops ->
+                writeGradient(owner, key, stops)
+                document.edited(fieldMerge(owner, key))
+            },
+        )
+    }
+}
+
+@Composable
+private fun DirectionField(document: VfxDocument, owner: JsonObject, field: VfxField, reset: (() -> Unit)?) {
     val raw = owner.get(field.key)
     val modes = listOf("shape", "up", "random", "vector")
     val titles = mapOf("shape" to "По форме", "up" to "Вверх", "random" to "Случайно", "vector" to "Вектор")
@@ -358,7 +448,7 @@ private fun DirectionField(document: VfxDocument, owner: JsonObject, field: VfxF
         raw.isJsonPrimitive && raw.asJsonPrimitive.isString -> raw.asString
         else -> "shape"
     }
-    FieldRow(field.label) {
+    FieldRow(field.label, onReset = reset) {
         Dropdown(
             options = modes,
             selected = current,
@@ -383,7 +473,7 @@ private fun DirectionField(document: VfxDocument, owner: JsonObject, field: VfxF
                         NumberInput(value[axis].toDouble(), 3, true) { next ->
                             value[axis] = next.toFloat()
                             VfxTree.putVector(owner, field.key, value)
-                            document.edited()
+                            document.edited(fieldMerge(owner, field.key))
                         }
                     }
                 }
@@ -393,158 +483,223 @@ private fun DirectionField(document: VfxDocument, owner: JsonObject, field: VfxF
 }
 
 @Composable
-private fun ScalarFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, onCurve: (JsonObject, String) -> Unit) {
+private fun ScalarFieldEditor(document: VfxDocument, owner: JsonObject, field: VfxField, reset: (() -> Unit)?) {
     val colors = LocalUiTheme.current.colors
     val raw = owner.get(field.key)
     val mode = VfxFields.scalarMode(raw)
-    FieldRow(field.label) {
-        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(3f).alignItems(UiAlign.START, UiAlign.CENTER)) {
-            Box(modifier = Modifier.grow(1f)) {
-                when (mode) {
-                    ScalarMode.CONSTANT -> NumberInput(VfxFields.scalarConstant(raw, field.number), 3, true) { value ->
-                        VfxTree.putNumber(owner, field.key, value.coerceIn(field.min, field.max))
-                        document.edited()
-                    }
-                    ScalarMode.RANGE -> {
-                        val (low, high) = VfxFields.rangeValues(raw, field.number)
-                        Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f)) {
-                            Box(modifier = Modifier.grow(1f)) {
-                                NumberInput(low, 3, true) { value ->
-                                    val array = JsonArray()
-                                    array.add(VfxTree.trim(value))
-                                    array.add(VfxTree.trim(high))
-                                    owner.add(field.key, array)
-                                    document.edited()
-                                }
-                            }
-                            Box(modifier = Modifier.grow(1f)) {
-                                NumberInput(high, 3, true) { value ->
-                                    val array = JsonArray()
-                                    array.add(VfxTree.trim(low))
-                                    array.add(VfxTree.trim(value))
-                                    owner.add(field.key, array)
-                                    document.edited()
-                                }
-                            }
+    val merge = fieldMerge(owner, field.key)
+    FieldRow(field.label, onReset = reset, trailing = {
+        Dropdown(
+            options = if (field.simple) listOf(ScalarMode.CONSTANT, ScalarMode.RANGE) else ScalarMode.values().toList(),
+            selected = mode,
+            onSelect = { next -> if (next != mode) switchMode(document, owner, field, raw, next) },
+            label = { it.title },
+            modifier = Modifier.width(UiLength.Px(66f)),
+        )
+    }) {
+        when (mode) {
+            ScalarMode.CONSTANT -> NumberInput(VfxFields.scalarConstant(raw, field.number), 3, true) { value ->
+                VfxTree.putNumber(owner, field.key, value.coerceIn(field.min, field.max))
+                document.edited(merge)
+            }
+            ScalarMode.RANGE -> {
+                val (low, high) = VfxFields.rangeValues(raw, field.number)
+                Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(2f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                    Box(modifier = Modifier.grow(1f)) {
+                        NumberInput(low, 3, true) { value ->
+                            val array = JsonArray()
+                            array.add(VfxTree.trim(value))
+                            array.add(VfxTree.trim(high))
+                            owner.add(field.key, array)
+                            document.edited(merge)
                         }
                     }
-                    ScalarMode.CURVE -> {
-                        val keys = VfxFields.curveKeys(raw)
-                        CurveButton(if (keys == null) "задать кривую" else "точек: ${keys.size()}") { onCurve(owner, field.key) }
-                    }
-                    ScalarMode.EXPRESSION -> CommitTextField(VfxFields.expressionText(raw), true) { value ->
-                        owner.add(field.key, JsonPrimitive("=" + value.removePrefix("=")))
-                        document.edited()
-                    }
-                    ScalarMode.PARAMETER -> {
-                        val names = VfxTree.parameters(document.root).keySet().toList()
-                        Dropdown(
-                            options = if (names.isEmpty()) listOf("intensity") else names,
-                            selected = VfxFields.parameterName(raw),
-                            onSelect = { name ->
-                                owner.add(field.key, JsonPrimitive("$$name"))
-                                document.edited()
-                            },
-                            modifier = Modifier.width(UiLength.Percent(100f)),
-                        )
+                    Text("…", modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
+                    Box(modifier = Modifier.grow(1f)) {
+                        NumberInput(high, 3, true) { value ->
+                            val array = JsonArray()
+                            array.add(VfxTree.trim(low))
+                            array.add(VfxTree.trim(value))
+                            owner.add(field.key, array)
+                            document.edited(merge)
+                        }
                     }
                 }
             }
-            ModeButton(mode) { next ->
-                when (next) {
-                    ScalarMode.CONSTANT -> VfxTree.putNumber(owner, field.key, VfxFields.scalarConstant(raw, field.number))
-                    ScalarMode.RANGE -> {
-                        val base = VfxFields.scalarConstant(raw, field.number)
-                        val array = JsonArray()
-                        array.add(VfxTree.trim(base))
-                        array.add(VfxTree.trim(base * 1.5))
-                        owner.add(field.key, array)
-                    }
-                    ScalarMode.CURVE -> {
-                        val curve = JsonObject()
-                        val keys = JsonArray()
-                        val first = JsonArray()
-                        first.add(0)
-                        first.add(VfxTree.trim(VfxFields.scalarConstant(raw, field.number)))
-                        val last = JsonArray()
-                        last.add(1)
-                        last.add(VfxTree.trim(VfxFields.scalarConstant(raw, field.number)))
-                        keys.add(first)
-                        keys.add(last)
-                        curve.add("curve", keys)
-                        owner.add(field.key, curve)
-                    }
-                    ScalarMode.EXPRESSION -> owner.add(field.key, JsonPrimitive("=" + VfxTree.trim(VfxFields.scalarConstant(raw, field.number))))
-                    ScalarMode.PARAMETER -> {
-                        val name = VfxTree.parameters(document.root).keySet().firstOrNull() ?: "intensity"
-                        owner.add(field.key, JsonPrimitive("$$name"))
-                    }
-                }
+            ScalarMode.CURVE -> {
+                val curve = raw?.takeIf { it.isJsonObject }?.asJsonObject
+                val source = curve?.get("source")?.takeIf { it.isJsonPrimitive }?.asString ?: "cycle"
+                Dropdown(
+                    options = (field.curveSources + source).distinct(),
+                    selected = source,
+                    onSelect = { next ->
+                        if (curve != null) {
+                            if (next == "cycle") curve.remove("source") else curve.addProperty("source", next)
+                            if (next in SECONDS_SOURCES && !curve.has("span")) curve.addProperty("span", 2.0)
+                            if (next !in SECONDS_SOURCES) curve.remove("span")
+                            document.edited()
+                        }
+                    },
+                    label = { SOURCE_TITLES[it] ?: it },
+                    modifier = Modifier.width(UiLength.Percent(100f)),
+                )
+            }
+            ScalarMode.EXPRESSION -> CommitTextField(VfxFields.expressionText(raw), true) { value ->
+                owner.add(field.key, JsonPrimitive("=" + value.removePrefix("=")))
                 document.edited()
             }
+            ScalarMode.PARAMETER -> {
+                val names = VfxTree.parameters(document.root).entrySet()
+                    .filter { it.value.isJsonPrimitive && it.value.asJsonPrimitive.isNumber }
+                    .map { it.key }
+                Dropdown(
+                    options = names.ifEmpty { listOf(VfxFields.parameterName(raw)) },
+                    selected = VfxFields.parameterName(raw),
+                    onSelect = { name ->
+                        owner.add(field.key, JsonPrimitive("$$name"))
+                        document.edited()
+                    },
+                    modifier = Modifier.width(UiLength.Percent(100f)),
+                )
+            }
         }
+    }
+    if (mode == ScalarMode.CURVE) {
+        val curve = raw?.takeIf { it.isJsonObject }?.asJsonObject
+        val source = curve?.get("source")?.takeIf { it.isJsonPrimitive }?.asString ?: "cycle"
+        if (source in SECONDS_SOURCES && curve != null) {
+            FieldRow("Длина кривой, с") {
+                NumberInput(VfxTree.number(curve, "span", 1.0), 2, true) { value ->
+                    VfxTree.putNumber(curve, "span", value.coerceIn(0.01, 600.0))
+                    document.edited(fieldMerge(curve, "span"))
+                }
+            }
+        }
+        Text(
+            SOURCE_HINTS[source] ?: "",
+            modifier = Modifier.width(UiLength.Percent(100f)).textStyle(UiTextRole.CAPTION).foreground(colors.textMuted),
+        )
+        InlineCurve(document, owner, field.key)
     }
     if (field.hint != null) {
         Text(field.hint, modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
     }
 }
 
-@Composable
-private fun ModeButton(mode: ScalarMode, onSelect: (ScalarMode) -> Unit) {
-    val colors = LocalUiTheme.current.colors
-    var at by remember { mutableStateOf<UiPoint?>(null) }
-    Box(
-        modifier = Modifier
-            .size(UiLength.Px(16f), UiLength.Px(16f))
-            .background(colors.surface)
-            .border(1f, colors.border, 3f)
-            .cursor(UiCursorShape.POINTER)
-            .alignItems(UiAlign.CENTER, UiAlign.CENTER)
-            .hovered { background(colors.surfaceHover) }
-            .onClick { event -> at = UiPoint(event.x, event.y) },
-    ) {
-        Text(modeGlyph(mode), modifier = Modifier.textStyle(UiTextRole.CAPTION).foreground(colors.textMuted))
-        ContextMenu(
-            at,
-            onDismiss = { at = null },
-            menu = menu {
-                for (option in ScalarMode.values()) {
-                    item(option.title, enabled = option != mode) {
-                        at = null
-                        onSelect(option)
-                    }
-                }
-            },
-        )
+private fun switchMode(document: VfxDocument, owner: JsonObject, field: VfxField, raw: JsonElement?, next: ScalarMode) {
+    val base = when {
+        raw != null && raw.isJsonArray && raw.asJsonArray.size() == 2 -> raw.asJsonArray.get(0).asDouble
+        else -> VfxFields.scalarConstant(raw, field.number)
+    }
+    when (next) {
+        ScalarMode.CONSTANT -> VfxTree.putNumber(owner, field.key, base)
+        ScalarMode.RANGE -> {
+            val array = JsonArray()
+            array.add(VfxTree.trim(base))
+            array.add(VfxTree.trim(if (base == 0.0) 1.0 else base * 1.5))
+            owner.add(field.key, array)
+        }
+        ScalarMode.CURVE -> {
+            val curve = JsonObject()
+            val source = field.curveSources.firstOrNull() ?: "cycle"
+            if (source != "cycle") curve.addProperty("source", source)
+            if (source in SECONDS_SOURCES) curve.addProperty("span", 2.0)
+            val keys = JsonArray()
+            val first = JsonArray()
+            first.add(0)
+            first.add(VfxTree.trim(base))
+            val last = JsonArray()
+            last.add(1)
+            last.add(VfxTree.trim(base))
+            keys.add(first)
+            keys.add(last)
+            curve.add("curve", keys)
+            owner.add(field.key, curve)
+        }
+        ScalarMode.EXPRESSION -> owner.add(field.key, JsonPrimitive("=" + VfxTree.trim(base)))
+        ScalarMode.PARAMETER -> {
+            val parameters = VfxTree.parameters(document.root)
+            val existing = parameters.entrySet().firstOrNull { it.value.isJsonPrimitive && it.value.asJsonPrimitive.isNumber }?.key
+            val name = existing ?: VfxFields.freeParameterName(parameters, "intensity")
+            if (existing == null) parameters.addProperty(name, VfxTree.trim(base))
+            owner.add(field.key, JsonPrimitive("$$name"))
+        }
+    }
+    document.edited()
+}
+
+private val SECONDS_SOURCES = setOf("emitter_age", "effect_time")
+
+private val SOURCE_TITLES = mapOf(
+    "life" to "Жизнь частицы",
+    "cycle" to "Цикл эмиттера",
+    "emitter_age" to "Возраст эмиттера",
+    "effect_time" to "Время эффекта",
+)
+
+private val SOURCE_HINTS = mapOf(
+    "life" to "По горизонтали — жизнь каждой частицы: 0 — рождение, 1 — гибель.",
+    "cycle" to "По горизонтали — цикл эмиттера: 0 — начало, 1 — конец «Длительности»; в цикле повторяется.",
+    "emitter_age" to "По горизонтали — секунды от старта эмиттера, на всю «Длину кривой»; дальше держится последнее значение.",
+    "effect_time" to "По горизонтали — секунды от старта эффекта, на всю «Длину кривой»; дальше держится последнее значение.",
+)
+
+internal fun readCurve(owner: JsonObject, key: String): List<com.dimalab.storymodengine.client.ui.UiCurveKey> {
+    val fallback = listOf(com.dimalab.storymodengine.client.ui.UiCurveKey(0f, 1f), com.dimalab.storymodengine.client.ui.UiCurveKey(1f, 0f))
+    val array = VfxFields.curveKeys(owner.get(key)) ?: return fallback
+    val result = ArrayList<com.dimalab.storymodengine.client.ui.UiCurveKey>(array.size())
+    for (element in array) {
+        if (!element.isJsonArray) continue
+        val item = element.asJsonArray
+        if (item.size() < 2) continue
+        result += com.dimalab.storymodengine.client.ui.UiCurveKey(item.get(0).asFloat, item.get(1).asFloat, if (item.size() > 2) item.get(2).asString else null)
+    }
+    return result.ifEmpty { fallback }
+}
+
+internal fun writeCurve(owner: JsonObject, key: String, keys: List<com.dimalab.storymodengine.client.ui.UiCurveKey>) {
+    val array = JsonArray()
+    for (item in keys) {
+        val entry = JsonArray()
+        entry.add(VfxTree.trim(item.t.toDouble()))
+        entry.add(VfxTree.trim(item.v.toDouble()))
+        if (item.ease != null && item.ease != "linear") entry.add(item.ease)
+        array.add(entry)
+    }
+    val existing = owner.get(key)
+    if (existing != null && existing.isJsonObject && existing.asJsonObject.has("curve")) {
+        existing.asJsonObject.add("curve", array)
+    } else {
+        owner.add(key, array)
     }
 }
 
-private fun modeGlyph(mode: ScalarMode): String = when (mode) {
-    ScalarMode.CONSTANT -> "#"
-    ScalarMode.RANGE -> "↔"
-    ScalarMode.CURVE -> "∿"
-    ScalarMode.EXPRESSION -> "="
-    ScalarMode.PARAMETER -> "$"
+internal fun readGradient(owner: JsonObject, key: String): List<com.dimalab.storymodengine.client.ui.UiGradientStop> {
+    val fallback = listOf(
+        com.dimalab.storymodengine.client.ui.UiGradientStop(0f, 0xFFFFFFFF.toInt()),
+        com.dimalab.storymodengine.client.ui.UiGradientStop(1f, 0xFF202020.toInt()),
+    )
+    val array = owner.get(key)?.takeIf { it.isJsonArray }?.asJsonArray ?: return fallback
+    val result = ArrayList<com.dimalab.storymodengine.client.ui.UiGradientStop>(array.size())
+    for (element in array) {
+        if (!element.isJsonArray) continue
+        val item = element.asJsonArray
+        if (item.size() < 2) continue
+        val color = VfxFields.parseHex(item.get(1).asString) ?: 0xFFFFFFFF.toInt()
+        result += com.dimalab.storymodengine.client.ui.UiGradientStop(item.get(0).asFloat, color)
+    }
+    return result.ifEmpty { fallback }
 }
 
-@Composable
-fun CurveButton(label: String, onClick: () -> Unit) {
-    val colors = LocalUiTheme.current.colors
-    Row(
-        modifier = Modifier
-            .width(UiLength.Percent(100f))
-            .padding(4f, 2f)
-            .background(colors.surface)
-            .border(1f, colors.border, 3f)
-            .cursor(UiCursorShape.POINTER)
-            .alignItems(UiAlign.START, UiAlign.CENTER)
-            .gap(3f)
-            .hovered { background(colors.surfaceHover) }
-            .onClick { onClick() },
-    ) {
-        Icon("properties", size = 8f, color = colors.textMuted)
-        Text(label, modifier = Modifier.textStyle(UiTextRole.CAPTION))
+internal fun writeGradient(owner: JsonObject, key: String, stops: List<com.dimalab.storymodengine.client.ui.UiGradientStop>) {
+    val array = JsonArray()
+    for (stop in stops) {
+        val entry = JsonArray()
+        entry.add(VfxTree.trim(stop.t.toDouble()))
+        entry.add(VfxFields.hexOf(stop.color))
+        array.add(entry)
     }
+    owner.add(key, array)
 }
 
 @Composable

@@ -208,6 +208,7 @@ object VfxEngine {
     private val replacements = java.util.WeakHashMap<EffectInstance, EffectInstance>()
 
     fun onEffectReplaced(old: EffectInstance, next: EffectInstance) {
+        if (old === next) return
         replacements[old] = next
         if (old.netId >= 0) {
             next.netId = old.netId
@@ -216,12 +217,16 @@ object VfxEngine {
     }
 
     internal fun resolve(origin: EffectInstance?): EffectInstance? {
-        var current = origin ?: return null
-        var hops = 0
-        while (hops < 32) {
-            val next = replacements[current] ?: return current
-            current = next
-            hops++
+        val start = origin ?: return null
+        var current = start
+        while (true) current = replacements[current] ?: break
+        if (current !== start) {
+            var step = start
+            while (step !== current) {
+                val next = replacements[step] ?: break
+                replacements[step] = current
+                step = next
+            }
         }
         return current
     }

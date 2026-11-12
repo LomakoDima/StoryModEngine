@@ -55,17 +55,13 @@ object ScriptCreation {
         |
         |    var ${story}.visits = 0
         |
-        |    trigger ${story}_start {
-        |        when time 20
-        |        once
-        |        run {
-        |            set ${story}.visits += 1
-        |            start dialogue ${story}_hello
-        |        }
+        |    on time 20 once {
+        |        ${story}.visits += 1
+        |        start dialogue ${story}_hello
         |    }
         |
         |    dialogue ${story}_hello {
-        |        Narrator: "Hello! This is the story «$story»."
+        |        Narrator: "Hello, {player.name}! This is the story «$story»."
         |        end
         |    }
         |}

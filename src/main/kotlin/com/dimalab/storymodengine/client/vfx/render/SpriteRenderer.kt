@@ -124,15 +124,6 @@ class SpriteRenderer(val def: SpriteRendererDef) : ParticleRenderer {
             val x = baseX + buf.px[i] + (buf.x[i] - buf.px[i]) * partial
             val y = baseY + buf.py[i] + (buf.y[i] - buf.py[i]) * partial
             val z = baseZ + buf.pz[i] + (buf.z[i] - buf.pz[i]) * partial
-            if (softFallback) {
-                alpha *= VfxSoftFallback.factor(
-                    buf, i, level!!,
-                    view.camX + x, view.camY + y, view.camZ + z,
-                    view.camX, view.camY, view.camZ,
-                    def.soft.coerceAtMost(4f),
-                )
-                if (alpha <= 0.004f) continue
-            }
             val light = if (def.emissive || level == null) LightTexture.FULL_BRIGHT else lightAt(buf, i, level, view.camX + x, view.camY + y, view.camZ + z)
             val shade = if (packLit) 1f else buf.shade[i]
             val columns = def.columns.coerceAtLeast(1)
@@ -229,30 +220,55 @@ class SpriteRenderer(val def: SpriteRendererDef) : ParticleRenderer {
             val nx = buf.nx[i]
             val ny = buf.ny[i]
             val nz = buf.nz[i]
+            val softDistance = def.soft.coerceAtMost(4f)
+            val tessellate = softFallback && VfxSoftFallback.nearGeometry(
+                buf, i, level!!, view.camX, view.camY, view.camZ,
+                x, y, z, axX, axY, axZ, byX, byY, byZ, softDistance,
+            )
             val alphaA = if (mix > 0f) alpha * (1f - mix) else alpha
             if (alphaA > 0.004f) {
                 val u0 = sprite.u0 + (frameA % columns) * du
                 val v0 = sprite.v0 + (frameA / columns) * dv
-                VfxVertexWriter.quad(
-                    builder, entityPath, x, y, z, axX, axY, axZ, byX, byY, byZ,
-                    u0, v0, u0 + du, v0 + dv, cr, cg, cb, (alphaA.coerceIn(0f, 1f) * 255f).toInt(), light, nx, ny, nz,
-                )
-                drawn++
+                drawn += emit(builder, entityPath, tessellate, level, view, x, y, z, axX, axY, axZ, byX, byY, byZ, u0, v0, u0 + du, v0 + dv, cr, cg, cb, alphaA, light, nx, ny, nz, softDistance)
             }
             if (mix > 0f && frameB != frameA) {
                 val alphaB = alpha * mix
                 if (alphaB > 0.004f) {
                     val u0 = sprite.u0 + (frameB % columns) * du
                     val v0 = sprite.v0 + (frameB / columns) * dv
-                    VfxVertexWriter.quad(
-                        builder, entityPath, x, y, z, axX, axY, axZ, byX, byY, byZ,
-                        u0, v0, u0 + du, v0 + dv, cr, cg, cb, (alphaB.coerceIn(0f, 1f) * 255f).toInt(), light, nx, ny, nz,
-                    )
-                    drawn++
+                    drawn += emit(builder, entityPath, tessellate, level, view, x, y, z, axX, axY, axZ, byX, byY, byZ, u0, v0, u0 + du, v0 + dv, cr, cg, cb, alphaB, light, nx, ny, nz, softDistance)
                 }
             }
         }
         batches.vertices += drawn * 4
+    }
+
+    private fun emit(
+        builder: com.mojang.blaze3d.vertex.BufferBuilder,
+        entity: Boolean,
+        tessellate: Boolean,
+        level: net.minecraft.world.level.Level?,
+        view: VfxView,
+        x: Float, y: Float, z: Float,
+        ax: Float, ay: Float, az: Float,
+        bx: Float, by: Float, bz: Float,
+        u0: Float, v0: Float, u1: Float, v1: Float,
+        r: Int, g: Int, b: Int, alpha: Float,
+        light: Int,
+        nx: Float, ny: Float, nz: Float,
+        softDistance: Float,
+    ): Int {
+        if (tessellate && level != null) {
+            return VfxSoftFallback.grid(
+                builder, entity, level, view.camX, view.camY, view.camZ,
+                x, y, z, ax, ay, az, bx, by, bz, u0, v0, u1, v1, r, g, b, alpha, light, nx, ny, nz, softDistance,
+            )
+        }
+        VfxVertexWriter.quad(
+            builder, entity, x, y, z, ax, ay, az, bx, by, bz,
+            u0, v0, u1, v1, r, g, b, (alpha.coerceIn(0f, 1f) * 255f).toInt(), light, nx, ny, nz,
+        )
+        return 1
     }
 
     private fun lightAt(buf: ParticleBuffer, i: Int, level: net.minecraft.world.level.Level, wx: Double, wy: Double, wz: Double): Int {
@@ -330,6 +346,8 @@ class SpriteRenderer(val def: SpriteRendererDef) : ParticleRenderer {
                     rows = flip.int("rows", 1)
                 }
             }
+            if (reader.has("columns")) columns = reader.int("columns", columns)
+            if (reader.has("rows")) rows = reader.int("rows", rows)
             val frames = reader.int("frames", columns * rows)
             return SpriteRendererDef(
                 texture = texture,

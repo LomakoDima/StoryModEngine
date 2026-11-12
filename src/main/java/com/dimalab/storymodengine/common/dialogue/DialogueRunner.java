@@ -57,7 +57,7 @@ final class DialogueRunner {
         Flow showLine = Flow.action(ctx -> {
             DialogueInstance instance = DialogueSystem.activeInstance(ctx.player());
             if (instance != null) {
-                instance.showLine(nodeId, entryIndex, line);
+                instance.showLine(nodeId, entryIndex, DialogueText.line(ctx, line));
             }
         });
         Flow waitForContinue = Flow.choice(new Transition("continue", continuation));
@@ -73,7 +73,7 @@ final class DialogueRunner {
             List<DialogueChoice> available = new ArrayList<>();
             for (DialogueChoice choice : group.choices()) {
                 if (choice.isAvailable(ctx)) {
-                    available.add(choice);
+                    available.add(DialogueText.choice(ctx, choice));
                 }
             }
             instance.showChoices(nodeId, entryIndex, available);

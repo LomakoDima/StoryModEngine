@@ -29,6 +29,18 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.PackType
 import java.util.UUID
 
+enum class NpcSection(val title: String, val icon: String, val hint: String, val prefixes: List<String>) {
+    OVERVIEW("Обзор", "info", "что настроено и что требует внимания", emptyList()),
+    APPEARANCE("Внешность", "model", "имя, модель, скин, размер, анимация", listOf("appearance")),
+    STATS("Характеристики", "stats", "здоровье, защита, урон", listOf("stats")),
+    BEHAVIOR("Поведение", "flow", "как NPC ведёт себя сам по себе", listOf("behavior")),
+    INTERACTIONS("Взаимодействия", "dialogue", "что происходит, когда игрок что-то делает с NPC", listOf("interaction")),
+    INVENTORY("Инвентарь", "item", "экипировка и предметы", listOf("equipment", "inventory")),
+    LOGIC("Логика", "script", "код .sme этого NPC", emptyList());
+
+    fun owns(path: String): Boolean = prefixes.any { path == it || path.startsWith("$it.") }
+}
+
 abstract class NpcDocument(entry: AssetEntry) : AssetDocument(entry) {
 
     val history = DocumentHistory()
@@ -37,6 +49,15 @@ abstract class NpcDocument(entry: AssetEntry) : AssetDocument(entry) {
     abstract val templateId: ResourceLocation?
 
     var previewClip by mutableStateOf<String?>(null)
+
+    var section by mutableStateOf(NpcSection.OVERVIEW)
+
+    fun open(target: NpcSection) {
+        section = if (target == NpcSection.LOGIC && instanceMode) NpcSection.INTERACTIONS else target
+        touchView()
+    }
+
+    protected abstract fun touchView()
 
     var effective: NpcTemplate = NpcTemplate.defaults(ResourceLocation("storymodengine", "npc"))
         protected set
@@ -100,7 +121,9 @@ abstract class NpcDocument(entry: AssetEntry) : AssetDocument(entry) {
         changed()
     }
 
-    override fun properties(): List<AssetProperty> = NpcProperties.build(this)
+    override fun properties(): List<AssetProperty> = NpcProperties.build(this, section)
+
+    override fun searchProperties(): List<AssetProperty> = NpcProperties.build(this, null)
 
     fun prop(
         path: String,
@@ -171,6 +194,16 @@ class NpcTemplateDocument(entry: AssetEntry) : NpcDocument(entry) {
     }
 
     override fun computeEffective(): NpcTemplate = NpcTemplate.parse(templateId, json)
+
+    override fun touchView() = touch()
+
+    fun logicSource(): String? {
+        script?.let { return it.buffer.text() }
+        ScriptDocument.draftText(logicFileId)?.let { return it }
+        ProjectPack.readDataBytes(logicFileId)?.let { return String(it, Charsets.UTF_8).replace("\r\n", "\n") }
+        val resource = Minecraft.getInstance().singleplayerServer?.resourceManager?.getResource(logicFileId)?.orElse(null) ?: return null
+        return resource.open().use { String(it.readAllBytes(), Charsets.UTF_8).replace("\r\n", "\n") }
+    }
 
     override fun read() {
         val draft = drafts.remove(entry.id)
@@ -273,6 +306,29 @@ class NpcInstanceDocument(entry: AssetEntry) : NpcDocument(entry) {
     }
 
     override fun isOverridden(path: String): Boolean = NpcTemplate.overridden(overrides, path)
+
+    override fun touchView() = touch()
+
+    fun logicSource(): String? {
+        val id = templateId ?: return null
+        val file = NpcTemplates.logicFileId(id)
+        ScriptDocument.draftText(file)?.let { return it }
+        ProjectPack.readDataBytes(file)?.let { return String(it, Charsets.UTF_8).replace("\r\n", "\n") }
+        val resource = Minecraft.getInstance().singleplayerServer?.resourceManager?.getResource(file)?.orElse(null) ?: return null
+        return resource.open().use { String(it.readAllBytes(), Charsets.UTF_8).replace("\r\n", "\n") }
+    }
+
+    fun overridePaths(): List<String> {
+        val out = ArrayList<String>()
+        fun walk(prefix: String, json: JsonObject) {
+            for ((key, value) in json.entrySet()) {
+                val path = if (prefix.isEmpty()) key else "$prefix.$key"
+                if (value.isJsonObject && !path.startsWith("stats.attributes")) walk(path, value.asJsonObject) else out += path
+            }
+        }
+        walk("", overrides)
+        return out
+    }
 
     override fun reset(path: String) = resetPath(path) { overrides = NpcTemplate.without(overrides, path) }
 

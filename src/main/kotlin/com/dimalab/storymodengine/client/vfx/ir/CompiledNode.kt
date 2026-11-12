@@ -29,4 +29,6 @@ class CompiledNode(
     val model: com.dimalab.storymodengine.client.vfx.render.prim.CompiledModelObject? = null,
     val screen: com.dimalab.storymodengine.client.vfx.render.prim.CompiledScreen? = null,
     val shake: com.dimalab.storymodengine.client.vfx.render.prim.CompiledShake? = null,
+    val timeScale: ScalarIR? = null,
+    val timeAlpha: ScalarIR? = null,
 )

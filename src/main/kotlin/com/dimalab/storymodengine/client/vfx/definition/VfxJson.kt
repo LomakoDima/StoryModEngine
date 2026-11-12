@@ -117,7 +117,11 @@ class VfxReader(val obj: JsonObject, val path: String) {
             val reader = VfxReader(e, "$path.$key")
             val base: ScalarDef = when {
                 reader.has("expr") -> ScalarDef.Expr(reader.string("expr", "0"))
-                reader.has("curve") -> ScalarDef.Curve(reader.curve("curve") ?: emptyList())
+                reader.has("curve") -> ScalarDef.Curve(
+                    reader.curve("curve") ?: emptyList(),
+                    CurveSource.of(reader.stringOrNull("source")),
+                    reader.float("span", 1f).coerceAtLeast(0.01f),
+                )
                 reader.has("param") -> ScalarDef.Param(reader.string("param", ""), reader.float("scale", 1f), reader.float("offset", 0f))
                 reader.has("min") || reader.has("max") -> ScalarDef.Range(reader.float("min", 0f), reader.float("max", 0f))
                 reader.has("value") -> reader.scalar("value", ScalarDef.Constant(0f))
@@ -244,7 +248,7 @@ object VfxJson {
         } else {
             emptyList()
         }
-        val emitters = if (nodes.isEmpty()) reader.objects("emitters").map { parseEmitter(it) } else collected
+        val emitters = attachLegacyEvents(reader, if (nodes.isEmpty()) reader.objects("emitters").map { parseEmitter(it) } else collected)
         val drawable = VfxObjects.flatten(nodes).any { it.kind != VfxObjectKind.EMITTER && it.kind != VfxObjectKind.GROUP }
         if (emitters.isEmpty() && !drawable) {
             reader.fail(if (nodes.isEmpty()) "emitters" else "nodes", "an effect needs at least one emitter or a drawable node")
@@ -262,7 +266,6 @@ object VfxJson {
             id = id,
             parameters = params,
             emitters = emitters,
-            events = reader.objects("events").map { parseEvent(it) },
             cullDistance = cull?.float("distance", 96f) ?: 96f,
             lod = lod,
             priority = reader.enum("priority", VfxPriority.NORMAL),
@@ -291,6 +294,8 @@ object VfxJson {
             path = path,
             enabled = reader.bool("enabled", true),
             transform = reader.obj("transform")?.let { parseTransform(it) } ?: TransformDef.IDENTITY,
+            timeScale = reader.scalarOrNull("time_scale"),
+            timeAlpha = reader.scalarOrNull("time_alpha"),
             emitterIndex = emitterIndex,
             children = children,
             source = reader.obj,
@@ -362,26 +367,44 @@ object VfxJson {
             SpawnDef(
                 rate = spawn.scalarOrNull("rate"),
                 bursts = spawn.objects("bursts").map {
-                    BurstDef(it.float("time", 0f), it.scalar("count", ScalarDef.Constant(10f)), it.int("cycles", 1), it.float("interval", 0f))
+                    BurstDef(
+                        it.float("time", 0f), it.scalar("count", ScalarDef.Constant(10f)), it.int("cycles", 1), it.float("interval", 0f),
+                        it.float("chance", 1f).coerceIn(0f, 1f),
+                    )
                 } + (spawn.scalarOrNull("burst")?.let { listOf(BurstDef(0f, it)) } ?: emptyList()),
+                rateOverDistance = spawn.scalarOrNull("rate_over_distance"),
+                self = spawn.bool("self", false),
             )
         } ?: SpawnDef()
         val shape = reader.obj("shape")?.let { parseShape(it) } ?: ShapeDef()
         val init = reader.obj("init")?.let { parseInit(it) } ?: InitDef()
-        val modules = reader.objects("modules").map { module ->
+        val subEmitters = ArrayList<SubEmitterDef>()
+        val modules = reader.objects("modules").filter { it.bool("enabled", true) }.mapNotNull { module ->
             val type = module.stringOrNull("type") ?: module.fail("type", "a module needs a type")
+            if (type == LEGACY_SUB_EMITTER) {
+                subEmitters += legacySubEmitter(module)
+                return@mapNotNull null
+            }
             val kind = VfxModules.get(type) ?: module.fail("type", "unknown module '$type', known: ${VfxModules.names().joinToString()}")
             kind.parse(module)
         }
+        subEmitters += reader.objects("sub_emitters").map { parseSubEmitter(it) }
+        val delayRange = delayOf(reader)
         val rendererReader = reader.obj("renderer") ?: reader.fail("renderer", "every emitter needs a renderer")
         val rendererType = rendererReader.string("type", "sprite")
         val rendererKind = VfxRenderers.get(rendererType) ?: rendererReader.fail("type", "unknown renderer '$rendererType', known: ${VfxRenderers.names().joinToString()}")
         return EmitterDef(
             name = name,
             enabled = reader.bool("enabled", true),
-            delay = reader.float("delay", 0f),
+            delay = delayRange.first,
+            delayMax = delayRange.second,
             duration = reader.float("duration", 1f),
             loop = reader.bool("loop", false),
+            loopCount = reader.int("loop_count", 0).coerceAtLeast(0),
+            loopDelay = reader.scalarOrNull("loop_delay"),
+            prewarm = reader.float("prewarm", 0f).coerceIn(0f, MAX_PREWARM),
+            onStop = reader.enum("on_stop", StopMode.FINISH),
+            subEmitters = subEmitters,
             max = reader.int("max", 500),
             space = reader.enum("space", SimulationSpace.WORLD),
             spawn = spawn,
@@ -443,19 +466,99 @@ object VfxJson {
         )
     }
 
-    private fun parseEvent(reader: VfxReader): EventDef {
-        val effect = reader.stringOrNull("effect")?.let { ResourceLocation.tryParse(it) ?: reader.fail("effect", "bad id '$it'") }
-        val emitter = reader.stringOrNull("spawn")
-        if (effect == null && emitter == null) reader.fail(null, "an event needs \"spawn\" (emitter name) or \"effect\" (effect id)")
-        return EventDef(
-            on = reader.enum("on", EventTrigger.DEATH),
-            source = reader.stringOrNull("emitter") ?: reader.fail("emitter", "an event needs the source emitter name"),
+    const val LEGACY_SUB_EMITTER = "sub_emitter"
+    const val MAX_PREWARM = 5f
+    const val MAX_RULE_LIMIT = 4096
+
+    private fun delayOf(reader: VfxReader): Pair<Float, Float> {
+        val raw = reader.obj.get("delay")
+        if (raw is JsonArray) {
+            if (raw.size() != 2 || !raw.all { it is JsonPrimitive && it.isNumber }) reader.fail("delay", "a delay range must be [min, max]")
+            val a = raw[0].asFloat.coerceAtLeast(0f)
+            val b = raw[1].asFloat.coerceAtLeast(0f)
+            return minOf(a, b) to maxOf(a, b)
+        }
+        val value = reader.float("delay", 0f).coerceAtLeast(0f)
+        return value to value
+    }
+
+    private fun parseSubEmitter(reader: VfxReader): SubEmitterDef {
+        val on = SubTrigger.of(reader.stringOrNull("on"))
+            ?: reader.fail("on", "unknown trigger '${reader.stringOrNull("on")}', expected ${SubTrigger.entries.joinToString { it.id }}")
+        val effect = reader.stringOrNull("effect")?.takeIf { it.isNotBlank() }?.let { ResourceLocation.tryParse(it) ?: reader.fail("effect", "bad id '$it'") }
+        val emitter = reader.stringOrNull("emitter")?.takeIf { it.isNotBlank() }
+        val enabled = reader.bool("enabled", true)
+        if (enabled && effect == null && emitter == null) reader.fail(null, "a sub emitter needs a target emitter")
+        val inherit = reader.obj("inherit")?.let {
+            SubInheritDef(
+                velocity = it.float("velocity", 0f).coerceIn(-4f, 4f),
+                color = it.float("color", 0f).coerceIn(0f, 1f),
+                size = it.float("size", 0f).coerceIn(0f, 1f),
+                alpha = it.float("alpha", 0f).coerceIn(0f, 1f),
+                rotation = it.float("rotation", 0f).coerceIn(0f, 1f),
+                lifetime = it.float("lifetime", 0f).coerceIn(0f, 1f),
+            )
+        } ?: SubInheritDef()
+        return SubEmitterDef(
+            on = on,
             emitter = emitter,
             effect = effect,
-            chance = reader.float("chance", 1f),
             count = reader.scalar("count", ScalarDef.Constant(1f)),
-            inheritVelocity = reader.float("inherit_velocity", 0f),
-            limitPerStep = reader.int("limit", 64),
+            chance = reader.float("chance", 1f).coerceIn(0f, 1f),
+            limit = reader.int("limit", MAX_RULE_LIMIT).coerceIn(1, MAX_RULE_LIMIT),
+            maxPerParent = reader.int("max_per_step", 64).coerceIn(1, 256),
+            spacing = reader.float("spacing", 0f).coerceAtLeast(0f),
+            orient = SubOrient.of(reader.stringOrNull("orient")),
+            inherit = inherit,
+            enabled = enabled,
         )
+    }
+
+    private fun legacySubEmitter(reader: VfxReader): List<SubEmitterDef> {
+        val target = reader.stringOrNull("emitter") ?: reader.fail("emitter", "a sub emitter needs the name of the target emitter")
+        val inherit = SubInheritDef(velocity = reader.float("inherit", 0f))
+        val rate = reader.scalar("rate", ScalarDef.Constant(0f))
+        val out = ArrayList<SubEmitterDef>()
+        val burst = reader.int("burst", 0)
+        if (burst > 0) out += SubEmitterDef(SubTrigger.BIRTH, target, count = ScalarDef.Constant(burst.toFloat()), inherit = inherit)
+        if (rate != ScalarDef.Constant(0f)) {
+            out += SubEmitterDef(
+                SubTrigger.OVER_TIME, target, count = rate,
+                maxPerParent = reader.int("max_per_step", 4).coerceIn(1, 64),
+                spacing = reader.float("spacing", 0f).coerceAtLeast(0f),
+                inherit = inherit,
+            )
+        }
+        return out
+    }
+
+    private fun attachLegacyEvents(reader: VfxReader, emitters: List<EmitterDef>): List<EmitterDef> {
+        val events = reader.objects("events")
+        if (events.isEmpty()) return emitters
+        val extra = HashMap<String, MutableList<SubEmitterDef>>()
+        for (event in events) {
+            val source = event.stringOrNull("emitter") ?: event.fail("emitter", "an event needs the source emitter name")
+            if (emitters.none { it.name == source }) event.fail("emitter", "no emitter named '$source'")
+            val effect = event.stringOrNull("effect")?.let { ResourceLocation.tryParse(it) ?: event.fail("effect", "bad id '$it'") }
+            val target = event.stringOrNull("spawn")
+            if (effect == null && target == null) event.fail(null, "an event needs \"spawn\" (emitter name) or \"effect\" (effect id)")
+            if (target != null && emitters.none { it.name == target }) event.fail("spawn", "no emitter named '$target'")
+            val on = when (event.string("on", "death").lowercase(Locale.ROOT)) {
+                "spawn", "birth" -> SubTrigger.BIRTH
+                "collide", "collision" -> SubTrigger.COLLISION
+                "death" -> SubTrigger.DEATH
+                else -> event.fail("on", "unknown value '${event.string("on", "")}', expected spawn, death or collide")
+            }
+            extra.getOrPut(source) { ArrayList() } += SubEmitterDef(
+                on = on,
+                emitter = target,
+                effect = effect,
+                count = event.scalar("count", ScalarDef.Constant(1f)),
+                chance = event.float("chance", 1f).coerceIn(0f, 1f),
+                limit = event.int("limit", 64).coerceAtLeast(1),
+                inherit = SubInheritDef(velocity = event.float("inherit_velocity", 0f)),
+            )
+        }
+        return emitters.map { emitter -> extra[emitter.name]?.let { emitter.copy(subEmitters = emitter.subEmitters + it) } ?: emitter }
     }
 }

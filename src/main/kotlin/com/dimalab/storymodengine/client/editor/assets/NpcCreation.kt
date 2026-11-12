@@ -16,10 +16,10 @@ import com.google.gson.JsonPrimitive
 import net.minecraft.resources.ResourceLocation
 
 enum class NpcPreset(val title: String, val icon: String, val hint: String) {
-    EMPTY("Пустой", "npc", "стоит, смотрит на игрока"),
-    VILLAGER("Житель", "npc", "гуляет у дома, мирный"),
-    GUARD("Стражник", "npc", "патруль, бьёт монстров"),
-    TRADER("Торговец", "npc", "стоит, ПКМ — магазин"),
+    EMPTY("Пустой", "npc", "просто стоит — всё настроите сами"),
+    VILLAGER("Житель", "npc", "гуляет у дома, смотрит на игрока; что говорит — решите в «Взаимодействиях»"),
+    GUARD("Стражник", "npc", "в броне, ходит по маршруту, бьёт монстров"),
+    TRADER("Торговец", "npc", "стоит на месте, неуязвим, по ПКМ открывает магазин"),
 }
 
 object NpcCreation {
@@ -66,7 +66,7 @@ object NpcCreation {
             NpcPreset.VILLAGER -> {
                 put("behavior.wander.radius", JsonPrimitive(12))
                 put("behavior.wander.speed", JsonPrimitive(0.8))
-                put("interaction.onInteract.type", JsonPrimitive("script"))
+                put("behavior.lookAtPlayer.enabled", JsonPrimitive(true))
             }
             NpcPreset.GUARD -> {
                 put("stats.health", JsonPrimitive(40))

@@ -11,7 +11,7 @@ import kotlin.math.sqrt
 
 class VfxSprite(val page: Int, val u0: Float, val v0: Float, val u1: Float, val v1: Float)
 
-class VfxAtlasPage(val location: ResourceLocation, val linear: Boolean, val width: Int, val height: Int)
+class VfxAtlasPage(val location: ResourceLocation, val linear: Boolean, val width: Int, val height: Int, val premultiplied: ResourceLocation = location)
 
 data class TextureRequest(val texture: ResourceLocation, val linear: Boolean)
 
@@ -83,11 +83,16 @@ object VfxAtlas {
                 val current = page ?: return
                 val index = newPages.size
                 val location = ResourceLocation(StoryModEngine.MODID, "vfx_atlas/${if (linear) "linear" else "nearest"}_$index")
+                val premultipliedLocation = ResourceLocation(StoryModEngine.MODID, "vfx_atlas/${if (linear) "linear" else "nearest"}_${index}_pm")
+                val premultiplied = DynamicTexture(premultiply(current))
+                premultiplied.setFilter(linear, false)
+                Minecraft.getInstance().textureManager.register(premultipliedLocation, premultiplied)
                 val texture = DynamicTexture(current)
                 texture.setFilter(linear, false)
                 Minecraft.getInstance().textureManager.register(location, texture)
-                newPages += VfxAtlasPage(location, linear, current.width, current.height)
+                newPages += VfxAtlasPage(location, linear, current.width, current.height, premultipliedLocation)
                 newTextures += texture
+                newTextures += premultiplied
                 page = null
             }
             for ((request, image) in images) {
@@ -152,6 +157,28 @@ object VfxAtlas {
         }
     }
 
+    const val PREMULTIPLIED_FLOOR = 34
+
+    fun premultiplyPixel(abgr: Int): Int {
+        val a = abgr ushr 24
+        if (a < 2) return 0
+        val floor = maxOf(a, PREMULTIPLIED_FLOOR)
+        val c0 = ((abgr and 0xFF) * a + floor / 2) / floor
+        val c1 = (((abgr ushr 8) and 0xFF) * a + floor / 2) / floor
+        val c2 = (((abgr ushr 16) and 0xFF) * a + floor / 2) / floor
+        return (floor shl 24) or (c2.coerceAtMost(255) shl 16) or (c1.coerceAtMost(255) shl 8) or c0.coerceAtMost(255)
+    }
+
+    private fun premultiply(source: NativeImage): NativeImage {
+        val image = NativeImage(source.width, source.height, true)
+        for (y in 0 until source.height) {
+            for (x in 0 until source.width) {
+                image.setPixelRGBA(x, y, premultiplyPixel(source.getPixelRGBA(x, y)))
+            }
+        }
+        return image
+    }
+
     private fun softCircle(size: Int): NativeImage {
         val image = NativeImage(size, size, true)
         val half = size / 2f
@@ -170,7 +197,10 @@ object VfxAtlas {
 
     fun release() {
         val manager = Minecraft.getInstance().textureManager
-        for (page in pages) manager.release(page.location)
+        for (page in pages) {
+            manager.release(page.location)
+            if (page.premultiplied != page.location) manager.release(page.premultiplied)
+        }
         textures = emptyList()
         pages = emptyList()
         sprites = emptyMap()

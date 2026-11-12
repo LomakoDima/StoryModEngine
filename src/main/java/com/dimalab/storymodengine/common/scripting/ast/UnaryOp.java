@@ -1,5 +1,5 @@
 package com.dimalab.storymodengine.common.scripting.ast;
 
 public enum UnaryOp {
-    NOT
+    NOT, NEG
 }
