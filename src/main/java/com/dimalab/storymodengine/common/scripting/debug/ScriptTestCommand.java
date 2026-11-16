@@ -7,6 +7,7 @@ import com.dimalab.storymodengine.common.dialogue.DialogueSystem;
 import com.dimalab.storymodengine.common.dialogue.registry.DialogueRegistry;
 import com.dimalab.storymodengine.common.entity.npc.NpcDefinition;
 import com.dimalab.storymodengine.common.entity.npc.NpcDefinitionRegistry;
+import com.dimalab.storymodengine.common.entity.npc.template.NpcLogicRegistry;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.quest.QuestRegistry;
 import com.dimalab.storymodengine.common.quest.QuestSystem;
@@ -113,7 +114,10 @@ public final class ScriptTestCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("script")
                         .then(Commands.literal("test").executes(ScriptTestCommand::run))));
     }
@@ -180,9 +184,17 @@ public final class ScriptTestCommand {
                 }
                 """);
 
-        checkDiagnosticCode(failures, "duplicate dialogue id", "SME201", """
+        checkDiagnosticCode(failures, "duplicate dialogue id in one file", "SME200", """
                 story t_dup_a { dialogue guard_intro { Guard: "hi" end } }
                 story t_dup_b { dialogue guard_intro { Guard: "hi" end } }
+                """);
+
+        checkFilesDiagnosticCode(failures, "duplicate dialogue id across files", "SME201",
+                """
+                story t_dup_file_a { dialogue shared_intro { Guard: "hi" end } }
+                """,
+                """
+                story t_dup_file_b { dialogue shared_intro { Guard: "hi" end } }
                 """);
 
         checkDiagnosticCode(failures, "undefined variable read", "SME203", """
@@ -214,57 +226,90 @@ public final class ScriptTestCommand {
     }
 
     private static void testNpcDeclarationCompiles(List<String> failures) {
-        String source = """
+        CompileCheckResult current = compileAndRegister("npc-selftest", """
                 story t_npc_selftest {
                     npc "SelfTestNpc" {
+                        on interact { }
+                        on hit { wait 1 }
+                        on near 4 { wait 1 }
+                    }
+                }
+                """);
+        if (current == null) {
+            failures.add("npc declaration: lex/parse/validation reported errors");
+            return;
+        }
+        NpcLogicRegistry.Logic logic = NpcLogicRegistry.get("SelfTestNpc");
+        if (logic == null) {
+            failures.add("npc declaration: on-handlers were not registered in NpcLogicRegistry");
+            return;
+        }
+        if (!logic.events().containsKey(NpcLogicRegistry.INTERACT)) {
+            failures.add("npc declaration: a declared 'on interact { }' (even empty) should register a Flow id");
+        }
+        if (!logic.events().containsKey(NpcLogicRegistry.HIT)) {
+            failures.add("npc declaration: 'on hit' was not registered");
+        }
+        if (!logic.events().containsKey(NpcLogicRegistry.NEAR) || logic.nearRadius() != 4.0) {
+            failures.add("npc declaration: 'on near 4' was not registered with radius 4, got " + logic.nearRadius());
+        }
+
+        CompileCheckResult legacy = compileAndRegister("npc-legacy-selftest", """
+                story t_npc_legacy_selftest {
+                    npc "SelfTestLegacyNpc" {
                         model "storymodengine/models/player_model"
                         behavior stationary
                         pos 1.0 -2.5 3.0
-                        onInteract { }
+                        onInteract { wait 1 }
                     }
                 }
-                """;
-        LexResult lex = SmeLexer.lex("npc-selftest", source);
-        ParseResult parsed = SmeParser.parse("npc-selftest", lex.tokens());
-        if (!lex.diagnostics().isEmpty() || !parsed.diagnostics().isEmpty()) {
-            failures.add("npc declaration: unexpected lex/parse diagnostics — " + lex.diagnostics() + parsed.diagnostics());
+                """);
+        if (legacy == null) {
+            failures.add("legacy npc declaration: old syntax must still compile without errors");
             return;
         }
-        if (parsed.stories().size() != 1 || parsed.stories().get(0).declarations().size() != 1) {
-            failures.add("npc declaration: expected exactly one story with one declaration");
-            return;
+        if (legacy.diagnostics().stream().noneMatch(d -> d.code().equals("SME600"))) {
+            failures.add("legacy npc declaration: expected the SME600 'old form' warning");
         }
-        SmeNode decl = parsed.stories().get(0).declarations().get(0);
-        if (!(decl instanceof NpcDeclNode npcDecl)) {
-            failures.add("npc declaration: expected an NpcDeclNode, got " + decl.getClass());
-            return;
-        }
-        if (!"SelfTestNpc".equals(npcDecl.name()) || !"storymodengine/models/player_model".equals(npcDecl.model())
+        SmeNode decl = legacy.stories().get(0).declarations().get(0);
+        if (!(decl instanceof NpcDeclNode npcDecl) || !"storymodengine/models/player_model".equals(npcDecl.model())
                 || npcDecl.x() != 1.0 || npcDecl.y() != -2.5 || npcDecl.z() != 3.0) {
-            failures.add("npc declaration: fields did not parse correctly — " + npcDecl);
+            failures.add("legacy npc declaration: fields did not parse correctly — " + decl);
             return;
         }
-
-        SmeSourceRegistry.claimAll("npc-selftest", parsed.stories().get(0));
-        for (StoryValidationResult result : SmeValidator.validate("npc-selftest", parsed.stories())) {
-            if (result.hasErrors()) {
-                failures.add("npc declaration: validation reported errors — " + result.diagnostics());
-                return;
-            }
-            SmeCompiler.compile("npc-selftest", result.story(), result.varTypes());
-        }
-
-        NpcDefinition definition = NpcDefinitionRegistry.get("SelfTestNpc");
+        NpcDefinition definition = NpcDefinitionRegistry.get("SelfTestLegacyNpc");
         if (definition == null) {
-            failures.add("npc declaration: NpcDefinition was not registered under its name");
+            failures.add("legacy npc declaration: NpcDefinition was not registered under its name");
             return;
         }
         if (definition.behavior() != NpcBehavior.STATIONARY) {
-            failures.add("npc declaration: expected STATIONARY behavior, got " + definition.behavior());
+            failures.add("legacy npc declaration: expected STATIONARY behavior, got " + definition.behavior());
         }
         if (definition.onInteractFlowId() == null) {
-            failures.add("npc declaration: a declared onInteract {} (even empty) should still register a Flow id");
+            failures.add("legacy npc declaration: onInteract with a body should register a Flow id");
         }
+    }
+
+    private static CompileCheckResult compileAndRegister(String label, String source) {
+        SmeSourceRegistry.reset();
+        LexResult lex = SmeLexer.lex(label, source);
+        ParseResult parsed = SmeParser.parse(label, lex.tokens());
+        List<SmeDiagnostic> all = new ArrayList<>(lex.diagnostics());
+        all.addAll(parsed.diagnostics());
+        if (all.stream().anyMatch(d -> d.severity() == Severity.ERROR) || parsed.stories().isEmpty()) {
+            return null;
+        }
+        for (var story : parsed.stories()) {
+            SmeSourceRegistry.claimAll(label, story);
+        }
+        for (StoryValidationResult result : SmeValidator.validate(label, parsed.stories())) {
+            all.addAll(result.diagnostics());
+            if (result.hasErrors()) {
+                return null;
+            }
+            SmeCompiler.compile(label, result.story(), result.varTypes());
+        }
+        return new CompileCheckResult(parsed.stories(), all);
     }
 
     private static void checkValid(List<String> failures, String label, String source) {
@@ -306,7 +351,23 @@ public final class ScriptTestCommand {
     private record CompileCheckResult(List<com.dimalab.storymodengine.common.scripting.ast.StoryNode> stories, List<SmeDiagnostic> diagnostics) {
     }
 
+    private static void checkFilesDiagnosticCode(List<String> failures, String label, String expectedCode, String... sources) {
+        SmeSourceRegistry.reset();
+        List<SmeDiagnostic> all = new ArrayList<>();
+        for (int i = 0; i < sources.length; i++) {
+            all.addAll(compileFile(label + "#" + (i + 1), sources[i]).diagnostics());
+        }
+        if (all.stream().noneMatch(d -> d.code().equals(expectedCode))) {
+            failures.add(label + ": expected diagnostic " + expectedCode + ", got " + all);
+        }
+    }
+
     private static CompileCheckResult compileString(String label, String source) {
+        SmeSourceRegistry.reset();
+        return compileFile(label, source);
+    }
+
+    private static CompileCheckResult compileFile(String label, String source) {
         LexResult lex = SmeLexer.lex(label, source);
         ParseResult parsed = SmeParser.parse(label, lex.tokens());
         List<SmeDiagnostic> all = new ArrayList<>(lex.diagnostics());

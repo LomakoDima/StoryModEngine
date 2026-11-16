@@ -28,13 +28,13 @@ public final class Action extends Node {
             success = Boolean.TRUE.equals(action.apply(context));
         } catch (Exception e) {
             EngineLog.channel("Flow").error("Action threw, treating as failure: {}", e.toString());
-            fail();
+            fail("threw " + e);
             return;
         }
         if (success) {
             complete();
         } else {
-            fail();
+            fail("the action reported failure");
         }
     }
 }

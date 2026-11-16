@@ -70,8 +70,8 @@ public final class StoryCommandDiscovery {
         }
         for (int i = 1; i < params.length; i++) {
             Class<?> p = params[i];
-            if (p != String.class && p != int.class && p != double.class && p != boolean.class && p != long.class) {
-                warn(owner, method, "parameter " + i + " (" + p.getSimpleName() + ") must be String/int/double/boolean/long");
+            if (p != String.class && p != int.class && p != double.class && p != float.class && p != boolean.class && p != long.class) {
+                warn(owner, method, "parameter " + i + " (" + p.getSimpleName() + ") must be String/int/double/float/boolean/long");
                 return false;
             }
         }

@@ -73,7 +73,7 @@ abstract class AssetDocument(val entry: AssetEntry) {
             read()
         } catch (e: Exception) {
             error = e.message ?: e.toString()
-            EngineLog.channel("Editor").warn("Не удалось открыть {}: {}", entry.id, e.toString())
+            EngineLog.channel("Editor").warn("Could not open {}: {}", entry.id, e.toString())
         }
         dirty = startsDirty
         revision++
@@ -95,7 +95,7 @@ abstract class AssetDocument(val entry: AssetEntry) {
             dirty = false
             revision++
             com.dimalab.storymodengine.common.runtime.SmeLiveSession.release(entry.id)
-            EngineLog.channel("Editor").success("Сохранено: {} → «{}»", entry.id, ProjectPack.NAME)
+            EngineLog.channel("Editor").success("Saved: {} -> '{}'", entry.id, ProjectPack.NAME)
             com.dimalab.storymodengine.client.editor.ui.EditorNotifications.success("Сохранено", "$title → ${ProjectPack.NAME}")
             if (reloadOnSave) {
                 val file = if (packType == net.minecraft.server.packs.PackType.SERVER_DATA) {
@@ -109,7 +109,7 @@ abstract class AssetDocument(val entry: AssetEntry) {
             }
         } catch (e: Exception) {
             saving = false
-            EngineLog.channel("Editor").error("Не удалось сохранить ${entry.id}", e)
+            EngineLog.channel("Editor").error("Could not save ${entry.id}", e)
             com.dimalab.storymodengine.client.editor.ui.EditorNotifications.error("Не удалось сохранить", e.message ?: entry.id.toString())
         }
     }
@@ -138,7 +138,7 @@ object AssetDocuments {
 
     fun supports(entry: AssetEntry): Boolean = when (entry.kind) {
         AssetKind.OTHER -> entry.id.path.substringAfterLast('.') in TextDocument.EXTENSIONS
-        AssetKind.PREFAB -> false
+        AssetKind.PREFAB, AssetKind.STRUCTURE, AssetKind.FEATURE, AssetKind.WORLD_STRUCTURE -> false
         else -> true
     }
 

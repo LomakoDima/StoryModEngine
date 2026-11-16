@@ -147,7 +147,10 @@ private fun TopBar(screen: UiDesignerScreen) {
                 Text("UI", modifier = Modifier.textWrap(false).fontStyle(bold = true).foreground(0xFFFFFFFF.toInt()))
             }
             Column(modifier = Modifier.gap(1f)) {
-                Text("UI Designer", modifier = Modifier.textWrap(false).fontStyle(bold = true))
+                Row(modifier = Modifier.gap(4f).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                    Text("UI Designer", modifier = Modifier.textWrap(false).fontStyle(bold = true))
+                    com.dimalab.storymodengine.client.ui.ExperimentalBadge(Modifier.shrink(false))
+                }
                 Text(ScreenIds.titleOf(state.targetId) + if (state.dirty) " ●" else "", modifier = Modifier.textWrap(false).textStyle(UiTextRole.CAPTION).foreground(if (state.dirty) 0xFFF0B84A.toInt() else colors.textMuted))
             }
         }

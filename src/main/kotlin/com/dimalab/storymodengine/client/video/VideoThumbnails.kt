@@ -87,7 +87,7 @@ object VideoThumbnails {
                 Files.createDirectories(cached.parent)
                 image.writeToFile(cached)
             } catch (e: Exception) {
-                EngineLog.channel("Video").warn("Миниатюра {} не сохранилась в кэш: {}", source, e.message)
+                EngineLog.channel("Video").warn("Thumbnail {} not saved to cache: {}", source, e.message)
             }
             entry.image = image
         } catch (e: Throwable) {

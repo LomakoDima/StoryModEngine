@@ -19,7 +19,7 @@ public final class ShopCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("shop")
                         .then(Commands.literal("open")
                                 .then(Commands.argument("name", StringArgumentType.word())

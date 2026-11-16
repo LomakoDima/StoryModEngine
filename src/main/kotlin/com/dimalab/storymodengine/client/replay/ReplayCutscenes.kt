@@ -95,7 +95,7 @@ object ReplayCutscenes {
         root.add("takes", takes)
         val file = CutsceneCatalog.fileId(id)
         CutsceneDrafts.put(file, SmeCutscene.wrap(SmeCutscene.MAIN, root))
-        EngineLog.channel("Editor").success("Создана катсцена {} из записи {} (не сохранена)", id, take)
+        EngineLog.channel("Editor").success("Cutscene {} created from recording {} (not saved)", id, take)
         CutsceneEditing.open(CutsceneCatalog.entry(file))
         AssetIndex.invalidate()
     }

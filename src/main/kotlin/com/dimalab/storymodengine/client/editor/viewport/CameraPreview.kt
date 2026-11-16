@@ -108,7 +108,7 @@ object CameraPreview {
             frameReady = true
         } catch (e: Exception) {
             failed = true
-            EngineLog.channel("Editor").error("Предпросмотр камеры отключён: {}", e.toString())
+            EngineLog.channel("Editor").error("Camera preview disabled: {}", e.toString())
         } finally {
             rendering = false
             minecraft.setCameraEntity(previousCamera ?: minecraft.player)

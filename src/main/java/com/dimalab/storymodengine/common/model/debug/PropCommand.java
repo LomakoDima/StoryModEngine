@@ -5,13 +5,9 @@ import com.dimalab.storymodengine.common.entity.ModEntities;
 import com.dimalab.storymodengine.common.entity.custom.ModelEntity;
 import com.dimalab.storymodengine.common.logging.EngineLog;
 import com.dimalab.storymodengine.common.model.ModelDefinition;
-import com.dimalab.storymodengine.common.model.block.ModelBlock;
-import com.dimalab.storymodengine.common.model.block.ModelBlockEntity;
-import com.dimalab.storymodengine.common.model.block.ModelBlocks;
 import com.dimalab.storymodengine.common.model.physics.ModelBounds;
 import com.dimalab.storymodengine.common.model.physics.ModelPhysics;
 import com.dimalab.storymodengine.common.voxel.ShapeDefinition;
-import net.minecraft.core.BlockPos;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -19,7 +15,6 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -36,14 +31,11 @@ public final class PropCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("prop")
                         .then(Commands.literal("spawn")
                                 .then(Commands.argument("name", StringArgumentType.word())
                                         .executes(context -> spawn(context, StringArgumentType.getString(context, "name")))))
-                        .then(Commands.literal("place")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(context -> place(context, StringArgumentType.getString(context, "name")))))
                         .then(Commands.literal("info")
                                 .then(Commands.argument("name", StringArgumentType.word())
                                         .executes(context -> info(context, StringArgumentType.getString(context, "name")))))
@@ -74,32 +66,6 @@ public final class PropCommand {
         ModelBounds bounds = ModelPhysics.bounds(name);
         reply(player, String.format("Spawned '%s' — solid, hitbox %.2f x %.2f blocks. Walk into it.",
                 name, Math.max(bounds.sizeX(), bounds.sizeZ()), bounds.sizeY()));
-        return 1;
-    }
-
-    private static int place(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayerOrException();
-        ServerLevel level = player.serverLevel();
-
-        if (ModelPhysics.resolve(name) == null) {
-            reply(player, "No model named '" + name + "'.");
-            return 0;
-        }
-
-        BlockPos pos = BlockPos.containing(player.position().add(player.getLookAngle().multiply(3, 0, 3)));
-        while (pos.getY() > level.getMinBuildHeight() && level.getBlockState(pos.below()).isAir()) {
-            pos = pos.below();
-        }
-
-        level.setBlockAndUpdate(pos, ModelBlocks.MODEL_BLOCK.get().defaultBlockState()
-                .setValue(ModelBlock.FACING, player.getDirection().getOpposite()));
-        if (level.getBlockEntity(pos) instanceof ModelBlockEntity blockEntity) {
-            blockEntity.setModelName(name);
-        }
-
-        ShapeDefinition shape = ModelPhysics.blockShape(name);
-        reply(player, String.format("Placed '%s' at %s — shaped collision, %d box(es). Try walking into it.",
-                name, pos.toShortString(), shape.boxes().size()));
         return 1;
     }
 

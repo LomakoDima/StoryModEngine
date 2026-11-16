@@ -34,7 +34,7 @@ object EditorWorldOps {
 
     private fun requireEdit(action: String): Boolean {
         if (canEdit()) return true
-        EngineLog.channel("Editor").warn("Нужны права оператора, чтобы {}", action)
+        EngineLog.channel("Editor").warn("Operator permission required to {}", action)
         return false
     }
 
@@ -52,7 +52,7 @@ object EditorWorldOps {
 
     @JvmStatic
     fun onSpawned(entityId: Int, uuid: UUID, model: String, select: Boolean) {
-        EngineLog.channel("Editor").success("Размещено: «{}»", model)
+        EngineLog.channel("Editor").success("Placed: '{}'", model)
         EditorHistory.push(ExistenceCommand("Размещение: $model", listOf(uuid), existsAfter = true))
         if (select) {
             EditorSelection.entityId = entityId

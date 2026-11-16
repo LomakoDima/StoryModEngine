@@ -56,6 +56,6 @@ object VfxIrisAlphaTest {
 
     private fun disable(error: Throwable) {
         enabled = false
-        EngineLog.channel("Vfx").warn("Порог альфа-теста шейдерпака недоступен ({}), частицы рисуются с порогом шейдерпака", error.toString())
+        EngineLog.channel("Vfx").warn("Shader pack alpha test threshold unavailable ({}), particles use the shader pack threshold", error.toString())
     }
 }

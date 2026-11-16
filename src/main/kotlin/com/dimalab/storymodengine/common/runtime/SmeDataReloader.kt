@@ -97,9 +97,9 @@ object SmeDataReloader {
         val millis = (System.nanoTime() - started) / 1_000_000.0
         val title = groups.joinToString { it.title }
         if (error == null) {
-            EngineLog.channel("Runtime").info("Частичная перезагрузка данных ({}) за {} мс", title, "%.0f".format(millis))
+            EngineLog.channel("Runtime").info("Partial data reload ({}) in {} ms", title, "%.0f".format(millis))
         } else {
-            EngineLog.channel("Runtime").error("Частичная перезагрузка данных ($title) не удалась", error)
+            EngineLog.channel("Runtime").error("Partial data reload ($title) failed", error)
         }
         SmeRuntimeJournal.record(
             SmeJournalEntry(

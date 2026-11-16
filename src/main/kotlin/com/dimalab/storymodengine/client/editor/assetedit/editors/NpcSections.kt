@@ -553,6 +553,10 @@ private fun ClickCard(document: NpcDocument, host: NpcLogicHost, key: String, ev
         if (type == "none" && shift && handlers.none { it.event() == "shift_interact" }) {
             Caption("Без своего обработчика Shift + ПКМ работает как обычный ПКМ.")
         }
+        val silent = if (shift) handlers.none { it.event() == "shift_interact" || it.event() == "interact" } else handlers.none { it.event() == event.key }
+        if (raw == "script" && silent) {
+            Caption("Здесь указана логика .sme, но обработчика ${event.keyword} в коде нет — игрок кликнет, и ничего не произойдёт. Нажмите «Написать код» или выберите быстрое действие.", NPC_WARNING)
+        }
         HandlerRow(document, host, event, handlers, suppressed = type != "none")
     }
 }

@@ -46,7 +46,7 @@ public final class PostFxShaders {
                 event.registerShader(shader, loaded -> LOADED.put(key, loaded));
             } catch (Exception e) {
                 com.dimalab.storymodengine.common.logging.EngineLog.channel("PostFx")
-                        .error("Шейдер " + id + " не загрузился, эффект будет недоступен", e);
+                        .error("Shader " + id + " failed to load, the effect will be unavailable", e);
             }
         }
     }

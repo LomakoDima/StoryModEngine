@@ -73,7 +73,7 @@ private abstract class FfmpegReaderThread(name: String) : Thread(name) {
         closed = true
         LockSupport.unpark(this)
         join(2000)
-        if (isAlive) EngineLog.channel("Video").warn("Поток {} не завершился за 2 с", name)
+        if (isAlive) EngineLog.channel("Video").warn("Thread {} did not finish within 2 s", name)
     }
 
     final override fun run() {
@@ -81,7 +81,7 @@ private abstract class FfmpegReaderThread(name: String) : Thread(name) {
             body()
         } catch (e: Throwable) {
             failureText = e.message ?: e.toString()
-            EngineLog.channel("Video").error("Ошибка в потоке {}: {}", name, failureText, e)
+            EngineLog.channel("Video").error("Error in thread {}: {}", name, failureText, e)
         } finally {
             cleanup()
         }

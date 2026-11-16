@@ -11,6 +11,7 @@ public final class TaskAction extends Node {
 
     private final Supplier<Task> factory;
     private Task task;
+    private Exception failure;
 
     public TaskAction(Supplier<Task> factory) {
         this.factory = factory;
@@ -39,6 +40,7 @@ public final class TaskAction extends Node {
             return task.tick(context);
         } catch (Exception e) {
             EngineLog.channel("Flow").error("Task threw, treating as failure: {}", e.toString());
+            failure = e;
             return Result.FAILURE;
         }
     }
@@ -46,7 +48,8 @@ public final class TaskAction extends Node {
     private void applyResult(Result result) {
         switch (result) {
             case SUCCESS -> complete();
-            case FAILURE, CANCELLED -> fail();
+            case FAILURE -> fail(failure == null ? "task failed" : "task threw " + failure);
+            case CANCELLED -> fail("task was cancelled");
             case RUNNING -> {
             }
         }

@@ -85,7 +85,7 @@ fun ConsoleCommandBar() {
         EngineLog.channel("Console").info("> /{}", command)
         val connection = Minecraft.getInstance().player?.connection
         if (connection == null) {
-            EngineLog.channel("Console").warn("Нет подключения к миру — команду выполнить нельзя")
+            EngineLog.channel("Console").warn("Not connected to a world - cannot run the command")
             return
         }
         connection.sendCommand(command)

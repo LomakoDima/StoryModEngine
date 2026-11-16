@@ -119,7 +119,7 @@ object VfxRegistry : SimpleJsonResourceReloadListener(Gson(), "sme_vfx") {
         failures = nextFailures
         rebuildAtlas(Minecraft.getInstance().resourceManager)
         val swapped = com.dimalab.storymodengine.client.vfx.sim.VfxSimulator.rebind(definition.id, effect)
-        if (swapped > 0) EngineLog.channel("Vfx").info("VFX {}: {} живых эффектов переключены на новую версию", definition.id, swapped)
+        if (swapped > 0) EngineLog.channel("Vfx").info("VFX {}: {} live effects switched to the new version", definition.id, swapped)
         return null
     }
 

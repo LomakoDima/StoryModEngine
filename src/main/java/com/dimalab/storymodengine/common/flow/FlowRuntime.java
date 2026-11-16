@@ -56,6 +56,10 @@ public final class FlowRuntime {
         return root.state();
     }
 
+    public String failureDescription() {
+        return root.describeFailure();
+    }
+
     public void tick() {
         root.tick(context);
     }

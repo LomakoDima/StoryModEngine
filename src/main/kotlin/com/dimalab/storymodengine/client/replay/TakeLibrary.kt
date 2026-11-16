@@ -38,7 +38,7 @@ object TakeLibrary {
     fun load(id: ResourceLocation): CompletableFuture<TakeModel> = loads.computeIfAbsent(id) {
         CompletableFuture.supplyAsync({ SmeReplay.decode(read(id)) }, executor).whenComplete { _, error ->
             if (error != null) {
-                EngineLog.channel("Replay").warn("Дубль {} не читается: {}", id, (error.cause ?: error).message)
+                EngineLog.channel("Replay").warn("Take {} unreadable: {}", id, (error.cause ?: error).message)
                 loads.remove(id)
             }
         }

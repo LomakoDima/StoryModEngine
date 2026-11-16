@@ -26,7 +26,7 @@ public final class EntityBehaviorCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("entity")
                         .then(Commands.literal("follow")
                                 .then(Commands.argument("target", EntityArgument.entity())

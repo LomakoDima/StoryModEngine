@@ -39,7 +39,7 @@ public record ItemDefinitionsPacket(byte[] json) implements ClientboundPacket, P
                 if (id != null) definitions.add(ItemDefinition.parse(id, entry));
             }
         } catch (Exception e) {
-            EngineLog.channel("Items").warn("Определения предметов от сервера не прочитаны: {}", e.toString());
+            EngineLog.channel("Items").warn("Item definitions from the server could not be read: {}", e.toString());
             return;
         }
         ItemDefinitions.replaceAll(definitions);

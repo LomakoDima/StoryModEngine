@@ -42,7 +42,7 @@ public final class VfxParticleShader {
         } catch (IOException e) {
             failed = true;
             com.dimalab.storymodengine.common.logging.EngineLog.channel("Vfx")
-                    .error("Не удалось загрузить шейдер частиц " + LOCATION + ", мягкие края будут выключены", e);
+                    .error("Could not load the particle shader " + LOCATION + ", soft edges will be disabled", e);
         }
     }
 }

@@ -26,7 +26,10 @@ public final class NetworkTestCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("nettest")
                         .then(Commands.literal("broadcast").executes(NetworkTestCommand::broadcast))
                         .then(Commands.literal("sync").executes(NetworkTestCommand::sync))));

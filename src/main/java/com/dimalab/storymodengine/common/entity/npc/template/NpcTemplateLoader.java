@@ -30,11 +30,11 @@ public final class NpcTemplateLoader extends SimpleJsonResourceReloadListener {
             try {
                 loaded.add(NpcTemplate.parse(entry.getKey(), entry.getValue().getAsJsonObject()));
             } catch (Exception e) {
-                EngineLog.channel("Npc").warn("Шаблон NPC {} не разобран: {}", entry.getKey(), e.toString());
+                EngineLog.channel("Npc").warn("NPC template {} could not be parsed: {}", entry.getKey(), e.toString());
             }
         }
         NpcTemplates.replaceAll(loaded);
-        EngineLog.channel("Npc").info("Шаблонов NPC: {}", loaded.size());
+        EngineLog.channel("Npc").info("NPC templates: {}", loaded.size());
         NpcTemplateApplier.refreshAll(null);
         NpcTemplateSync.broadcast();
     }

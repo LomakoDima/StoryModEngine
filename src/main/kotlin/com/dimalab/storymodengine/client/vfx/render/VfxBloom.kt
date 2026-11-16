@@ -40,7 +40,7 @@ object VfxBloom {
             enabled = false
             release()
             com.dimalab.storymodengine.common.logging.EngineLog.channel("Vfx")
-                .error("Проход свечения отключён после ошибки", e)
+                .error("Glow pass disabled after an error", e)
         }
     }
 

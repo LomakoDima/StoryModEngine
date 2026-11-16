@@ -45,7 +45,7 @@ public final class GpuConfig {
             vfx = parse(Vfx.class, root, "vfx", Vfx.AUTO);
             skinning = parse(Skinning.class, root, "skinning", Skinning.AUTO);
         } catch (Exception e) {
-            EngineLog.channel("GPU").warn("gpu.json не разобран, используются значения по умолчанию: {}", e.toString());
+            EngineLog.channel("GPU").warn("gpu.json could not be parsed, using defaults: {}", e.toString());
         }
     }
 
@@ -68,7 +68,7 @@ public final class GpuConfig {
             Files.createDirectories(file.getParent());
             Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(root));
         } catch (Exception e) {
-            EngineLog.channel("GPU").warn("gpu.json не сохранён: {}", e.toString());
+            EngineLog.channel("GPU").warn("gpu.json could not be saved: {}", e.toString());
         }
     }
 
@@ -112,6 +112,6 @@ public final class GpuConfig {
     private static void changed() {
         version++;
         save();
-        EngineLog.channel("GPU").info("Настройки GPU: compute={}, vfx={}, skinning={}", compute, vfx, skinning);
+        EngineLog.channel("GPU").info("GPU settings: compute={}, vfx={}, skinning={}", compute, vfx, skinning);
     }
 }

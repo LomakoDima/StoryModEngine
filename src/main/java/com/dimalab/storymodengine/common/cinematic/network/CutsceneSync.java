@@ -73,7 +73,7 @@ public final class CutsceneSync {
             CutsceneRegistry.register(CutsceneJsonLoader.parse(id, json));
             CutsceneSources.put(id, json);
         } catch (Exception e) {
-            EngineLog.channel("Cinematic").warn("Катсцена {} пришла с сервера, но не разобрана: {}", id, e.toString());
+            EngineLog.channel("Cinematic").warn("Cutscene {} arrived from the server but could not be parsed: {}", id, e.toString());
         }
     }
 
@@ -82,12 +82,12 @@ public final class CutsceneSync {
         try {
             data = pack(json.toString());
         } catch (IOException e) {
-            EngineLog.channel("Cinematic").warn("Катсцена {} не упакована для отправки: {}", id, e.toString());
+            EngineLog.channel("Cinematic").warn("Cutscene {} could not be packed for sending: {}", id, e.toString());
             return;
         }
         if (data.length > SerializerRegistry.MAX_COLLECTION_SIZE) {
             EngineLog.channel("Cinematic").warn(
-                    "Катсцена {} слишком большая для синхронизации ({} байт сжатыми при пределе {}), клиент её не получит",
+                    "Cutscene {} is too large to sync ({} bytes compressed, limit {}); the client will not receive it",
                     id, data.length, SerializerRegistry.MAX_COLLECTION_SIZE);
             return;
         }

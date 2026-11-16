@@ -45,7 +45,7 @@ public final class PolicyNode extends Node {
 
     private void handleFailure(FlowContext context) {
         switch (policy) {
-            case FAIL -> fail();
+            case FAIL -> failFrom(current);
             case IGNORE -> {
                 EngineLog.channel("Flow").debug("PolicyNode: IGNORE — treating failure as success");
                 complete();
@@ -57,7 +57,7 @@ public final class PolicyNode extends Node {
                     startChild(primary, context);
                 } else {
                     EngineLog.channel("Flow").debug("PolicyNode: RETRY exhausted after {} attempt(s)", maxAttempts);
-                    fail();
+                    failFrom(current, "gave up after " + maxAttempts + " attempt(s): ");
                 }
             }
             case FALLBACK -> {
@@ -66,7 +66,7 @@ public final class PolicyNode extends Node {
                     EngineLog.channel("Flow").debug("PolicyNode: FALLBACK — running alternative");
                     startChild(fallback, context);
                 } else {
-                    fail();
+                    failFrom(current, runningFallback ? "fallback failed: " : "");
                 }
             }
         }

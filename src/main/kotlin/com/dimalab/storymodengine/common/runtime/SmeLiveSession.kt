@@ -29,9 +29,9 @@ object SmeLiveSession {
         val owner = claims.remove(id) ?: return
         try {
             owner.restoreFromDisk()
-            EngineLog.channel("Runtime").info("Живые правки {} откачены к файлу", id)
+            EngineLog.channel("Runtime").info("Live edits {} reverted to file", id)
         } catch (e: Exception) {
-            EngineLog.channel("Runtime").error("Не удалось откатить живые правки $id", e)
+            EngineLog.channel("Runtime").error("Could not revert live edits $id", e)
         }
     }
 

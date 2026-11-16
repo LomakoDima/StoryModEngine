@@ -32,16 +32,16 @@ object OggWaveform {
             failed += file
             return null
         }
-        CompletableFuture.runAsync {
+        CompletableFuture.runAsync({
             try {
                 decode(bytes)?.let { cache[file] = it } ?: failed.add(file)
             } catch (e: Throwable) {
                 failed += file
-                EngineLog.channel("Editor").warn("Не удалось декодировать {}: {}", file, e.toString())
+                EngineLog.channel("Editor").warn("Could not decode {}: {}", file, e.toString())
             } finally {
                 pending.remove(file)
             }
-        }
+        }, com.dimalab.storymodengine.client.EditorBackground.EXECUTOR)
         return null
     }
 

@@ -84,6 +84,7 @@ object ScreenLayoutRuntime {
 
     @JvmStatic
     fun dispose(screen: Screen) {
+        if (captured === screen) captured = null
         states.remove(screen)?.dispose()
     }
 
@@ -145,22 +146,53 @@ object ScreenLayoutRuntime {
         }
     }
 
+    private var captured: Screen? = null
+
     private fun input(screen: Screen, block: (UiScreenFrame) -> Boolean): Boolean {
         val frame = states[screen]?.foreground ?: return false
         return UiScale.unscaled { block(frame) }
     }
 
-    @JvmStatic
-    fun mouseClicked(screen: Screen, x: Double, y: Double, button: Int): Boolean = input(screen) { it.mouseClicked(x, y, button) }
+    fun hitsInteractive(screen: Screen, x: Double, y: Double): Boolean {
+        val state = states[screen] ?: return false
+        if (state.foreground == null) return false
+        val layout = state.layout() ?: return false
+        val width = screen.width.toFloat()
+        val height = screen.height.toFloat()
+        return layout.elements.any { element ->
+            if (element.hidden || element.layer != ElementLayer.FOREGROUND || element.action == com.dimalab.storymodengine.client.uidesigner.model.ActionType.NONE) return@any false
+            val left = elementLeft(element, width)
+            val top = elementTop(element, height)
+            x >= left && x <= left + element.width && y >= top && y <= top + element.height
+        }
+    }
 
     @JvmStatic
-    fun mouseReleased(screen: Screen, x: Double, y: Double, button: Int): Boolean = input(screen) { it.mouseReleased(x, y, button) }
+    fun mouseClicked(screen: Screen, x: Double, y: Double, button: Int): Boolean {
+        if (!hitsInteractive(screen, x, y)) return false
+        val consumed = input(screen) { it.mouseClicked(x, y, button) }
+        captured = if (consumed) screen else null
+        return consumed
+    }
 
     @JvmStatic
-    fun mouseDragged(screen: Screen, x: Double, y: Double, button: Int): Boolean = input(screen) { it.mouseDragged(x, y, button) }
+    fun mouseReleased(screen: Screen, x: Double, y: Double, button: Int): Boolean {
+        if (captured !== screen) return false
+        captured = null
+        return input(screen) { it.mouseReleased(x, y, button) }
+    }
 
     @JvmStatic
-    fun mouseScrolled(screen: Screen, x: Double, y: Double, delta: Double): Boolean = input(screen) { it.mouseScrolled(x, y, delta) }
+    fun mouseDragged(screen: Screen, x: Double, y: Double, button: Int): Boolean {
+        if (captured !== screen) return false
+        return input(screen) { it.mouseDragged(x, y, button) }
+    }
+
+    @JvmStatic
+    fun mouseScrolled(screen: Screen, x: Double, y: Double, delta: Double): Boolean {
+        if (!hitsInteractive(screen, x, y)) return false
+        return input(screen) { it.mouseScrolled(x, y, delta) }
+    }
 
     @JvmStatic
     fun refresh(screen: Screen) {

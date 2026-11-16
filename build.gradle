@@ -13,10 +13,6 @@ plugins {
     id 'eclipse'
     id 'idea'
     id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
-    // Kotlin-for-Forge (KFF) only supports legacy Forge (not NeoForge) on its 4.x branch for MC
-    // 1.19.3-1.20.4 — confirmed against thedarkcolour/KotlinForForge's own 4.x README, which pins
-    // Kotlin 1.9.22 "or later" for that branch. Used ONLY for the UI layer (see client/ui/**,
-    // src/main/kotlin/**) — every other subsystem in this mod stays plain Java.
     id 'org.jetbrains.kotlin.jvm' version '1.9.24'
     // Compose Multiplatform's compiler-plugin Gradle plugin — pre-Kotlin-2.0 projects need this
     // (rather than the bundled `kotlin.plugin.compose`, which only exists for Kotlin >= 2.0) to get
@@ -24,21 +20,10 @@ plugins {
     // Kotlin 1.9.24 compiler-plugin pairing; if Gradle reports a Kotlin-version mismatch on first
     // sync, adjust this version to match whatever the error names as the required pairing.
     id 'org.jetbrains.compose' version '1.6.11'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
 }
 
 apply plugin: 'org.spongepowered.mixin'
-
-// Jar-in-Jar: the officially-supported ForgeGradle mechanism for bundling a real library
-// dependency with this mod. A plain `implementation` dependency is NEVER included in the shipped
-// mod jar (unlike a companion mod like kotlinforforge, which players install separately) — without
-// this, compose-runtime and its transitive androidx/kotlinx-coroutines jars would simply be absent
-// for anyone who isn't running this exact dev environment. Also fixes a real dev-time
-// `NoClassDefFoundError: androidx/compose/runtime/internal/ComposableLambdaKt` — confirmed via a
-// standalone `java -cp` reproduction that the class and jar are both correct; the plain
-// `implementation` jar was reachable on the raw java -cp but not visible from Forge's own
-// SecureJarHandler/ModuleClassLoader layer the mod's classes run in, while jarJar-embedded
-// dependencies are.
-jarJar.enable()
 
 group = mod_group_id
 version = mod_version
@@ -152,6 +137,7 @@ mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
 
     config "${mod_id}.mixins.json"
+    config "${mod_id}.oculus.mixins.json"
 }
 
 // The real root cause of a dev-time NoClassDefFoundError for a plain `implementation` library
@@ -162,13 +148,14 @@ mixin {
 // build/classpath/run*_minecraftClasspath.txt and read via -DlegacyClassPath.file). A plain
 // `implementation` dependency lands on the raw JVM `-cp` — reachable by a plain ClassLoader — but is
 // invisible to that classpath-information mechanism, so Forge's own modular environment can't see
-// it. This only affects the DEV run; production is unaffected because the mod jar shades (jarJar)
-// its own library dependencies, so no extra jar is needed there. The `library` configuration below
+// it. This only affects the DEV run; production is unaffected because shadeJar relocates and embeds
+// these libraries, so no extra jar is needed there. The `library` configuration below
 // is exactly the workaround the Forge maintainer posted.
 configurations {
     library
     implementation.extendsFrom library
-    embedFlat
+    shade
+    ffmpegNatives
 }
 
 minecraft.runs.all {
@@ -185,6 +172,8 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 // kept on disk purely for reading/adapting from, never meant to compile as part of this mod.
 sourceSets.main.java { exclude 'com/dimalab/storymodengine/ExampleEntity/**' }
 
+ext.ffmpegPlatforms = ['windows-x86_64', 'linux-x86_64', 'linux-arm64', 'macosx-x86_64', 'macosx-arm64']
+
 repositories {
     // Put repositories for dependencies here
     // ForgeGradle automatically adds the Forge maven and Maven Central for you
@@ -195,8 +184,11 @@ repositories {
     //     dir 'libs'
     // }
 
-    // Kotlin-for-Forge's own runtime jar is published here, not on Maven Central.
-    maven { url = 'https://thedarkcolour.github.io/KotlinForForge/' }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
 
     // org.jetbrains.compose.runtime:runtime-desktop (a transitive dependency of the compose.runtime
     // artifact declared below) itself depends on real AndroidX artifacts (e.g. androidx.collection) —
@@ -229,81 +221,27 @@ dependencies {
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
-    // Kotlin-for-Forge — declared as its three real, independently-published components
-    // (kfflang/kfflib/kffmod) instead of the `kotlinforforge:4.10.0` convenience "-all" fat jar.
-    // The fat jar's own Gradle module metadata (inspected directly) shows it's built from exactly
-    // these three; the fat jar's problem is that it JAR-IN-JARs its own private, unexposed copy of
-    // kotlin-stdlib/kotlin-reflect/kotlinx-coroutines-core rather than depending on them normally —
-    // which made it structurally impossible for compose-runtime's own (real, ordinary) transitive
-    // dependency on those same artifacts to coexist without a split-package conflict, no matter what
-    // version was tried (confirmed exhaustively). The three split components each declare
-    // kotlin-stdlib(+jdk7/jdk8)/kotlin-reflect/kotlinx-coroutines-core-jvm as ordinary Maven
-    // dependencies instead (verified by reading kfflang/kfflib/kffmod's own real POMs) — using them
-    // directly lets Gradle resolve kotlin-stdlib/coroutines as one single, ordinary, deduplicated
-    // dependency shared with compose-runtime's own request, the same way any two libraries sharing a
-    // common dependency normally do.
-    //
-    // Plain `implementation`, not `library` — these three (unlike compose-runtime) carry real FML
-    // language-provider/mod markers, so FML's own mod-locator already finds and registers them
-    // (confirmed: this is exactly how the original single `kotlinforforge` fat-jar dependency worked
-    // before this split — plain `implementation`, Kotlin classes resolved fine). Putting them under
-    // `library` instead was tried and broke mixin config loading in an unrelated way
-    // (`MixinInitialisationError` on `storymodengine.mixins.json`) — `library` is reserved for
-    // dependencies FML's own locators can't already find on their own, which these are not.
-    implementation 'thedarkcolour:kfflang:4.10.0'
-    implementation 'thedarkcolour:kfflib:4.10.0'
-    implementation 'thedarkcolour:kffmod:4.10.0'
-    // kotlin-reflect itself carries no FML markers (it's a plain reflection-support library, not a
-    // mod/language-provider), so — like compose-runtime — it needs `library` for FML's own
-    // classpath-info to see it. Without this, KotlinModContainer.constructMod (KFF's own mod
-    // instantiation, which uses kotlin-reflect internally) throws
-    // KotlinReflectionNotSupportedError for every kotlinforforge-loaded mod, including KFF's own
-    // internal test mod — confirmed via a real launch failure.
-    library 'org.jetbrains.kotlin:kotlin-reflect:1.9.23'
-
-    // Compose *runtime* only — deliberately NOT compose.ui/foundation/material (those pull in Skia,
-    // which this project has no use for: rendering goes through vanilla GuiGraphics, see
-    // client/ui/render/SmeUiRenderer.kt). This gives real Composition/Recomposer/snapshot-state
-    // reactivity for a fully custom UiNode tree via AbstractApplier<UiNode> — the same scoped-down
-    // usage HollowEngine's own UI system was confirmed to make of Compose. No excludes needed here
-    // now — kotlin-stdlib/kotlinx-coroutines-core/atomicfu all resolve as ordinary, single,
-    // deduplicated dependencies shared with kfflib's own request above.
+    library "org.jetbrains.kotlin:kotlin-stdlib:${kotlin_version}"
+    library 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0'
     library 'org.jetbrains.compose.runtime:runtime:1.6.11'
 
-    // jarJar-embeds compose-runtime (and its true transitive androidx.collection/annotation jars)
-    // into the real shipped mod jar for production — dev-time visibility is `library`'s job, above.
-    // kfflang/kfflib/kffmod are NOT jarJar'd: kotlinforforge stays a separately-installed companion
-    // mod for real players (declared as a mandatory mods.toml dependency), matching the original
-    // intent — `library` only affects this project's own dev-time classpath construction.
-    // jarJar's own dependency notation needs a Maven-style range, not an exact version (confirmed via
-    // a real "given version specification is invalid" failure) — jarJar.pin below still nails down
-    // the exact embedded version within that range.
-    jarJar("org.jetbrains.compose.runtime:runtime:[1.6.11,1.7)") {
-        jarJar.pin(it, "1.6.11")
-    }
-    jarJar("androidx.collection:collection-jvm:[1.4.0,1.5)") {
-        jarJar.pin(it, "1.4.0")
-    }
-    jarJar("androidx.annotation:annotation-jvm:[1.7.0,1.8)") {
-        jarJar.pin(it, "1.7.0")
-    }
-    embedFlat('org.jetbrains.kotlinx:atomicfu-jvm:0.23.2') {
-        transitive = false
-    }
+    compileOnly fg.deobf("maven.modrinth:oculus:${oculus_version}")
+    compileOnly fg.deobf("maven.modrinth:embeddium:${embeddium_version}")
+
+    shade("org.jetbrains.kotlin:kotlin-stdlib:${kotlin_version}") { transitive = false }
+    shade('org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0') { transitive = false }
+    shade('org.jetbrains.compose.runtime:runtime-desktop:1.6.11') { transitive = false }
+    shade('androidx.collection:collection-jvm:1.4.0') { transitive = false }
+    shade('org.jetbrains.kotlinx:atomicfu-jvm:0.23.2') { transitive = false }
+    shade("org.bytedeco:javacpp:${javacpp_version}") { transitive = false }
+    shade("org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}") { transitive = false }
 
     library "org.bytedeco:javacpp:${javacpp_version}"
     library "org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}"
     library "org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}:windows-x86_64"
-    embedFlat("org.bytedeco:javacpp:${javacpp_version}") {
-        transitive = false
-    }
-    embedFlat("org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}") {
-        transitive = false
-    }
-    for (String platform : ['windows-x86_64', 'linux-x86_64', 'linux-arm64', 'macosx-x86_64', 'macosx-arm64']) {
-        embedFlat("org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}:${platform}") {
-            transitive = false
-        }
+
+    for (String platform : ffmpegPlatforms) {
+        ffmpegNatives("org.bytedeco:ffmpeg:${ffmpeg_version}-${javacpp_version}:${platform}") { transitive = false }
     }
 }
 
@@ -322,15 +260,6 @@ tasks.named('processResources', ProcessResources).configure {
 
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]
-    }
-}
-
-// Example for how to get properties into the manifest for reading at runtime.
-tasks.named('jarJar').configure {
-    from({ project.configurations.embedFlat.collect { project.zipTree(it) } }) {
-        exclude 'META-INF/**'
-        exclude '**/module-info.class'
-        exclude '**/*.exe'
     }
 }
 
@@ -353,3 +282,63 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
     options.compilerArgs << '-parameters'
 }
+
+def ffmpegIndexDir = layout.buildDirectory.dir('generated/ffmpegIndex')
+
+def ffmpegNativesIndex = tasks.register('ffmpegNativesIndex') {
+    def natives = configurations.ffmpegNatives
+    def version = "${ffmpeg_version}-${javacpp_version}"
+    inputs.files(natives)
+    inputs.property('version', version)
+    outputs.dir(ffmpegIndexDir)
+    doLast {
+        def platforms = [:]
+        natives.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+            def file = artifact.file
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            file.withInputStream { input ->
+                byte[] buffer = new byte[65536]
+                int read
+                while ((read = input.read(buffer)) > 0) digest.update(buffer, 0, read)
+            }
+            def sha = digest.digest().collect { String.format('%02x', it) }.join()
+            def classifier = artifact.classifier
+            platforms[classifier] = [
+                    file  : file.name,
+                    url   : "https://repo1.maven.org/maven2/org/bytedeco/ffmpeg/${version}/${file.name}".toString(),
+                    sha256: sha,
+                    size  : file.length()
+            ]
+        }
+        def target = ffmpegIndexDir.get().file('assets/storymodengine/ffmpeg_natives.json').asFile
+        target.parentFile.mkdirs()
+        target.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([version: version, platforms: platforms]))
+    }
+}
+
+sourceSets.main.resources.srcDir(ffmpegNativesIndex.map { ffmpegIndexDir.get() })
+
+tasks.register('shadeJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    group = 'build'
+    dependsOn 'reobfJar'
+    archiveClassifier = 'all'
+    from({ zipTree(tasks.named('jar', Jar).get().archiveFile.get().asFile) })
+    configurations = [project.configurations.shade]
+    manifest.inheritFrom(tasks.named('jar', Jar).get().manifest)
+    relocate 'kotlin', 'com.dimalab.storymodengine.shadow.kotlin'
+    relocate 'androidx', 'com.dimalab.storymodengine.shadow.androidx'
+    relocate '_COROUTINE', 'com.dimalab.storymodengine.shadow._COROUTINE'
+    exclude 'module-info.class'
+    exclude 'META-INF/versions/**'
+    exclude '**/*.kotlin_module'
+    exclude 'META-INF/maven/**'
+    exclude 'META-INF/proguard/**'
+    exclude 'META-INF/*.version'
+    exclude 'META-INF/com.android.tools/**'
+    exclude 'DebugProbesKt.bin'
+    exclude '**/*.exe'
+    mergeServiceFiles()
+}
+
+tasks.named('shadowJar') { enabled = false }
+tasks.named('assemble') { dependsOn 'shadeJar' }

@@ -79,13 +79,13 @@ public final class ComputeProgram {
         ComputeProgram compiled = new ComputeProgram(key, program);
         CACHE.put(key, compiled);
         FAILURES.remove(key);
-        EngineLog.channel("GPU").debug("Compute-программа {} собрана (id {}, local_size_x {})", key, program, compiled.localSizeX);
+        EngineLog.channel("GPU").debug("Compute program {} built (id {}, local_size_x {})", key, program, compiled.localSizeX);
         return compiled;
     }
 
     private static GpuShaderException fail(String key, String message) {
         FAILURES.put(key, message.lines().findFirst().orElse(message));
-        EngineLog.channel("GPU").error("Compute-шейдер {} {}", key, message);
+        EngineLog.channel("GPU").error("Compute shader {} {}", key, message);
         return new GpuShaderException(key, message);
     }
 
@@ -148,7 +148,7 @@ public final class ComputeProgram {
         CACHE.clear();
         FAILURES.clear();
         generation++;
-        EngineLog.channel("GPU").info("Compute-программы сброшены для пересборки");
+        EngineLog.channel("GPU").info("Compute programs reset for rebuild");
     }
 
     public int id() {

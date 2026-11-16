@@ -70,6 +70,9 @@ public final class LocomotionEvents {
 
     @SubscribeEvent
     public static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
         event.getDispatcher().register(Commands.literal("sme")
                 .then(Commands.literal("loco")
                         .then(Commands.literal("debug")

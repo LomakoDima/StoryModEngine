@@ -28,7 +28,7 @@ object RecipeCatalog {
         return try {
             resource.open().use { JsonParser.parseString(String(it.readAllBytes(), Charsets.UTF_8)).asJsonObject }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось прочитать рецепт {}: {}", file, e.toString())
+            EngineLog.channel("Editor").warn("Could not read recipe {}: {}", file, e.toString())
             null
         }
     }

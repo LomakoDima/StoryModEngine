@@ -107,7 +107,7 @@ object PlayerModelSettings {
             rotationModeValue = (json.get("rotationMode")?.asInt ?: 0).coerceIn(0, 1)
             footIkValue = json.get("footIk")?.asBoolean ?: true
         } catch (e: Exception) {
-            EngineLog.channel("PlayerModel").warn("Не удалось прочитать настройки модели игрока: {}", e.toString())
+            EngineLog.channel("PlayerModel").warn("Could not read player model settings: {}", e.toString())
         }
     }
 
@@ -123,7 +123,7 @@ object PlayerModelSettings {
             Files.createDirectories(file.parent)
             Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(json))
         } catch (e: Exception) {
-            EngineLog.channel("PlayerModel").warn("Не удалось сохранить настройки модели игрока: {}", e.toString())
+            EngineLog.channel("PlayerModel").warn("Could not save player model settings: {}", e.toString())
         }
     }
 }

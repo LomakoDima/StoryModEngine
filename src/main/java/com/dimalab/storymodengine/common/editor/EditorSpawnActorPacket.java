@@ -49,7 +49,7 @@ public record EditorSpawnActorPacket(String category, String preset, CompoundTag
             spawned = spawnNpc(level, position);
             label = spawned == null ? "" : spawned.getDisplayName().getString();
         } else if (MODEL.equals(category)) {
-            spawned = spawnModel(level, position);
+            spawned = spawnModel(sender, level, position);
             label = preset;
         } else {
             ActorKind kind = ActorKind.byId(category);
@@ -93,9 +93,9 @@ public record EditorSpawnActorPacket(String category, String preset, CompoundTag
         return npc;
     }
 
-    private Entity spawnModel(ServerLevel level, Vec3 position) {
+    private Entity spawnModel(ServerPlayer sender, ServerLevel level, Vec3 position) {
         if (ModelPhysics.resolve(preset) == null) {
-            EngineLog.channel("Editor").warn("No model named '{}' — nothing spawned", preset);
+            EngineLog.channel("Editor").warn("No model named '{}' — nothing spawned. Put it in resourcepacks/SME Project/assets/storymodengine/storymodengine/models/", preset).toChat(sender);
             return null;
         }
         ModelEntity prop = ModEntities.MODEL.get().create(level);

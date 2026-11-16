@@ -44,7 +44,7 @@ public record LocomotionRules(boolean mantleEnabled, boolean vaultEnabled, float
             float height = json.has("maxMantleHeight") ? json.get("maxMantleHeight").getAsFloat() : DEFAULT.maxMantleHeight;
             return new LocomotionRules(mantle, vault, Math.max(0.5f, Math.min(HEIGHT_LIMIT, height)));
         } catch (Exception e) {
-            EngineLog.channel("Locomotion").warn("Не удалось прочитать {}: {} — используются значения по умолчанию", file, e.toString());
+            EngineLog.channel("Locomotion").warn("Could not read {}: {} - using defaults", file, e.toString());
             return DEFAULT;
         }
     }
@@ -58,7 +58,7 @@ public record LocomotionRules(boolean mantleEnabled, boolean vaultEnabled, float
             Files.createDirectories(file.getParent());
             Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(json));
         } catch (Exception e) {
-            EngineLog.channel("Locomotion").warn("Не удалось записать {}: {}", file, e.toString());
+            EngineLog.channel("Locomotion").warn("Could not write {}: {}", file, e.toString());
         }
     }
 }

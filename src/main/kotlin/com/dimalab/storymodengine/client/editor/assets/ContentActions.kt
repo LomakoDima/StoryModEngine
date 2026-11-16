@@ -231,7 +231,7 @@ object ContentActions {
         try {
             Files.walk(latest).use { stream -> stream.sorted(Comparator.reverseOrder()).forEach { if (Files.isDirectory(it)) Files.deleteIfExists(it) } }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Папка корзины {} не убрана: {}", latest, e.toString())
+            EngineLog.channel("Editor").warn("Trash folder {} not removed: {}", latest, e.toString())
         }
         EditorNotifications.success("Восстановлено", "${files.size} файлов вернулось в ${ProjectPack.NAME}")
         refresh()
@@ -245,7 +245,7 @@ object ContentActions {
                 Util.getPlatform().openFile(file.parent.toFile())
             }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось открыть проводник: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not open the file explorer: {}", e.toString())
         }
     }
 
@@ -310,7 +310,7 @@ object ContentActions {
     }
 
     private fun failure(action: String, e: Exception): Boolean {
-        EngineLog.channel("Editor").error("Не удалось: $action", e)
+        EngineLog.channel("Editor").error("Failed: $action", e)
         EditorNotifications.error("Не удалось", "$action: ${e.message ?: e.toString()}")
         return false
     }

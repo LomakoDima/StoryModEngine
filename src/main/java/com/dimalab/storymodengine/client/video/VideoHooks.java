@@ -120,7 +120,7 @@ public final class VideoHooks {
             if (backend == null) throw new MediaException(MediaBackends.INSTANCE.status());
             ResolvedSource resolved = VideoSources.INSTANCE.resolve(source);
             return backend.probe(resolved, source.getLabel());
-        }).whenComplete((media, error) -> Minecraft.getInstance().execute(() -> {
+        }, com.dimalab.storymodengine.client.EditorBackground.EXECUTOR).whenComplete((media, error) -> Minecraft.getInstance().execute(() -> {
             if (error != null) {
                 Throwable cause = error.getCause() != null ? error.getCause() : error;
                 reply("Не удалось прочитать видео: " + cause.getMessage());

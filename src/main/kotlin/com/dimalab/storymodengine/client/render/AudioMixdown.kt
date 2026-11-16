@@ -88,7 +88,7 @@ object AudioMixdown {
                 val resolved = VideoSources.resolve(source)
                 FfmpegAudioDecode.decode(resolved.path.toString(), RATE, video.offset, video.duration)
             } catch (e: Exception) {
-                EngineLog.channel("Render").warn("Звук видео {} не сведён: {}", video.source, e.message)
+                EngineLog.channel("Render").warn("Video audio {} not mixed: {}", video.source, e.message)
                 continue
             }
             place(out, pcm, (video.start * RATE).toLong(), 1.0, video.volume, video.volume, video.fadeIn, video.fadeOut)
@@ -136,7 +136,7 @@ object AudioMixdown {
         val resolved = VideoSources.resolve(VideoSource.Asset(path))
         FfmpegAudioDecode.decode(resolved.path.toString(), RATE)
     } catch (e: Exception) {
-        EngineLog.channel("Render").warn("Звук {} не сведён: {}", path, e.message)
+        EngineLog.channel("Render").warn("Sound {} not mixed: {}", path, e.message)
         null
     }
 

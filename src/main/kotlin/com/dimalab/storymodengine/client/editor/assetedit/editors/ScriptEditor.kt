@@ -94,7 +94,7 @@ private class ScriptUi(val document: ScriptDocument) {
         val future = if (server != null) {
             CompletableFuture.supplyAsync({ SmeAnalysis.analyze(file, text, true) }, server)
         } else {
-            CompletableFuture.supplyAsync { SmeAnalysis.analyze(file, text, false) }
+            CompletableFuture.supplyAsync({ SmeAnalysis.analyze(file, text, false) }, com.dimalab.storymodengine.client.EditorBackground.EXECUTOR)
         }
         future.whenComplete { analysis, error ->
             Minecraft.getInstance().execute {
@@ -104,7 +104,7 @@ private class ScriptUi(val document: ScriptDocument) {
                 }
                 checking = false
                 if (error != null) {
-                    EngineLog.channel("Editor").warn("Проверка сценария {} не удалась: {}", file, error.toString())
+                    EngineLog.channel("Editor").warn("Script check {} failed: {}", file, error.toString())
                     return@execute
                 }
                 apply(analysis)
@@ -128,7 +128,7 @@ private class ScriptUi(val document: ScriptDocument) {
             CodeMarker(line, col, SmeHighlighter.tokenEnd(text, col), diagnostic.severity() == Severity.ERROR, "[${diagnostic.code()}] ${diagnostic.message()}")
         }
         document.errorCount = analysis.diagnostics().count { it.severity() == Severity.ERROR }
-        analysis.crash()?.let { EngineLog.channel("Editor").warn("Анализатор упал на {}: {}", document.entry.id, it) }
+        analysis.crash()?.let { EngineLog.channel("Editor").warn("Analyzer crashed on {}: {}", document.entry.id, it) }
     }
 
     fun position(diagnostic: SmeDiagnostic): Pair<Int, Int> {

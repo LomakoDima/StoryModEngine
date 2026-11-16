@@ -31,7 +31,7 @@ public final class Choice extends Node {
         if (selected.state() == NodeState.COMPLETED) {
             complete();
         } else if (selected.state() == NodeState.FAILED) {
-            fail();
+            failFrom(selected);
         }
     }
 

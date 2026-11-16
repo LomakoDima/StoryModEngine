@@ -59,7 +59,7 @@ public final class SmeHotReloadWatcher {
         storyDirs.addAll(findStoryDirs(roots.buildResourcesMain()));
         storyDirs.addAll(findStoryDirs(roots.srcResourcesMain()));
         if (storyDirs.isEmpty()) {
-            EngineLog.channel("SME").warn("Hot reload watcher: no 'storymodengine/stories' directory found under src or build resources — not starting");
+            EngineLog.channel("SME").debug("Hot reload watcher: no 'storymodengine/stories' directory found under src or build resources - not starting");
             return;
         }
 

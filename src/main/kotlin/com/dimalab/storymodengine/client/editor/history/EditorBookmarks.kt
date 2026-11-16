@@ -43,7 +43,7 @@ object EditorBookmarks {
                 }
             }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось прочитать editor_bookmarks.json: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not read editor_bookmarks.json: {}", e.toString())
         }
         revision++
     }
@@ -66,7 +66,7 @@ object EditorBookmarks {
             Files.createDirectories(file.parent)
             Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(root))
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось сохранить editor_bookmarks.json: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not save editor_bookmarks.json: {}", e.toString())
         }
     }
 
@@ -81,14 +81,14 @@ object EditorBookmarks {
         slots[slot] = CameraBookmark(eye, yaw, pitch)
         persist()
         revision++
-        EngineLog.channel("Editor").success("Закладка камеры {} сохранена", slot)
+        EngineLog.channel("Editor").success("Camera bookmark {} saved", slot)
     }
 
     fun go(slot: Int) {
         ensureLoaded()
         val bookmark = slots[slot]
         if (bookmark == null) {
-            EngineLog.channel("Editor").info("Закладка {} пуста — Ctrl+{} сохраняет текущий вид", slot, slot)
+            EngineLog.channel("Editor").info("Bookmark {} is empty - Ctrl+{} saves the current view", slot, slot)
             return
         }
         EditorCamera.flyTo(bookmark.position, bookmark.yaw, bookmark.pitch)

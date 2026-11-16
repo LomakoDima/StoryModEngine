@@ -56,7 +56,7 @@ object EditorSceneState {
                 }
             }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось прочитать editor_scene.json: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not read editor_scene.json: {}", e.toString())
         }
     }
 
@@ -73,7 +73,7 @@ object EditorSceneState {
             Files.createDirectories(file.parent)
             Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(root))
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось сохранить editor_scene.json: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not save editor_scene.json: {}", e.toString())
         }
     }
 

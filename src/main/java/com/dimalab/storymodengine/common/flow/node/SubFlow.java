@@ -29,7 +29,7 @@ public final class SubFlow extends Node {
         if (innerRoot.state() == NodeState.COMPLETED) {
             complete();
         } else if (innerRoot.state() == NodeState.FAILED) {
-            fail();
+            failFrom(innerRoot);
         }
     }
 

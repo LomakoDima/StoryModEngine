@@ -19,7 +19,7 @@ object PostFxDiscovery {
         val files = try {
             manager.listResources("shaders/post") { it.path.endsWith(".json") }
         } catch (e: Exception) {
-            EngineLog.channel("PostFx").warn("Не удалось перебрать цепочки постобработки: {}", e.toString())
+            EngineLog.channel("PostFx").warn("Could not enumerate post-processing chains: {}", e.toString())
             return
         }
         for (id in files.keys.sortedBy { it.toString() }) {
@@ -29,7 +29,7 @@ object PostFxDiscovery {
         }
         PostFxRegistry.replaceDiscovered(found)
         if (found.isNotEmpty()) {
-            EngineLog.channel("PostFx").info("Найдено своих цепочек постобработки: {}", found.size)
+            EngineLog.channel("PostFx").info("Custom post-processing chains found: {}", found.size)
         }
     }
 
@@ -89,7 +89,7 @@ object PostFxDiscovery {
                 JsonParser.parseString(String(it.readAllBytes(), Charsets.UTF_8)).asJsonObject
             }
         } catch (e: Exception) {
-            EngineLog.channel("PostFx").warn("Цепочка {} не разобрана: {}", id, e.toString())
+            EngineLog.channel("PostFx").warn("Chain {} could not be parsed: {}", id, e.toString())
             null
         }
     }

@@ -35,7 +35,7 @@ object ContentCreation {
             val directory = ProjectPack.ensure().resolve("assets").resolve(path.replace('/', java.io.File.separatorChar))
             Files.createDirectories(directory)
         } catch (e: Exception) {
-            EngineLog.channel("Editor").error("Не удалось создать папку $path", e)
+            EngineLog.channel("Editor").error("Could not create folder $path", e)
             return
         }
         AssetIndex.rememberProjectFolder(path)
@@ -43,7 +43,7 @@ object ContentCreation {
         AssetIndex.invalidate()
         AssetIndex.ensureBuilt()
         ContentBrowserNavigation.go("ns:$path")
-        EngineLog.channel("Editor").success("Создана папка {}", path)
+        EngineLog.channel("Editor").success("Folder {} created", path)
     }
 
     private fun sanitize(raw: String): String {

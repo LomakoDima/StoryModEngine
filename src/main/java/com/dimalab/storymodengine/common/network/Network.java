@@ -31,6 +31,10 @@ public final class Network {
     }
 
     public static <T> void sendToServer(T packet) {
+        if (!com.dimalab.storymodengine.client.network.ClientConnection.isConnected()) {
+            EngineLog.channel("Network").debug("Skipped {} → SERVER: no connection", packet.getClass().getSimpleName());
+            return;
+        }
         EngineLog.channel("Network").trace("Sending {} → SERVER", packet.getClass().getSimpleName());
         channelFor(packet).sendToServer(packet);
     }

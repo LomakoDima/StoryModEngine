@@ -1,0 +1,17 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.dimalab.storymodengine.compat.oculus.mixin",
+  "plugin": "com.dimalab.storymodengine.compat.oculus.OculusMixinPlugin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "storymodengine.refmap.json",
+  "mixins": [],
+  "client": [
+    "IrisRenderingPipelineMixin",
+    "ProgramSourceAccessor",
+    "ShadowRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

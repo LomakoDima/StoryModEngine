@@ -103,7 +103,7 @@ public final class CinematicManager {
             swapped++;
         }
         if (swapped > 0) {
-            EngineLog.channel("Cinematic").info("Катсцена '{}' заменена на лету у {} игроков без остановки", id, swapped);
+            EngineLog.channel("Cinematic").info("Cutscene '{}' hot-swapped for {} players without stopping", id, swapped);
         }
         return swapped;
     }

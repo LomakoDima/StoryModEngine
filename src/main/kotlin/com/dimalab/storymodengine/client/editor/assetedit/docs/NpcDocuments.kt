@@ -382,7 +382,8 @@ class NpcInstanceDocument(entry: AssetEntry) : NpcDocument(entry) {
     override fun blockSave(): String? = when {
         entity() == null -> "NPC не найден рядом"
         templateId == null -> "Выберите шаблон или создайте его из этого NPC"
-        overrides.toString().length > 32000 -> "Слишком много изменений для одного NPC — перенесите их в шаблон"
+        !NpcOverridesPacket.fits(templateId.toString(), overrides.toString()) ->
+            "Изменения этого NPC занимают ${NpcOverridesPacket.payloadBytes(templateId.toString(), overrides.toString()) / 1024} КБ, а сервер принимает до ${NpcOverridesPacket.MAX_PAYLOAD_BYTES / 1024} КБ — перенесите часть в шаблон"
         else -> null
     }
 

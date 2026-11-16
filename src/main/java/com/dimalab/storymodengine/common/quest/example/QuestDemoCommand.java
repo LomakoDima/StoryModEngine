@@ -29,7 +29,7 @@ public final class QuestDemoCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("quest")
                         .then(Commands.literal("list").executes(QuestDemoCommand::list))
                         .then(Commands.literal("start")

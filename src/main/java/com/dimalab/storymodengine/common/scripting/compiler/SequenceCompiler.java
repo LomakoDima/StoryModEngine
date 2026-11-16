@@ -55,9 +55,35 @@ public final class SequenceCompiler {
     public Flow compile(List<StmtNode> stmts) {
         List<Flow> steps = new ArrayList<>(stmts.size());
         for (StmtNode stmt : stmts) {
-            steps.add(compileOne(stmt));
+            steps.add(Flow.labeled(where(stmt), compileOne(stmt)));
         }
         return Flow.sequence(steps.toArray(new Flow[0]));
+    }
+
+    static String where(StmtNode stmt) {
+        SourcePos pos = stmt.pos();
+        String at = pos == null ? "?" : pos.file() + ":" + pos.line();
+        return at + " (" + describe(stmt) + ")";
+    }
+
+    private static String describe(StmtNode stmt) {
+        if (stmt instanceof ActionCallStmtNode call) return call.commandName();
+        if (stmt instanceof CallStmtNode call) return "call " + call.sequenceId();
+        if (stmt instanceof IfStmtNode) return "if";
+        if (stmt instanceof WhileStmtNode) return "while";
+        if (stmt instanceof RepeatStmtNode) return "repeat";
+        if (stmt instanceof WaitStmtNode) return "wait";
+        if (stmt instanceof WaitUntilStmtNode) return "wait until";
+        if (stmt instanceof WaitEventStmtNode event) return "wait event " + event.eventName();
+        if (stmt instanceof StartDialogueStmtNode dialogue) return "start dialogue " + dialogue.dialogueId();
+        if (stmt instanceof StartQuestStmtNode quest) return "start quest " + quest.questId();
+        if (stmt instanceof PlayCinematicStmtNode cinematic) return "play cinematic " + cinematic.cutsceneId();
+        if (stmt instanceof JumpStmtNode jump) return "jump " + jump.targetId();
+        if (stmt instanceof SetStmtNode set) return set.varName();
+        if (stmt instanceof LetStmtNode let) return "let " + let.name();
+        if (stmt instanceof ExprStmtNode expr) return expr.awaited() ? "await" : "call";
+        String name = stmt.getClass().getSimpleName();
+        return name.endsWith("StmtNode") ? name.substring(0, name.length() - "StmtNode".length()).toLowerCase(java.util.Locale.ROOT) : name;
     }
 
     private Flow compileOne(StmtNode stmt) {

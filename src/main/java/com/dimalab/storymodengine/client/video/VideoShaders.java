@@ -28,7 +28,7 @@ public final class VideoShaders {
             event.registerShader(new ShaderInstance(event.getResourceProvider(), id, DefaultVertexFormat.POSITION_TEX), loaded -> yuv = loaded);
         } catch (Exception e) {
             com.dimalab.storymodengine.common.logging.EngineLog.channel("Video")
-                    .error("Шейдер " + id + " не загрузился, видео не будет отображаться", e);
+                    .error("Shader " + id + " failed to load, video will not be displayed", e);
         }
     }
 }

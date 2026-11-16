@@ -68,7 +68,7 @@ object PostFxPresets {
         val files = try {
             manager.listResources("sme_postfx") { it.path.endsWith(".json") }
         } catch (e: Exception) {
-            EngineLog.channel("PostFx").warn("Не удалось перебрать пресеты: {}", e.toString())
+            EngineLog.channel("PostFx").warn("Could not enumerate presets: {}", e.toString())
             return
         }
         for (file in files.keys.sortedBy { it.toString() }) {
@@ -77,7 +77,7 @@ object PostFxPresets {
             val parsed = read(manager, file, id) ?: continue
             presets[id.toString()] = parsed
         }
-        EngineLog.channel("PostFx").info("Пресетов постобработки загружено: {}", presets.size)
+        EngineLog.channel("PostFx").info("Post-processing presets loaded: {}", presets.size)
     }
 
     private fun read(
@@ -89,13 +89,13 @@ object PostFxPresets {
         val json = try {
             resource.open().use { JsonParser.parseString(String(it.readAllBytes(), Charsets.UTF_8)).asJsonObject }
         } catch (e: Exception) {
-            EngineLog.channel("PostFx").warn("Пресет {} не разобран: {}", file, e.toString())
+            EngineLog.channel("PostFx").warn("Preset {} could not be parsed: {}", file, e.toString())
             return null
         }
         val layers = ArrayList<PostFxLayer>()
         val array = json.get("layers")?.takeIf { it.isJsonArray }?.asJsonArray
         if (array == null) {
-            EngineLog.channel("PostFx").warn("Пресет {}: нет списка layers", file)
+            EngineLog.channel("PostFx").warn("Preset {}: no layers list", file)
             return null
         }
         for (element in array) {
@@ -103,7 +103,7 @@ object PostFxPresets {
             val effectId = string(layer, "effect") ?: continue
             val effect = PostFxRegistry.of(effectId)
             if (effect == null) {
-                EngineLog.channel("PostFx").warn("Пресет {}: эффект «{}» не найден, слой пропущен", file, effectId)
+                EngineLog.channel("PostFx").warn("Preset {}: effect '{}' not found, layer skipped", file, effectId)
                 continue
             }
             layers += PostFxLayer(
@@ -115,7 +115,7 @@ object PostFxPresets {
             )
         }
         if (layers.isEmpty()) {
-            EngineLog.channel("PostFx").warn("Пресет {}: ни одного рабочего слоя", file)
+            EngineLog.channel("PostFx").warn("Preset {}: no working layers", file)
             return null
         }
         return PostFxPreset(

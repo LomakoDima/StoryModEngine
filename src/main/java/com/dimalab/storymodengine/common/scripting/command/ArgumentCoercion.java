@@ -11,8 +11,8 @@ public final class ArgumentCoercion {
         return switch (from) {
             case BOOL -> to == boolean.class || to == Boolean.class;
             case INT -> to == int.class || to == Integer.class || to == long.class || to == Long.class
-                    || to == double.class || to == Double.class;
-            case DOUBLE -> to == double.class || to == Double.class;
+                    || to == double.class || to == Double.class || to == float.class || to == Float.class;
+            case DOUBLE -> to == double.class || to == Double.class || to == float.class || to == Float.class;
             case STRING -> to == String.class;
         };
     }
@@ -32,6 +32,9 @@ public final class ArgumentCoercion {
         }
         if (to == double.class || to == Double.class) {
             return ((Number) value).doubleValue();
+        }
+        if (to == float.class || to == Float.class) {
+            return ((Number) value).floatValue();
         }
         throw new IllegalArgumentException("Unsupported @StoryCommand coercion target: " + to);
     }

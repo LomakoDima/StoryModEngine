@@ -66,7 +66,7 @@ public final class SmeGpuCaps {
             compute = false;
             disabledReason = "ошибка определения: " + e;
         }
-        EngineLog.channel("GPU").info("SmeGpuCaps: GL {} | {} | {} | compute={} storage={} indirect={} | уровень {}",
+        EngineLog.channel("GPU").info("SmeGpuCaps: GL {} | {} | {} | compute={} storage={} indirect={} | tier {}",
                 version, renderer, vendor, compute, bufferStorage, multiDrawIndirect, tier());
     }
 

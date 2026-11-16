@@ -57,7 +57,7 @@ object DepthCapture {
             worldProbe = false
             val target = Minecraft.getInstance().mainRenderTarget
             EngineLog.channel("PostFx").info(
-                "Замер фокуса, мир следующего кадра до копии глубины: {} ; привязан кадровый буфер {} (главный {}), отсечение {}, смешивание {}, тест глубины {}, запись глубины {}",
+                "Focus probe, world of the next frame before depth copy: {} ; bound framebuffer {} (main {}), cull {}, blend {}, depth test {}, depth write {}",
                 PostFxPass.samplePixels(target), GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), target.frameBufferId,
                 GL11.glIsEnabled(GL11.GL_CULL_FACE), GL11.glIsEnabled(GL11.GL_BLEND), GL11.glIsEnabled(GL11.GL_DEPTH_TEST),
                 GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK),
@@ -97,8 +97,8 @@ object DepthCapture {
             probed = true
             lastProbe = probe()
             EngineLog.channel("PostFx").info(
-                "Глубина для фокуса: {}x{}, пакет шейдеров: {}, расстояния в блоках: {}",
-                width, height, if (PostFxCapabilities.shaderPack()) "да" else "нет", lastProbe,
+                "Depth for focus: {}x{}, shader pack: {}, distances in blocks: {}",
+                width, height, if (PostFxCapabilities.shaderPack()) "yes" else "no", lastProbe,
             )
         }
     }
@@ -131,7 +131,7 @@ object DepthCapture {
         val status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER)
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previous)
         if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
-            EngineLog.channel("PostFx").error("Буфер глубины для фокуса не собрался (статус {}), фокус отключён", status)
+            EngineLog.channel("PostFx").error("Focus depth buffer failed to build (status {}), focus disabled", status)
             release()
             failed = true
             return false

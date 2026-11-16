@@ -31,7 +31,7 @@ public final class Loop extends Node {
                 remaining = count == null ? 0 : count;
             } catch (Exception e) {
                 EngineLog.channel("Flow").error("Loop count threw, treating as failure: {}", e.toString());
-                fail();
+                fail("loop count threw " + e);
                 return;
             }
         }
@@ -54,7 +54,7 @@ public final class Loop extends Node {
                     return;
                 }
                 if (current.state() != NodeState.COMPLETED) {
-                    fail();
+                    failFrom(current);
                     return;
                 }
                 current = null;
@@ -67,7 +67,7 @@ public final class Loop extends Node {
             }
             if (++spins > MAX_SPINS_PER_TICK) {
                 EngineLog.channel("Flow").error("Loop ran {} iterations in one tick without waiting — stopped. Add a 'wait' inside the loop.", MAX_SPINS_PER_TICK);
-                fail();
+                fail("loop ran " + MAX_SPINS_PER_TICK + " iterations in one tick without waiting; add a 'wait' inside the loop");
                 return;
             }
             current = body.instantiate();
@@ -83,7 +83,7 @@ public final class Loop extends Node {
             return Boolean.TRUE.equals(condition.evaluate(context));
         } catch (Exception e) {
             EngineLog.channel("Flow").error("Loop condition threw, treating as failure: {}", e.toString());
-            fail();
+            fail("loop condition threw " + e);
             return false;
         }
     }

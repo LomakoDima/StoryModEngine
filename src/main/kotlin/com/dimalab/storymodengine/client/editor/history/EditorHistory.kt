@@ -93,7 +93,7 @@ object EditorHistory {
         position--
         lastPushAt = 0L
         run(command, "отменить") { it.undo() }
-        EngineLog.channel("Editor").info("Отменено: {}", command.title)
+        EngineLog.channel("Editor").info("Undone: {}", command.title)
     }
 
     fun redo() {
@@ -103,7 +103,7 @@ object EditorHistory {
         position++
         lastPushAt = 0L
         run(command, "повторить") { it.redo() }
-        EngineLog.channel("Editor").info("Повторено: {}", command.title)
+        EngineLog.channel("Editor").info("Redone: {}", command.title)
     }
 
     fun jumpTo(target: Int) {
@@ -132,7 +132,7 @@ object EditorHistory {
         try {
             block(command)
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось {} «{}»: {}", verb, command.title, e.toString())
+            EngineLog.channel("Editor").warn("Could not {} '{}': {}", verb, command.title, e.toString())
         }
     }
 }

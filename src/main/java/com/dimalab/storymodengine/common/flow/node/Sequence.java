@@ -42,7 +42,7 @@ public final class Sequence extends Node {
             case FAILED -> {
                 EngineLog.channel("Flow").debug("Sequence: node {} failed, aborting remaining {} node(s)",
                         index, children.size() - index - 1);
-                fail();
+                failFrom(current);
             }
             default -> {
             }

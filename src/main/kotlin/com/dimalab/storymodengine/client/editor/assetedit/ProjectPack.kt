@@ -41,7 +41,17 @@ object ProjectPack {
     fun write(id: ResourceLocation, bytes: ByteArray) {
         val file = fileFor(id)
         Files.createDirectories(file.parent)
-        Files.write(file, bytes)
+        val temp = Files.createTempFile(file.parent, ".sme-write-", ".tmp")
+        try {
+            Files.write(temp, bytes)
+            try {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(temp)
+        }
     }
 
     fun writeJson(id: ResourceLocation, json: JsonObject) {

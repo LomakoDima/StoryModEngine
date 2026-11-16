@@ -14,13 +14,22 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @Packet
 public record NpcOverridesPacket(UUID uuid, String template, String overrides, boolean respawnEquipment)
         implements ServerboundPacket, PacketHandler {
 
-    private static final int MAX_JSON = 32767;
+    public static final int MAX_PAYLOAD_BYTES = 30000;
+
+    public static int payloadBytes(String template, String overrides) {
+        return template.getBytes(StandardCharsets.UTF_8).length + overrides.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    public static boolean fits(String template, String overrides) {
+        return payloadBytes(template, overrides) <= MAX_PAYLOAD_BYTES;
+    }
 
     @Override
     public void handle(PacketContext context) {
@@ -33,14 +42,18 @@ public record NpcOverridesPacket(UUID uuid, String template, String overrides, b
             return;
         }
         Entity entity = sender.serverLevel().getEntity(uuid);
-        if (!(entity instanceof NpcEntity npc) || overrides.length() > MAX_JSON) {
+        if (!(entity instanceof NpcEntity npc)) {
+            return;
+        }
+        if (!fits(template, overrides)) {
+            EngineLog.channel("Npc").warn("NPC override {} rejected: {} bytes, limit {}", uuid, payloadBytes(template, overrides), MAX_PAYLOAD_BYTES);
             return;
         }
         JsonObject parsed;
         try {
             parsed = overrides.isBlank() ? new JsonObject() : JsonParser.parseString(overrides).getAsJsonObject();
         } catch (Exception e) {
-            EngineLog.channel("Npc").warn("Override NPC {} не разобран: {}", uuid, e.toString());
+            EngineLog.channel("Npc").warn("NPC override {} could not be parsed: {}", uuid, e.toString());
             return;
         }
         ResourceLocation templateId = template.isBlank() ? null : ResourceLocation.tryParse(template);

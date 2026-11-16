@@ -96,13 +96,14 @@ public final class FlowManager {
             return;
         }
         int resumed = 0;
+        java.util.List<ResourceLocation> stale = new java.util.ArrayList<>();
         for (FlowState state : data.activeFlows.values()) {
             if (state.runState != FlowRunState.RUNNING && state.runState != FlowRunState.PAUSED) {
                 continue;
             }
             Flow flow = FlowRegistry.get(state.flowId);
             if (flow == null) {
-                EngineLog.channel("Flow").warn("resumeAll: {} has no Flow registered under {}, dropping", player.getGameProfile().getName(), state.flowId);
+                stale.add(state.flowId);
                 continue;
             }
             FlowContext context = new FlowContext(player, state.flowId);
@@ -110,6 +111,12 @@ public final class FlowManager {
             FlowInstance instance = new FlowInstance(state.flowId, runtime, state.runState);
             instancesFor(player).put(state.flowId, instance);
             resumed++;
+        }
+        if (!stale.isEmpty()) {
+            for (ResourceLocation id : stale) {
+                data.activeFlows.remove(id.toString());
+            }
+            EngineLog.channel("Flow").info("Dropped {} saved flow(s) for {} whose scripts no longer exist: {}", stale.size(), player.getGameProfile().getName(), stale);
         }
         if (resumed > 0) {
             EngineLog.channel("Flow").info("Restored {} flow(s) for {}", resumed, player.getGameProfile().getName());
@@ -130,7 +137,7 @@ public final class FlowManager {
                 instancesFor(player).remove(instance.flowId());
             }
             case FAILED -> {
-                EngineLog.channel("Flow").warn("Flow {} failed for {}", instance.flowId(), player.getGameProfile().getName());
+                EngineLog.channel("Flow").warn("Flow {} failed for {}: {}", instance.flowId(), player.getGameProfile().getName(), instance.runtime().failureDescription());
                 Events.post(new FlowFailedEvent(player, instance.flowId()));
                 instancesFor(player).remove(instance.flowId());
             }

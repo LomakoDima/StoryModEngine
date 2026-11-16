@@ -33,7 +33,6 @@ import static com.dimalab.storymodengine.common.cinematic.CutsceneDefinition.rot
 @Mod.EventBusSubscriber(modid = StoryModEngine.MODID)
 public final class GapClosureTestCommands {
 
-    private static final ResourceLocation JSON_TEST_ID = new ResourceLocation(StoryModEngine.MODID, "gap_test");
     private static final ResourceLocation AUTHORITATIVE_TEST_ID = new ResourceLocation(StoryModEngine.MODID, "gap_test_authoritative");
     private static final Map<UUID, Villager> SPAWNED_NPCS = new ConcurrentHashMap<>();
 
@@ -42,10 +41,12 @@ public final class GapClosureTestCommands {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("cinematic")
                         .then(Commands.literal("test")
-                                .then(Commands.literal("json").executes(GapClosureTestCommands::testJson))
                                 .then(Commands.literal("authoritative").executes(GapClosureTestCommands::testAuthoritative))
                                 .then(Commands.literal("sequence").executes(GapClosureTestCommands::testSequence)))));
     }
@@ -68,20 +69,6 @@ public final class GapClosureTestCommands {
         if (villager != null && villager.isAlive()) {
             villager.discard();
         }
-    }
-
-    private static int testJson(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayerOrException();
-        CutsceneDefinition definition = CutsceneRegistry.get(JSON_TEST_ID);
-        if (definition == null) {
-            EngineLog.channel("Cinematic").error(
-                    "'{}' isn't registered — the JSON file may have failed to parse (check the log) or a /reload hasn't run yet", JSON_TEST_ID).toChat(player);
-            return 0;
-        }
-        player.teleportTo(player.serverLevel(), 0.5, 205, 0.5, player.getYRot(), player.getXRot());
-        CinematicManager.play(player, definition, Map.of());
-        EngineLog.channel("Cinematic").success("Playing JSON-loaded cutscene '{}'.", JSON_TEST_ID).toChat(player);
-        return 1;
     }
 
     private static int testAuthoritative(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

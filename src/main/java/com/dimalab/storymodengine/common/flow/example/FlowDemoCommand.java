@@ -23,7 +23,10 @@ public final class FlowDemoCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("flowdemo")
                         .then(Commands.literal("start").executes(FlowDemoCommand::start))
                         .then(Commands.literal("status").executes(FlowDemoCommand::status))

@@ -41,7 +41,7 @@ public final class AsyncNode<T> extends Node {
                 EngineLog.channel("Flow").warn("AsyncNode: task failed — {}",
                         result.error().map(Throwable::getMessage).orElse("unknown"));
             }
-            fail();
+            fail(result.isFailure() ? "async task failed: " + result.error().map(Throwable::toString).orElse("unknown") : "async task was cancelled");
         }
     }
 

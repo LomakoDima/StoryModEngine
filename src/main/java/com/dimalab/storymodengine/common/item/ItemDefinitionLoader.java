@@ -31,7 +31,7 @@ public final class ItemDefinitionLoader {
                 Path data = info.getFile().findResource("data");
                 scanDataRoot(data, found);
             } catch (Exception e) {
-                EngineLog.channel("Items").warn("Не удалось просмотреть {}: {}", info.getFile().getFileName(), e.toString());
+                EngineLog.channel("Items").warn("Could not list {}: {}", info.getFile().getFileName(), e.toString());
             }
         }
         if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -56,19 +56,19 @@ public final class ItemDefinitionLoader {
                         String relative = relative(folder, file);
                         ResourceLocation id = ResourceLocation.tryBuild(ns, relative.substring(0, relative.length() - ".json".length()));
                         if (id == null) {
-                            EngineLog.channel("Items").warn("Некорректное имя файла предмета: {}", file);
+                            EngineLog.channel("Items").warn("Invalid item file name: {}", file);
                             continue;
                         }
                         try {
                             out.put(id, ItemDefinition.parse(id, Files.readString(file)));
                         } catch (Exception e) {
-                            EngineLog.channel("Items").warn("Предмет {} не прочитан: {}", id, e.toString());
+                            EngineLog.channel("Items").warn("Item {} could not be read: {}", id, e.toString());
                         }
                     }
                 }
             }
         } catch (IOException e) {
-            EngineLog.channel("Items").warn("Не удалось прочитать {}: {}", data, e.toString());
+            EngineLog.channel("Items").warn("Could not read {}: {}", data, e.toString());
         }
     }
 

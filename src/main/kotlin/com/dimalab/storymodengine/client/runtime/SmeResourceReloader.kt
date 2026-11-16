@@ -117,9 +117,9 @@ object SmeResourceReloader {
                 com.dimalab.storymodengine.client.postfx.PostFxChain.reload()
                 if (com.dimalab.storymodengine.client.gpu.SmeGpuCaps.computeSupported()) com.dimalab.storymodengine.client.gpu.ComputeProgram.invalidateAll()
             }
-            EngineLog.channel("Runtime").info("Частичная пересборка ({}) за {} мс", title, "%.0f".format(millis))
+            EngineLog.channel("Runtime").info("Partial rebuild ({}) in {} ms", title, "%.0f".format(millis))
         } else {
-            EngineLog.channel("Runtime").error("Частичная пересборка ($title) не удалась", error)
+            EngineLog.channel("Runtime").error("Partial rebuild ($title) failed", error)
             EditorNotifications.error("Пересборка не удалась", "$title — можно выполнить полную перезагрузку в панели «Рантайм»")
         }
         SmeRuntimeJournal.record(

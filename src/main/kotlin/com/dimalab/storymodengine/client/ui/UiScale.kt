@@ -112,7 +112,7 @@ object UiScale {
             val json = JsonParser.parseString(Files.readString(file)).asJsonObject
             factor = (json.get("scale")?.asFloat ?: 1f).coerceIn(MIN, MAX)
         } catch (e: Exception) {
-            EngineLog.channel("Ui").warn("Не удалось прочитать масштаб UI: {}", e.toString())
+            EngineLog.channel("Ui").warn("Could not read UI scale: {}", e.toString())
         }
     }
 
@@ -123,7 +123,7 @@ object UiScale {
             json.addProperty("scale", factor)
             Files.writeString(file, json.toString())
         } catch (e: Exception) {
-            EngineLog.channel("Ui").warn("Не удалось сохранить масштаб UI: {}", e.toString())
+            EngineLog.channel("Ui").warn("Could not save UI scale: {}", e.toString())
         }
     }
 }

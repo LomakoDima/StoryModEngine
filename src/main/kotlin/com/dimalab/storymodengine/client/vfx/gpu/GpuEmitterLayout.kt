@@ -137,14 +137,14 @@ class GpuEmitterLayout private constructor(val def: CompiledEmitter, val rendere
         fun markFailed(def: CompiledEmitter, error: Throwable) {
             failed[def] = error.message ?: error.toString()
             decisions[def] = GpuDecision(null, "ошибка GPU: ${error.message}")
-            EngineLog.channel("GPU").error("GPU-эмиттер ${def.name} откатился на CPU", error)
+            EngineLog.channel("GPU").error("GPU emitter ${def.name} fell back to CPU", error)
         }
 
         private fun evaluate(def: CompiledEmitter): GpuDecision {
             if (def.simulation == SimulationBackend.CPU) return GpuDecision(null, "задан CPU")
             val forced = def.simulation == SimulationBackend.GPU
             fun refuse(reason: String): GpuDecision {
-                if (forced) EngineLog.channel("Vfx").warn("Эмиттер {} просит GPU, но остаётся на CPU: {}", def.name, reason)
+                if (forced) EngineLog.channel("Vfx").warn("Emitter {} requests GPU but stays on CPU: {}", def.name, reason)
                 return GpuDecision(null, reason)
             }
             failed[def]?.let { return GpuDecision(null, "ошибка GPU: $it") }
@@ -159,7 +159,7 @@ class GpuEmitterLayout private constructor(val def: CompiledEmitter, val rendere
             val alphaSorted = def.sort && renderer.def.blend == VfxBlend.ALPHA
             if (alphaSorted && !forced) return GpuDecision(null, "нужна сортировка ALPHA")
             if (!forced && def.max < AUTO_THRESHOLD) return GpuDecision(null, "мало частиц (${def.max} < $AUTO_THRESHOLD)")
-            if (alphaSorted) EngineLog.channel("Vfx").warn("Эмиттер {} на GPU рисуется без сортировки", def.name)
+            if (alphaSorted) EngineLog.channel("Vfx").warn("Emitter {} on GPU is drawn without sorting", def.name)
             val layout = try {
                 GpuEmitterLayout(def, renderer).also { it.programs() }
             } catch (e: GpuShaderException) {

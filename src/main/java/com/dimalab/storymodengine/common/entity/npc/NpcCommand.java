@@ -48,7 +48,7 @@ public final class NpcCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("npc")
                         .then(Commands.literal("spawn")
                                 .then(Commands.argument("model", StringArgumentType.word())

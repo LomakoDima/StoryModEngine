@@ -90,7 +90,7 @@ object WorldContent {
             }.mapValues { (_, resource) -> resource.sourcePackId() }
             WorldContentSnapshot(templates, features, structures, recipes, scripts)
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось прочитать структуры мира: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not read world structures: {}", e.toString())
             WorldContentSnapshot.EMPTY
         }
     }
@@ -148,7 +148,7 @@ object WorldContent {
         val id = preset.substring(separator + 1)
         val connection = Minecraft.getInstance().player?.connection
         if (connection == null) {
-            EngineLog.channel("Editor").warn("Нет подключения к миру — структуру разместить нельзя")
+            EngineLog.channel("Editor").warn("Not connected to a world - cannot place the structure")
             return
         }
         val x = floor(position.x).toInt()

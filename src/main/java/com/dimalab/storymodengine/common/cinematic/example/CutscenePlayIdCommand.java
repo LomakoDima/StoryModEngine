@@ -35,7 +35,7 @@ public final class CutscenePlayIdCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("cutscene")
                         .requires(source -> source.hasPermission(2))
                         .then(Commands.literal("id")

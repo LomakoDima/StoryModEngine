@@ -60,7 +60,7 @@ class PostFxChain private constructor(val id: ResourceLocation, private val chai
                 PostChain(minecraft.textureManager, minecraft.resourceManager, target, id)
             } catch (e: Exception) {
                 broken += id
-                EngineLog.channel("PostFx").warn("Цепочка {} не собралась, эффект уходит на запасной путь: {}", id, e.toString())
+                EngineLog.channel("PostFx").warn("Chain {} failed to build, the effect falls back: {}", id, e.toString())
                 return null
             }
             val wrapper = PostFxChain(id, created)

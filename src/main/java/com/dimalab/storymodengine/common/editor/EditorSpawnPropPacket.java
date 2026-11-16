@@ -29,7 +29,7 @@ public record EditorSpawnPropPacket(String model, double x, double y, double z, 
             return;
         }
         if (ModelPhysics.resolve(model) == null) {
-            EngineLog.channel("Editor").warn("No model named '{}' — nothing spawned", model);
+            EngineLog.channel("Editor").warn("No model named '{}' — nothing spawned. Put it in resourcepacks/SME Project/assets/storymodengine/storymodengine/models/", model).toChat(sender);
             return;
         }
         ServerLevel level = sender.serverLevel();

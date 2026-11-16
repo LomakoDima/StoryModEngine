@@ -173,6 +173,30 @@ fun SectionHeader(title: String, trailing: UiContent? = null, modifier: Modifier
     }
 }
 
+const val EXPERIMENTAL_FILL = 0xFFE9A23B.toInt()
+const val EXPERIMENTAL_TEXT = 0xFF2A1A04.toInt()
+
+@Composable
+fun ExperimentalBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier = Modifier
+            .padding(5f, 1.5f)
+            .centerItems()
+            .background(EXPERIMENTAL_FILL)
+            .borderRadius(UiRadius.SM)
+            .inputTransparent()
+            .then(modifier),
+    ) {
+        Text(
+            "EXPERIMENTAL",
+            modifier = Modifier
+                .textWrap(false)
+                .textStyle(UiTextRole.CAPTION, EXPERIMENTAL_TEXT)
+                .fontStyle(bold = true),
+        )
+    }
+}
+
 @Composable
 fun Badge(text: String, color: Int? = null, background: Int? = null, modifier: Modifier = Modifier) {
     val theme = LocalUiTheme.current

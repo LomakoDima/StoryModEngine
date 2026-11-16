@@ -138,7 +138,7 @@ object VideoRenderer {
         started = prepareStarted
         status = "Подготовка…"
         phase = Phase.PREPARE
-        EngineLog.channel("Render").info("Рендер {}: {}x{} {} fps, кадров {}, файл {}", definition.id(), settings.width, settings.height, settings.fps, totalFrames, output)
+        EngineLog.channel("Render").info("Render {}: {}x{} {} fps, frames {}, file {}", definition.id(), settings.width, settings.height, settings.fps, totalFrames, output)
         return null
     }
 
@@ -182,7 +182,7 @@ object VideoRenderer {
             startEncoderThread()
             createPbos()
         } catch (e: Exception) {
-            EngineLog.channel("Render").error("Рендер не начался", e)
+            EngineLog.channel("Render").error("Render did not start", e)
             abort("Рендер не начался: ${e.message}")
             return
         }
@@ -193,7 +193,7 @@ object VideoRenderer {
         holdStarted = 0L
         phase = Phase.RENDER
         status = "Рендер (${encoder?.encoderName})"
-        EngineLog.channel("Render").info("Кодировщик: {}", encoder?.encoderName)
+        EngineLog.channel("Render").info("Encoder: {}", encoder?.encoderName)
     }
 
     fun onRenderEnd() {
@@ -373,11 +373,11 @@ object VideoRenderer {
                     lastOutput = path
                     done("Видео готово: ${path?.fileName} (${frames} кадров, ${"%.0f".format(seconds)} с)")
                 }
-                EngineLog.channel("Render").info("Видео {} готово: {} кадров, звуков {}", path, frames, capturedSounds.size)
+                EngineLog.channel("Render").info("Video {} ready: {} frames, sounds {}", path, frames, capturedSounds.size)
             } catch (e: Exception) {
                 runCatching { writer?.close() }
                 path?.let { runCatching { Files.deleteIfExists(it) } }
-                EngineLog.channel("Render").error("Рендер не завершён", e)
+                EngineLog.channel("Render").error("Render not finished", e)
                 Minecraft.getInstance().execute { done("Рендер не удался: ${e.message}") }
             }
         }, "SME Video Finish").apply { isDaemon = true }.start()

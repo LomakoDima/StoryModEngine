@@ -20,6 +20,7 @@ public final class ModelPhysics {
     private static final String[] EXTENSIONS = {".gltf", ".glb"};
 
     private static final Map<ResourceLocation, ModelDefinition> CLASSPATH_CACHE = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, String> CACHE_STAMPS = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, ModelBounds> BOUNDS_CACHE = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, ModelBounds> FOOTPRINT_CACHE = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, Map<Integer, ModelBounds>> PER_NODE_BOUNDS_CACHE = new ConcurrentHashMap<>();
@@ -48,9 +49,13 @@ public final class ModelPhysics {
     }
 
     private static ModelDefinition fromClasspath(ResourceLocation id) {
+        String stamp = com.dimalab.storymodengine.common.model.gltf.ExternalModelIO.stamp(id);
         ModelDefinition cached = CLASSPATH_CACHE.get(id);
-        if (cached != null) {
+        if (cached != null && java.util.Objects.equals(stamp, CACHE_STAMPS.get(id))) {
             return cached;
+        }
+        if (cached != null) {
+            forget(id);
         }
         byte[] bytes = readClasspath(id);
         if (bytes == null) {
@@ -59,6 +64,9 @@ public final class ModelPhysics {
         try {
             ModelDefinition definition = ModelLoading.load(id, bytes, readClasspath(ModelLoading.metadataIdFor(id)), null);
             CLASSPATH_CACHE.put(id, definition);
+            if (stamp != null) {
+                CACHE_STAMPS.put(id, stamp);
+            }
             return definition;
         } catch (Exception e) {
             EngineLog.channel("Model").error("Failed to parse " + id + " from the classpath", e);
@@ -108,7 +116,17 @@ public final class ModelPhysics {
         return SHAPE_CACHE.computeIfAbsent(definition.id(), k -> ModelVoxelizer.forBlock(definition));
     }
 
+    private static void forget(ResourceLocation id) {
+        CLASSPATH_CACHE.remove(id);
+        CACHE_STAMPS.remove(id);
+        BOUNDS_CACHE.remove(id);
+        FOOTPRINT_CACHE.remove(id);
+        PER_NODE_BOUNDS_CACHE.remove(id);
+        SHAPE_CACHE.remove(id);
+    }
+
     public static void clearCache() {
+        CACHE_STAMPS.clear();
         CLASSPATH_CACHE.clear();
         BOUNDS_CACHE.clear();
         FOOTPRINT_CACHE.clear();

@@ -66,7 +66,7 @@ object RecipeCreation {
                 return
             }
             RecipeDrafts.put(id, RecipeSpec.template(kind))
-            EngineLog.channel("Editor").info("Черновик рецепта {} — запишется при первом сохранении", id)
+            EngineLog.channel("Editor").info("Recipe draft {} - will be written on first save", id)
             val entry = AssetEntry(id, AssetKind.RECIPE, AssetSource.RESOURCE_PACK, ProjectPack.ID, "$fileName.json", "recipes/$space")
             if (first == null) first = entry else RecipeWorkspace.add(entry)
         }

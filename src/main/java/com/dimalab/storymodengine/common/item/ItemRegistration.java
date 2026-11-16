@@ -20,7 +20,7 @@ public final class ItemRegistration {
     public static void init(IEventBus modEventBus) {
         startup = new LinkedHashMap<>(ItemDefinitionLoader.loadAtStartup());
         ItemDefinitions.replaceAll(startup.values());
-        EngineLog.channel("Items").info("Предметов проекта найдено: {}", startup.size());
+        EngineLog.channel("Items").info("Project items found: {}", startup.size());
         modEventBus.addListener(ItemRegistration::onRegister);
     }
 
@@ -31,7 +31,7 @@ public final class ItemRegistration {
                     helper.register(definition.id(), create(definition));
                     ItemDefinitions.markRegistered(definition.id(), definition.kind());
                 } catch (Exception e) {
-                    EngineLog.channel("Items").error("Не удалось зарегистрировать предмет " + definition.id(), e);
+                    EngineLog.channel("Items").error("Could not register item " + definition.id(), e);
                 }
             }
         });

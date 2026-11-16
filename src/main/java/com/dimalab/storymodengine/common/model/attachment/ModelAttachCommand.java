@@ -27,7 +27,7 @@ public final class ModelAttachCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("model")
                         .then(Commands.literal("attach")
                                 .then(Commands.argument("targets", EntityArgument.entities())

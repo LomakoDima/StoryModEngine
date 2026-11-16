@@ -23,7 +23,10 @@ public final class TitleCardDemoCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("titlecard")
                         .then(Commands.literal("demo").executes(TitleCardDemoCommand::demo))
                         .then(Commands.literal("show")

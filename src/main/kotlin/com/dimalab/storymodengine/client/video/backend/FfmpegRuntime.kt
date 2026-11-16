@@ -1,12 +1,15 @@
 package com.dimalab.storymodengine.client.video.backend
 
+import com.dimalab.storymodengine.client.video.VideoSettings
 import com.dimalab.storymodengine.common.logging.EngineLog
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 object FfmpegRuntime {
 
-    enum class State { UNLOADED, LOADING, READY, FAILED }
+    enum class State { UNLOADED, LOADING, DOWNLOADING, READY, FAILED }
+
+    private const val RETRY_AFTER_MS = 60_000L
 
     @Volatile
     var state = State.UNLOADED
@@ -24,12 +27,21 @@ object FfmpegRuntime {
     var platform: String = ""
         private set
 
+    @Volatile
+    private var retryable = false
+
+    @Volatile
+    private var failedAt = 0L
+
     private var future: CompletableFuture<Boolean>? = null
 
     @Synchronized
     fun preload(): CompletableFuture<Boolean> {
-        future?.let { return it }
+        future?.let { existing ->
+            if (state != State.FAILED || !retryable || System.currentTimeMillis() - failedAt < RETRY_AFTER_MS) return existing
+        }
         state = State.LOADING
+        failure = null
         val created = CompletableFuture<Boolean>()
         future = created
         val thread = Thread({
@@ -41,9 +53,14 @@ object FfmpegRuntime {
         return created
     }
 
+    @Synchronized
+    fun retry(): CompletableFuture<Boolean> {
+        if (state == State.FAILED) failedAt = 0L
+        return preload()
+    }
+
     fun ensure(timeoutSeconds: Long = 60): Boolean {
         if (state == State.READY) return true
-        if (state == State.FAILED) return false
         return try {
             preload().get(timeoutSeconds, TimeUnit.SECONDS)
         } catch (e: Exception) {
@@ -54,9 +71,12 @@ object FfmpegRuntime {
     fun describe(): String = when (state) {
         State.UNLOADED -> "декодер ещё не загружался"
         State.LOADING -> "декодер загружается"
+        State.DOWNLOADING -> "скачивание FFmpeg ${megabytes(FfmpegDownload.downloaded)} / ${megabytes(FfmpegDownload.total)} МБ"
         State.READY -> "FFmpeg $version ($platform)"
         State.FAILED -> "декодер недоступен: ${failure ?: "неизвестная ошибка"}"
     }
+
+    private fun megabytes(bytes: Long): String = "%.1f".format(bytes / 1_048_576.0)
 
     @Volatile
     var nativesFrom: String = ""
@@ -79,40 +99,54 @@ object FfmpegRuntime {
         System.setProperty(key, if (current.isEmpty()) directory else directory + java.io.File.pathSeparator + current)
     }
 
+    private fun locate(): FfmpegNatives.Extracted {
+        FfmpegNatives.extract(platform)?.let { return it }
+        if (!FfmpegDownload.supported(platform)) {
+            throw FfmpegDownload.DownloadException("FFmpeg is not available for platform $platform")
+        }
+        if (!VideoSettings.autoDownloadFfmpeg) {
+            throw FfmpegDownload.DownloadException("FFmpeg is not installed and automatic download is disabled in the engine settings")
+        }
+        state = State.DOWNLOADING
+        val jar = FfmpegDownload.fetch(platform)
+        state = State.LOADING
+        return FfmpegNatives.extractFrom(jar, platform)
+            ?: throw FfmpegDownload.DownloadException("The downloaded FFmpeg archive has no native libraries for $platform")
+    }
+
     private fun load(): Boolean {
         val started = System.nanoTime()
         val log = EngineLog.channel("Video")
         return try {
             if (System.getProperty("org.bytedeco.javacpp.pathsFirst") == null) System.setProperty("org.bytedeco.javacpp.pathsFirst", "true")
             platform = org.bytedeco.javacpp.Loader.getPlatform()
-            val extracted = FfmpegNatives.extract(platform)
-            if (extracted != null) {
-                val directory = extracted.directory.toString()
-                prependProperty(PRELOAD_PATH, directory)
-                prependProperty("java.library.path", directory)
-                org.bytedeco.javacpp.Loader.loadProperties(true)
-                nativesFrom = "${extracted.source.fileName} → ${extracted.directory}"
-                log.info("Нативные библиотеки FFmpeg: {} файлов из {} в {}", extracted.files, extracted.source, extracted.directory)
-                val loaded = LIBRARIES.map { org.bytedeco.javacpp.Loader.load(it) }
-                log.info("FFmpeg загружен из {}", loaded.firstOrNull() ?: "?")
-            } else {
-                nativesFrom = "ресурсы JavaCPP"
-                log.warn("Нативные библиотеки FFmpeg для {} не найдены в jar-файлах, пробую стандартный загрузчик JavaCPP", platform)
-                for (library in LIBRARIES) org.bytedeco.javacpp.Loader.load(library)
-            }
+            val extracted = locate()
+            val directory = extracted.directory.toString()
+            prependProperty(PRELOAD_PATH, directory)
+            prependProperty("java.library.path", directory)
+            org.bytedeco.javacpp.Loader.loadProperties(true)
+            nativesFrom = "${extracted.source.fileName} -> ${extracted.directory}"
+            log.info("FFmpeg native libraries: {} files from {} into {}", extracted.files, extracted.source, extracted.directory)
+            val loaded = LIBRARIES.map { org.bytedeco.javacpp.Loader.load(it) }
+            log.info("FFmpeg loaded from {}", loaded.firstOrNull() ?: "?")
             org.bytedeco.ffmpeg.global.avutil.av_log_set_level(org.bytedeco.ffmpeg.global.avutil.AV_LOG_QUIET)
             version = org.bytedeco.ffmpeg.global.avutil.av_version_info().string
+            retryable = false
             state = State.READY
-            log.info("Видеодекодер готов: FFmpeg {} ({}), загрузка {} мс", version, platform, (System.nanoTime() - started) / 1_000_000)
+            log.info("Video decoder ready: FFmpeg {} ({}), loaded in {} ms", version, platform, (System.nanoTime() - started) / 1_000_000)
             true
         } catch (e: Throwable) {
+            retryable = e is java.io.IOException
             failure = when (e) {
-                is UnsatisfiedLinkError -> "не загрузились нативные библиотеки FFmpeg для ${platform.ifEmpty { "?" }}: ${e.message}"
-                is NoClassDefFoundError -> "библиотеки JavaCPP/FFmpeg не найдены в сборке: ${e.message}"
+                is FfmpegDownload.DownloadException -> e.message
+                is java.io.IOException -> "FFmpeg download failed: ${e.message ?: e.toString()}"
+                is UnsatisfiedLinkError -> "FFmpeg native libraries failed to load for ${platform.ifEmpty { "?" }}: ${e.message}"
+                is NoClassDefFoundError -> "JavaCPP/FFmpeg libraries are missing from the build: ${e.message}"
                 else -> e.message ?: e.toString()
             }
+            failedAt = System.currentTimeMillis()
             state = State.FAILED
-            log.error("Видеодекодер не загрузился: $failure", e)
+            if (retryable) log.warn("Video decoder unavailable: {}", failure) else log.error("Video decoder failed to load: $failure", e)
             false
         }
     }

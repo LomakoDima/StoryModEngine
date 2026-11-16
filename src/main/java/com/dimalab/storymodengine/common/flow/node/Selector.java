@@ -20,7 +20,7 @@ public final class Selector extends Node {
     @Override
     protected void onStart(FlowContext context) {
         if (children.isEmpty()) {
-            fail();
+            fail("no alternatives to try");
             return;
         }
         startChild(context);
@@ -39,7 +39,7 @@ public final class Selector extends Node {
                 index++;
                 if (index >= children.size()) {
                     EngineLog.channel("Flow").debug("Selector: all {} node(s) failed", children.size());
-                    fail();
+                    failFrom(current, "all " + children.size() + " alternatives failed, last: ");
                 } else {
                     startChild(context);
                 }

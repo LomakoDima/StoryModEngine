@@ -20,13 +20,16 @@ internal object FfmpegNatives {
             val found = try {
                 ZipFile(candidate.toFile()).use { zip -> unpack(zip, prefix, platform, candidate) }
             } catch (e: Exception) {
-                EngineLog.channel("Video").warn("Не удалось прочитать {} при поиске FFmpeg: {}", candidate, e.toString())
+                EngineLog.channel("Video").warn("Could not read {} while looking for FFmpeg: {}", candidate, e.toString())
                 null
             }
             if (found != null) return found
         }
         return null
     }
+
+    fun extractFrom(jar: Path, platform: String): Extracted? =
+        ZipFile(jar.toFile()).use { zip -> unpack(zip, "org/bytedeco/ffmpeg/$platform/", platform, jar) }
 
     private fun unpack(zip: ZipFile, prefix: String, platform: String, source: Path): Extracted? {
         val entries = zip.entries().asSequence()
@@ -80,6 +83,11 @@ internal object FfmpegNatives {
         try {
             val file = net.minecraftforge.fml.loading.FMLLoader.getLoadingModList()?.getModFileById(StoryModEngine.MODID)?.file?.filePath
             if (file != null) add(file.toString())
+        } catch (e: Throwable) {
+            Unit
+        }
+        try {
+            FfmpegDownload.verified(org.bytedeco.javacpp.Loader.getPlatform())?.let { add(it.toString()) }
         } catch (e: Throwable) {
             Unit
         }

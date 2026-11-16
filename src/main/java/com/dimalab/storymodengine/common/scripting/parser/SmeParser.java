@@ -165,6 +165,9 @@ public final class SmeParser {
 
     private LiteralExprNode parseLiteral() {
         Token t = peek();
+        if (t.type() == TokenType.MINUS && (peekIs(1, TokenType.INT) || peekIs(1, TokenType.DOUBLE))) {
+            return parseSignedNumberLiteral();
+        }
         return switch (t.type()) {
             case STRING -> { advance(); yield new LiteralExprNode(t.pos(), SmeValueType.STRING, t.value()); }
             case INT -> { advance(); yield new LiteralExprNode(t.pos(), SmeValueType.INT, t.value()); }

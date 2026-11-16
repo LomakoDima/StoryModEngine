@@ -54,10 +54,10 @@ public final class SmeProjectWatcher {
             thread = new Thread(() -> loop(root, keys), "SME project watcher");
             thread.setDaemon(true);
             thread.start();
-            EngineLog.channel("Runtime").info("Вотчер проекта следит за {}", root);
+            EngineLog.channel("Runtime").info("Project watcher is watching {}", root);
         } catch (IOException e) {
             STARTED.set(false);
-            EngineLog.channel("Runtime").warn("Не удалось запустить вотчер проекта: {}", e.toString());
+            EngineLog.channel("Runtime").warn("Could not start the project watcher: {}", e.toString());
         }
     }
 
@@ -149,7 +149,7 @@ public final class SmeProjectWatcher {
                     try {
                         handle(root, dir, event, keys);
                     } catch (Exception e) {
-                        EngineLog.channel("Runtime").warn("Вотчер: событие {} не обработано: {}", event.context(), e.toString());
+                        EngineLog.channel("Runtime").warn("Watcher: event {} not handled: {}", event.context(), e.toString());
                     }
                 }
             }
@@ -216,7 +216,7 @@ public final class SmeProjectWatcher {
             } catch (IOException ignored) {
             }
         }
-        EngineLog.channel("Runtime").warn("Вотчер: переполнение очереди событий в {}, папка пересканирована", root.relativize(dir));
+        EngineLog.channel("Runtime").warn("Watcher: event queue overflow in {}, folder rescanned", root.relativize(dir));
     }
 
     private static void checkNamespace(Path root, Path path) {
@@ -233,7 +233,7 @@ public final class SmeProjectWatcher {
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.execute(() -> {
             if (!minecraft.getResourceManager().getNamespaces().contains(namespace)) {
-                EngineLog.channel("Runtime").info("Новое пространство имён «{}» — обновляю список паков без перезагрузки", namespace);
+                EngineLog.channel("Runtime").info("New namespace '{}' - refreshing the pack list without a reload", namespace);
                 SmeResourceReloader.INSTANCE.refresh();
             }
         });

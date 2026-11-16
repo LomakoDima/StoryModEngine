@@ -9,6 +9,9 @@ import java.util.TreeSet;
 public abstract class Node {
 
     private NodeState state = NodeState.NOT_STARTED;
+    private String label;
+    private String failureReason;
+    private String failureWhere;
 
     public final NodeState state() {
         return state;
@@ -73,7 +76,46 @@ public abstract class Node {
     }
 
     protected final void fail() {
+        fail("failed");
+    }
+
+    protected final void fail(String reason) {
+        failureReason = reason;
+        failureWhere = label;
         state = NodeState.FAILED;
+    }
+
+    protected final void failFrom(Node child) {
+        failFrom(child, null);
+    }
+
+    protected final void failFrom(Node child, String prefix) {
+        String childReason = child == null || child.failureReason == null ? "failed" : child.failureReason;
+        failureReason = prefix == null ? childReason : prefix + childReason;
+        failureWhere = child != null && child.failureWhere != null ? child.failureWhere : label;
+        state = NodeState.FAILED;
+    }
+
+    public final String failureReason() {
+        return failureReason;
+    }
+
+    public final String failureWhere() {
+        return failureWhere;
+    }
+
+    public final String describeFailure() {
+        String reason = failureReason == null ? "failed" : failureReason;
+        return failureWhere == null ? reason : failureWhere + ": " + reason;
+    }
+
+    public final Node withLabel(String value) {
+        label = value;
+        return this;
+    }
+
+    public final String label() {
+        return label;
     }
 
     protected final void markRunning() {

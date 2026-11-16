@@ -27,7 +27,10 @@ public final class FlowTestCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("flowtest")
                         .then(Commands.literal("start").executes(FlowTestCommand::start))
                         .then(Commands.literal("status").executes(FlowTestCommand::status))

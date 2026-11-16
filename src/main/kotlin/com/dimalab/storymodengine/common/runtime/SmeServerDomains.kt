@@ -26,7 +26,7 @@ object SmeServerRuntime {
         if (!discovered) {
             discovered = true
             val count = SmeDomainDiscovery.run(false)
-            EngineLog.channel("Runtime").info("Серверных доменов: {}", count)
+            EngineLog.channel("Runtime").info("Server domains: {}", count)
         }
     }
 
@@ -55,7 +55,7 @@ object RecipeDomain : SmeReloadDomain {
         val recipe = try {
             RecipeManager.fromJson(recipeId, json)
         } catch (e: Exception) {
-            EngineLog.channel("Runtime").warn("Рецепт {} не разобран: {}", recipeId, e.toString())
+            EngineLog.channel("Runtime").warn("Recipe {} could not be parsed: {}", recipeId, e.toString())
             return SmeApply.FAILED
         }
         val manager = server.recipeManager
@@ -191,7 +191,7 @@ object StoryDomain : SmeReloadDomain {
         return try {
             com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.decode(java.nio.file.Files.readAllBytes(path))
         } catch (e: Exception) {
-            EngineLog.channel("Runtime").warn("Не удалось прочитать {}: {}", change.id, e.toString())
+            EngineLog.channel("Runtime").warn("Could not read {}: {}", change.id, e.toString())
             null
         }
     }
@@ -220,7 +220,7 @@ object ScriptDomain : SmeReloadDomain {
                 try {
                     java.nio.file.Files.readString(it)
                 } catch (e: Exception) {
-                    EngineLog.channel("Runtime").warn("Не удалось прочитать {}: {}", change.id, e.toString())
+                    EngineLog.channel("Runtime").warn("Could not read {}: {}", change.id, e.toString())
                     null
                 }
             }
@@ -258,13 +258,13 @@ object ItemDomain : SmeReloadDomain {
         val definition = try {
             com.dimalab.storymodengine.common.item.ItemDefinition.parse(itemId, text)
         } catch (e: Exception) {
-            EngineLog.channel("Runtime").warn("Предмет {} не разобран: {}", itemId, e.toString())
+            EngineLog.channel("Runtime").warn("Item {} could not be parsed: {}", itemId, e.toString())
             return SmeApply.FAILED
         }
         com.dimalab.storymodengine.common.item.ItemDefinitions.put(definition)
         com.dimalab.storymodengine.common.item.ItemSync.broadcast(definition)
         if (com.dimalab.storymodengine.common.item.ItemDefinitions.needsRestart(definition)) {
-            EngineLog.channel("Runtime").info("Предмет {} сохранён; чтобы зарегистрировать его id или новый тип, перезапустите игру", itemId)
+            EngineLog.channel("Runtime").info("Item {} saved; restart the game to register its id or a new type", itemId)
         }
         return SmeApply.APPLIED
     }
@@ -292,7 +292,7 @@ object NpcTemplateDomain : SmeReloadDomain {
         val template = try {
             com.dimalab.storymodengine.common.entity.npc.template.NpcTemplate.parse(templateId, json)
         } catch (e: Exception) {
-            EngineLog.channel("Runtime").warn("Шаблон NPC {} не разобран: {}", templateId, e.toString())
+            EngineLog.channel("Runtime").warn("NPC template {} could not be parsed: {}", templateId, e.toString())
             return SmeApply.FAILED
         }
         com.dimalab.storymodengine.common.entity.npc.template.NpcTemplates.put(template)
@@ -308,7 +308,7 @@ private fun readJson(change: SmeChange): JsonObject? {
     return try {
         JsonParser.parseString(java.nio.file.Files.readString(path)).asJsonObject
     } catch (e: Exception) {
-        EngineLog.channel("Runtime").warn("Не удалось прочитать {}: {}", change.id, e.toString())
+        EngineLog.channel("Runtime").warn("Could not read {}: {}", change.id, e.toString())
         null
     }
 }

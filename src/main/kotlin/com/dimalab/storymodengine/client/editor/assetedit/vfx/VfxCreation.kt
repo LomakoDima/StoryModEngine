@@ -44,9 +44,9 @@ object VfxCreation {
             ProjectPack.write(id, com.dimalab.storymodengine.client.vfx.format.SmeVfx.encode(json))
             val effectId = ResourceLocation(StoryModEngine.MODID, effectName)
             VfxRegistry.register(VfxJson.parse(effectId, json.deepCopy()))
-            EngineLog.channel("Editor").success("Создан VFX-эффект {}", effectId)
+            EngineLog.channel("Editor").success("VFX effect {} created", effectId)
         } catch (e: Exception) {
-            EngineLog.channel("Editor").error("Не удалось создать VFX-эффект", e)
+            EngineLog.channel("Editor").error("Could not create VFX effect", e)
             return
         }
         dialogOpen = false

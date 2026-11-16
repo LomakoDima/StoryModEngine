@@ -30,7 +30,7 @@ public final class Branch extends Node {
             result = Boolean.TRUE.equals(condition.evaluate(context));
         } catch (Exception e) {
             EngineLog.channel("Flow").error("Branch condition threw, treating as failure: {}", e.toString());
-            fail();
+            fail("condition threw " + e);
             return;
         }
         chosenTrue = result;
@@ -45,7 +45,7 @@ public final class Branch extends Node {
         if (chosen.state() == NodeState.COMPLETED) {
             complete();
         } else if (chosen.state() == NodeState.FAILED) {
-            fail();
+            failFrom(chosen);
         }
     }
 

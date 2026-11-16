@@ -36,10 +36,10 @@ public final class SmeDomainDiscovery {
                     SmeRuntime.INSTANCE.register(domain);
                     registered++;
                 } else {
-                    EngineLog.channel("Runtime").warn("@SmeRuntimeDomain на {} — класс не реализует SmeReloadDomain", name);
+                    EngineLog.channel("Runtime").warn("@SmeRuntimeDomain on {} - the class does not implement SmeReloadDomain", name);
                 }
             } catch (Throwable e) {
-                EngineLog.channel("Runtime").warn("Домен {} не загружен: {}", name, e.toString());
+                EngineLog.channel("Runtime").warn("Domain {} not loaded: {}", name, e.toString());
             }
         }
         return registered;

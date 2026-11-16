@@ -34,10 +34,11 @@ public final class Parallel extends Node {
         }
         if (children.stream().anyMatch(child -> child.state() == NodeState.FAILED)) {
             EngineLog.channel("Flow").debug("Parallel: at least one node failed, cancelling the rest");
+            Node failed = children.stream().filter(child -> child.state() == NodeState.FAILED).findFirst().orElse(null);
             for (Node child : children) {
                 child.cancel(context);
             }
-            fail();
+            failFrom(failed, "parallel branch failed: ");
             return;
         }
         if (children.stream().allMatch(child -> child.state() == NodeState.COMPLETED)) {

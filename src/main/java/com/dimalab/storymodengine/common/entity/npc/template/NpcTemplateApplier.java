@@ -113,7 +113,7 @@ public final class NpcTemplateApplier {
                 if (apply(npc, false)) count++;
             }
         }
-        if (count > 0) EngineLog.channel("Npc").info("Шаблон {} применён к {} NPC", templateId == null ? "*" : templateId, count);
+        if (count > 0) EngineLog.channel("Npc").info("Template {} applied to {} NPCs", templateId == null ? "*" : templateId, count);
     }
 
     public static boolean interact(NpcEntity npc, ServerPlayer player, boolean shift) {
@@ -132,17 +132,17 @@ public final class NpcTemplateApplier {
                     ResourceLocation id = ResourceLocation.tryParse(target);
                     definition = id == null ? null : DialogueRegistry.get(id);
                 }
-                if (definition == null) return warn(npc, "диалог", target);
+                if (definition == null) return warn(npc, "dialogue", target);
                 DialogueSystem.start(player, definition);
                 return true;
             }
             case "shop" -> {
-                if (target.isEmpty()) return warn(npc, "магазин", target);
+                if (target.isEmpty()) return warn(npc, "shop", target);
                 ShopSystem.open(player, target);
                 return true;
             }
             case "trade" -> {
-                if (target.isEmpty()) return warn(npc, "обмен", target);
+                if (target.isEmpty()) return warn(npc, "trade", target);
                 SmeContainers.openTrade(player, npc, target);
                 return true;
             }
@@ -157,7 +157,7 @@ public final class NpcTemplateApplier {
                 return true;
             }
             case "script" -> {
-                if (!runLogic(npc, player, shift)) return warn(npc, "логика .sme", effective.id().toString());
+                if (!runLogic(npc, player, shift)) return warn(npc, ".sme logic", effective.id().toString());
                 return true;
             }
             default -> {
@@ -176,7 +176,7 @@ public final class NpcTemplateApplier {
     }
 
     private static boolean warn(NpcEntity npc, String what, String target) {
-        EngineLog.channel("Npc").warn("NPC {}: не найдено «{}» {}", npc.templateId(), what, target);
+        EngineLog.channel("Npc").warn("NPC {}: '{}' {} not found", npc.templateId(), what, target);
         return false;
     }
 
@@ -200,7 +200,7 @@ public final class NpcTemplateApplier {
         Attribute attribute = attribute(id);
         AttributeInstance instance = attribute == null ? null : npc.getAttribute(attribute);
         if (instance == null || !Double.isFinite(value)) {
-            EngineLog.channel("Npc").warn("NPC {}: атрибут {} недоступен", npc.templateId(), id);
+            EngineLog.channel("Npc").warn("NPC {}: attribute {} is unavailable", npc.templateId(), id);
             return false;
         }
         instance.setBaseValue(value);

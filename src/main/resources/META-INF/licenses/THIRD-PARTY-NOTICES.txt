@@ -1,21 +1,57 @@
-StoryModEngine bundles the following third-party components for video playback.
+StoryModEngine includes the following third-party components.
 
-FFmpeg 8.0.1
-  Copyright (c) the FFmpeg developers
-  https://ffmpeg.org
-  Licensed under the GNU Lesser General Public License, version 2.1 or later (LGPL-2.1-or-later).
-  https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
-  The bundled binaries are the LGPL builds published by the Bytedeco project
-  (org.bytedeco:ffmpeg:8.0.1-1.5.13, without the "-gpl" classifier). They contain no GPL-only components.
-  Corresponding source code: https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz
-  Build scripts: https://github.com/bytedeco/javacpp-presets/tree/1.5.13/ffmpeg
-  The libraries are loaded dynamically. At runtime they are extracted into the JavaCPP cache directory
-  (by default ~/.javacpp/cache) and may be replaced there with modified builds of the same version.
+Libraries bundled in the jar
+----------------------------
+The packages of the Kotlin and Compose libraries below are relocated under
+com.dimalab.storymodengine.shadow so they cannot clash with copies shipped by other mods. The code is otherwise
+unmodified.
 
-JavaCPP 1.5.13 and JavaCPP Presets for FFmpeg 8.0.1-1.5.13
+Kotlin Standard Library 1.9.24
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  https://github.com/JetBrains/kotlin
+  Licensed under the Apache License, Version 2.0.
+
+kotlinx.coroutines 1.8.0
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  https://github.com/Kotlin/kotlinx.coroutines
+  Licensed under the Apache License, Version 2.0.
+
+kotlinx atomicfu 0.23.2
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  https://github.com/Kotlin/kotlinx-atomicfu
+  Licensed under the Apache License, Version 2.0.
+
+Compose Multiplatform runtime 1.6.11
+  Copyright The Android Open Source Project and JetBrains s.r.o.
+  https://github.com/JetBrains/compose-multiplatform
+  Licensed under the Apache License, Version 2.0.
+
+AndroidX Collection 1.4.0
+  Copyright The Android Open Source Project
+  https://developer.android.com/jetpack/androidx/releases/collection
+  Licensed under the Apache License, Version 2.0.
+
+JavaCPP 1.5.13 and JavaCPP Presets for FFmpeg 8.0.1-1.5.13 (Java classes only)
   Copyright (c) Samuel Audet and the Bytedeco contributors
   https://github.com/bytedeco/javacpp
   https://github.com/bytedeco/javacpp-presets
   Licensed under the Apache License, Version 2.0, or alternatively the GNU General Public License,
   version 2 with the Classpath Exception. StoryModEngine uses them under the Apache License, Version 2.0.
-  https://www.apache.org/licenses/LICENSE-2.0
+
+Apache License, Version 2.0: full text in APACHE-2.0.txt next to this file,
+also at https://www.apache.org/licenses/LICENSE-2.0
+
+Downloaded on first use
+-----------------------
+FFmpeg 8.0.1 native libraries
+  Copyright (c) the FFmpeg developers
+  https://ffmpeg.org
+  Licensed under the GNU Lesser General Public License, version 2.1 or later (LGPL-2.1-or-later).
+  https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+  They are not included in the jar. The first time a video is played, StoryModEngine downloads the LGPL build
+  published by the Bytedeco project for the player's platform (org.bytedeco:ffmpeg:8.0.1-1.5.13:<platform>,
+  without the "-gpl" classifier) from Maven Central, verifies its SHA-256 checksum, and extracts it into
+  sme_cache/natives/ffmpeg in the game directory. The libraries are loaded dynamically and may be replaced there
+  with modified builds of the same version.
+  Corresponding source code: https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz
+  Build scripts: https://github.com/bytedeco/javacpp-presets/tree/1.5.13/ffmpeg

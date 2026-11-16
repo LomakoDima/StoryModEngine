@@ -65,13 +65,13 @@ private fun collectInfo(): AboutInfo {
     val version = info?.version?.toString() ?: "?"
     val authors = info?.config?.getConfigElement<String>("authors")?.orElse(null) ?: ""
     val license = info?.owningFile?.license ?: ""
-    val kotlin = ModList.get().getModContainerById("kotlinforforge").map { it.modInfo.version.toString() }.orElse(null)
+    val kotlin = KotlinVersion.CURRENT.toString()
     val java = System.getProperty("java.version").orEmpty()
     val vendor = System.getProperty("java.vendor").orEmpty()
     val environment = buildList {
         add("Minecraft" to SharedConstants.getCurrentVersion().name)
         add("Forge" to ForgeVersion.getVersion())
-        if (kotlin != null) add("Kotlin for Forge" to kotlin)
+        add("Kotlin" to "$kotlin · встроен")
         add("Java" to if (vendor.isEmpty()) java else "$java · $vendor")
         add("Сборка" to if (FMLEnvironment.production) "релизный jar" else "dev-окружение")
         add("OpenGL" to "${SmeGpuCaps.glVersion()} · ${SmeGpuCaps.renderer()}")

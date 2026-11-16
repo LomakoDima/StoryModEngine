@@ -45,13 +45,13 @@ public final class CreativeTabs {
             ResourceLocation id = CreativeTabDefinition.tabIdOfFile(entry.getKey());
             if (id == null) continue;
             if (BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(id)) {
-                EngineLog.channel("CreativeTabs").warn("Вкладка {} совпадает с зарегистрированной вкладкой и пропущена", id);
+                EngineLog.channel("CreativeTabs").warn("Tab {} matches a registered tab and is skipped", id);
                 continue;
             }
             try (Reader reader = entry.getValue().openAsReader()) {
                 definitions.put(id, CreativeTabDefinition.parse(id, com.google.gson.JsonParser.parseReader(reader).getAsJsonObject()));
             } catch (Exception e) {
-                EngineLog.channel("CreativeTabs").warn("Вкладка {} не разобрана: {}", id, e.toString());
+                EngineLog.channel("CreativeTabs").warn("Tab {} could not be parsed: {}", id, e.toString());
             }
         }
         CreativeLayout primary = null;
@@ -62,7 +62,7 @@ public final class CreativeTabs {
                 if (primary == null && PROJECT_PACK_ID.equals(entry.getValue().sourcePackId())) primary = parsed;
                 else merged = merged.mergedWith(parsed);
             } catch (Exception e) {
-                EngineLog.channel("CreativeTabs").warn("Раскладка {} не разобрана: {}", entry.getKey(), e.toString());
+                EngineLog.channel("CreativeTabs").warn("Layout {} could not be parsed: {}", entry.getKey(), e.toString());
             }
         }
         apply(definitions.values(), primary == null ? merged : primary.mergedWith(merged));
@@ -81,7 +81,7 @@ public final class CreativeTabs {
         }
         tabs = Collections.unmodifiableMap(next);
         layout = nextLayout;
-        EngineLog.channel("CreativeTabs").info("Вкладок SME: {}, порядок: {}, скрыто: {}, дополнено вкладок: {}",
+        EngineLog.channel("CreativeTabs").info("SME tabs: {}, order: {}, hidden: {}, extended tabs: {}",
                 next.size(), nextLayout.order().size(), nextLayout.hidden().size(), nextLayout.additions().size());
         invalidate();
     }

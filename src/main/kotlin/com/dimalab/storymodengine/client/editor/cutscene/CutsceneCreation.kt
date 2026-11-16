@@ -83,7 +83,7 @@ object CutsceneCreation {
             ),
         )
         dialogOpen = false
-        EngineLog.channel("Editor").success("Создана катсцена {} (не сохранена)", id)
+        EngineLog.channel("Editor").success("Cutscene {} created (not saved)", id)
         CutsceneEditing.open(CutsceneCatalog.entry(file))
         AssetIndex.invalidate()
     }

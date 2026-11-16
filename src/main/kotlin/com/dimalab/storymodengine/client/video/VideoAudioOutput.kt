@@ -30,7 +30,7 @@ class VideoAudioOutput(private val positional: Boolean) : AutoCloseable {
         val created = AL10.alGenSources()
         if (AL10.alGetError() != AL10.AL_NO_ERROR || created == 0) {
             failed = true
-            EngineLog.channel("Video").warn("OpenAL не выдал источник для звука видео — звук отключён")
+            EngineLog.channel("Video").warn("OpenAL did not provide a source for video audio - audio disabled")
             return false
         }
         AL10.alGenBuffers(buffers)

@@ -215,7 +215,7 @@ object PostFxStack {
             val copy = PostFxPass.capture(target)
             val after = if (copy == null) "копия не создана" else PostFxPass.samplePixels(copy)
             EngineLog.channel("PostFx").info(
-                "Замер кадра: главный буфер {}x{} id {} -> {}; копия -> {}",
+                "Frame probe: main buffer {}x{} id {} -> {}; copy -> {}",
                 target.width, target.height, target.frameBufferId, before, after,
             )
         }
@@ -290,7 +290,7 @@ object PostFxStack {
             guiProbe = true
             val errorAfter = GL11.glGetError()
             EngineLog.channel("PostFx").info(
-                "Замер фокуса: кадр до {} ; копия {} ; после {} ; расстояния {} ; фокус {} зона {} радиус {} размер {}x{} ; текстуры копия {} глубина {} ; GL ошибки до {} после {}",
+                "Focus probe: frame before {} ; copy {} ; after {} ; distances {} ; focus {} zone {} radius {} size {}x{} ; textures copy {} depth {} ; GL errors before {} after {}",
                 before, copy, PostFxPass.samplePixels(target), DepthCapture.sampleNow(), lastFocus, value("range"), radius,
                 size[0], size[1], source.colorTextureId, depth, errorBefore, errorAfter,
             )
@@ -310,7 +310,7 @@ object PostFxStack {
         if (stage == "конец кадра") guiProbe = false
         val target = net.minecraft.client.Minecraft.getInstance().mainRenderTarget
         EngineLog.channel("PostFx").info(
-            "Замер фокуса, {}: {} ; смешивание {}, функция src {} dst {}, слоты текстур {} {} {}",
+            "Focus probe, {}: {} ; blend {}, func src {} dst {}, texture slots {} {} {}",
             stage, PostFxPass.samplePixels(target), GL11.glIsEnabled(GL11.GL_BLEND),
             GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),
             RenderSystem.getShaderTexture(0), RenderSystem.getShaderTexture(1), RenderSystem.getShaderTexture(2),

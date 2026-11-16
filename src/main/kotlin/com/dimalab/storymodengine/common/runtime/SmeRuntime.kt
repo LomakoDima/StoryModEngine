@@ -208,14 +208,14 @@ object SmeRuntime {
                 ranGroups += group.title
                 SmeRuntimeJournal.recordGroup(group, side, true, (System.nanoTime() - start) / 1_000_000.0, null)
             } catch (e: Exception) {
-                EngineLog.channel("Runtime").error("Группа ${group.id} не выполнилась", e)
+                EngineLog.channel("Runtime").error("Group ${group.id} failed", e)
                 SmeRuntimeJournal.recordGroup(group, side, false, (System.nanoTime() - start) / 1_000_000.0, e.toString())
                 failed += changes
             }
         }
         applying = false
         if (applied > 0) {
-            EngineLog.channel("Runtime").info("Горячо применено: {} ({})", applied, touched.joinToString())
+            EngineLog.channel("Runtime").info("Hot applied: {} ({})", applied, touched.joinToString())
         }
         reporter?.report(SmeRuntimeReport(applied, touched, failed, needsFull, side, conflicts, ranGroups, retrying))
         return results
@@ -228,7 +228,7 @@ object SmeRuntime {
     private fun runDomain(domain: SmeReloadDomain, change: SmeChange): SmeApply = try {
         domain.apply(change)
     } catch (e: Exception) {
-        EngineLog.channel("Runtime").error("Домен ${domain.id} не смог применить $change", e)
+        EngineLog.channel("Runtime").error("Domain ${domain.id} could not apply $change", e)
         reason.set(e.toString())
         SmeApply.FAILED
     }

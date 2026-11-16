@@ -19,7 +19,7 @@ public final class UiCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("ui")
                         .then(Commands.literal("open")
                                 .then(Commands.argument("screenId", StringArgumentType.word())

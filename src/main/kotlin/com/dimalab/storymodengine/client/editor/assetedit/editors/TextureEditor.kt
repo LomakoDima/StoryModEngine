@@ -174,7 +174,7 @@ private fun TextureViewport(document: TextureDocument, info: com.dimalab.storymo
                 if (ui.eyedropper && event.button == 0) {
                     view.hoverColor?.let { color ->
                         Minecraft.getInstance().keyboardHandler.clipboard = hex(color)
-                        EngineLog.channel("Editor").info("Цвет {} скопирован", hex(color))
+                        EngineLog.channel("Editor").info("Color {} copied", hex(color))
                     }
                 }
             }

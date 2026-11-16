@@ -50,10 +50,10 @@ class VideoDocument(entry: AssetEntry) : AssetDocument(entry) {
         probeError = null
         packId = Minecraft.getInstance().resourceManager.getResource(entry.id).map { it.sourcePackId() }.orElse("?")
         val token = ++probeToken
-        CompletableFuture.supplyAsync {
+        CompletableFuture.supplyAsync({
             val backend = MediaBackends.primary() ?: throw MediaException(MediaBackends.status())
             backend.probe(VideoSources.resolve(source), source.label)
-        }.whenComplete { result, error ->
+        }, com.dimalab.storymodengine.client.EditorBackground.EXECUTOR).whenComplete { result, error ->
             Minecraft.getInstance().execute {
                 if (token != probeToken) return@execute
                 if (error != null) {

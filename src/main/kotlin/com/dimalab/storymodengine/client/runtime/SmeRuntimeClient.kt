@@ -96,7 +96,7 @@ object SmeRuntimeClient : SmeRuntimeReporter {
                 Minecraft.getInstance().execute {
                     reloading = false
                     if (error != null) {
-                        EngineLog.channel("Runtime").error("Не удалось перезагрузить данные", error)
+                        EngineLog.channel("Runtime").error("Could not reload data", error)
                         EditorNotifications.error("Перезагрузка данных не удалась", error.message ?: error.toString())
                     } else {
                         EditorNotifications.success("Данные перезагружены", "Рецепты и истории обновлены")

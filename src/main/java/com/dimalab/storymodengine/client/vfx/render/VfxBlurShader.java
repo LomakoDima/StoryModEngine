@@ -44,7 +44,7 @@ public final class VfxBlurShader {
             event.registerShader(blend, loaded -> composite = loaded);
         } catch (IOException e) {
             com.dimalab.storymodengine.common.logging.EngineLog.channel("Vfx")
-                    .error("Не удалось загрузить шейдер размытия " + LOCATION + ", свечение будет выключено", e);
+                    .error("Could not load the blur shader " + LOCATION + ", glow will be disabled", e);
         }
     }
 }

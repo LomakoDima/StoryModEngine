@@ -42,7 +42,7 @@ public final class EventWaiter<E extends Event> extends Node {
         if (timeout.tick()) {
             EngineLog.channel("Flow").debug("EventWaiter: timed out waiting for {}", eventType.getSimpleName());
             unsubscribe();
-            fail();
+            fail("timed out waiting for " + eventType.getSimpleName());
         }
     }
 

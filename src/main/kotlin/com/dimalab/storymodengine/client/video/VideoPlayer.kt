@@ -108,7 +108,7 @@ class VideoPlayer internal constructor(val source: VideoSource, options: VideoOp
                 val audio = try {
                     backend.openAudio(source, media, if (positional) 1 else 2)
                 } catch (e: Exception) {
-                    EngineLog.channel("Video").warn("Звук {} не открылся: {}", this.source, e.message)
+                    EngineLog.channel("Video").warn("Sound {} failed to open: {}", this.source, e.message)
                     null
                 }
                 Minecraft.getInstance().execute { opened(source, media, video, audio) }
@@ -136,7 +136,7 @@ class VideoPlayer internal constructor(val source: VideoSource, options: VideoOp
         state = State.READY
         seek(startAt.coerceIn(0.0, media.duration.coerceAtLeast(0.0)))
         if (wantPlay) play() else state = State.READY
-        EngineLog.channel("Video").info("Видео открыто: {} — {}", this.source, media.summary())
+        EngineLog.channel("Video").info("Video opened: {} - {}", this.source, media.summary())
     }
 
     private fun fail(message: String) {
@@ -148,7 +148,7 @@ class VideoPlayer internal constructor(val source: VideoSource, options: VideoOp
         audioReader = null
         audioOut?.close()
         audioOut = null
-        EngineLog.channel("Video").warn("Видео {} не воспроизводится: {}", source, message)
+        EngineLog.channel("Video").warn("Video {} does not play: {}", source, message)
     }
 
     fun play() {

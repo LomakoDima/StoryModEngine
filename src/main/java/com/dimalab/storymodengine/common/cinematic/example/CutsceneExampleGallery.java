@@ -80,7 +80,10 @@ public final class CutsceneExampleGallery {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("cutscene")
                         .then(Commands.literal("play")
                                 .executes(CutsceneExampleGallery::listExamples)

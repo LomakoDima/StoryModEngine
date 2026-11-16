@@ -51,7 +51,7 @@ object LayoutActions {
             else -> null
         }
         if (screen == null) {
-            EngineLog.channel("UiDesigner").warn("Неизвестный экран «{}»", target)
+            EngineLog.channel("UiDesigner").warn("Unknown screen '{}'", target)
             return
         }
         minecraft.setScreen(screen)
@@ -65,7 +65,7 @@ object LayoutActions {
             ActionType.OPEN_SME_SCREEN -> {
                 val definition = UiScreenRegistry.get(element.actionTarget)
                 if (definition == null) {
-                    EngineLog.channel("UiDesigner").warn("Экран SME «{}» не зарегистрирован", element.actionTarget)
+                    EngineLog.channel("UiDesigner").warn("SME screen '{}' is not registered", element.actionTarget)
                 } else {
                     minecraft.setScreen(SmeUiScreen(-1, definition, CompoundTag()))
                 }

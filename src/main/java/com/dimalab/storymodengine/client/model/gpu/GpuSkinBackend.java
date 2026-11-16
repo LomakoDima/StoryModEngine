@@ -68,7 +68,7 @@ public final class GpuSkinBackend {
     static void failed(Throwable error) {
         failed = true;
         failedGeneration = ComputeProgram.generation();
-        EngineLog.channel("GPU").error("Compute-скиннинг отключён, откат на transform feedback", error);
-        GpuStats.choose(SUBSYSTEM, "TRANSFORM_FEEDBACK", "compute сломался: " + error.getMessage());
+        EngineLog.channel("GPU").error("Compute skinning disabled, falling back to transform feedback", error);
+        GpuStats.choose(SUBSYSTEM, "TRANSFORM_FEEDBACK", "compute failed: " + error.getMessage());
     }
 }

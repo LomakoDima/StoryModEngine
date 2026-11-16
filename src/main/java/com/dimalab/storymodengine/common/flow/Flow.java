@@ -39,6 +39,10 @@ public final class Flow {
         return factory.get();
     }
 
+    public static Flow labeled(String label, Flow inner) {
+        return new Flow(() -> inner.instantiate().withLabel(label));
+    }
+
     public static Flow action(Consumer<FlowContext> action) {
         return new Flow(() -> new Action(action));
     }

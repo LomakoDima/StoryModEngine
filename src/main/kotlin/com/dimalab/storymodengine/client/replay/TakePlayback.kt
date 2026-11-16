@@ -227,7 +227,7 @@ class TakePlayback(val id: ResourceLocation, val owner: String, options: TakeOpt
             }
             if (options.environment) applyEnvironment(currentLevel, take, tick)
         } catch (e: Exception) {
-            EngineLog.channel("Replay").error("Ошибка воспроизведения дубля $id", e)
+            EngineLog.channel("Replay").error("Take playback error $id", e)
         } finally {
             ReplayHooks.applying--
         }

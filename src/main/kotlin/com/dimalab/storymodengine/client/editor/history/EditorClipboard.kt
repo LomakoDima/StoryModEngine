@@ -32,7 +32,7 @@ object EditorClipboard {
         storeId = store
         EditorScene.capture(entities.map { it.uuid }, store, false) { reply ->
             if (storeId == store) count = reply.uuids.size
-            if (announce) EngineLog.channel("Editor").info("Скопировано объектов: {}", reply.uuids.size)
+            if (announce) EngineLog.channel("Editor").info("Objects copied: {}", reply.uuids.size)
         }
     }
 
@@ -64,7 +64,7 @@ object EditorClipboard {
     fun copyTransform(entity: Entity? = EditorWorldOps.selectedEntity()) {
         entity ?: return
         transform = EditorScene.pose(entity)
-        EngineLog.channel("Editor").info("Трансформация скопирована: {}", EditorWorldOps.displayName(entity))
+        EngineLog.channel("Editor").info("Transform copied: {}", EditorWorldOps.displayName(entity))
     }
 
     fun pasteTransform(part: TransformPart, entities: List<Entity> = EditorWorldOps.selectedEntities()) {

@@ -119,7 +119,7 @@ object UiLayouts {
         ProjectPack.ensureEnabled()
         loaded[layout.target] = copy(layout)
         revision++
-        EngineLog.channel("UiDesigner").success("Макет «{}» сохранён в «{}»", ScreenIds.titleOf(layout.target), ProjectPack.NAME)
+        EngineLog.channel("UiDesigner").success("Layout '{}' saved to '{}'", ScreenIds.titleOf(layout.target), ProjectPack.NAME)
     }
 
     fun copy(layout: UiLayout): UiLayout = gson.fromJson(gson.toJson(layout), UiLayout::class.java).also { it.normalize() }
@@ -142,11 +142,11 @@ object UiLayouts {
                     if (layout.target.isEmpty()) continue
                     loaded[layout.target] = layout
                 } catch (e: Exception) {
-                    EngineLog.channel("UiDesigner").warn("Не удалось прочитать макет {}: {}", location, e.toString())
+                    EngineLog.channel("UiDesigner").warn("Could not read layout {}: {}", location, e.toString())
                 }
             }
         } catch (e: Exception) {
-            EngineLog.channel("UiDesigner").warn("Не удалось перечитать макеты: {}", e.toString())
+            EngineLog.channel("UiDesigner").warn("Could not reload layouts: {}", e.toString())
         }
         local.clear()
         revision++

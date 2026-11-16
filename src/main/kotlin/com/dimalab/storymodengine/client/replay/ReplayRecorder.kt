@@ -94,7 +94,7 @@ object ReplayRecorder {
         ReplayHooks.reset()
         wantThumbnail = true
         active = true
-        EngineLog.channel("Replay").info("Запись дубля начата: радиус {} блоков", radius)
+        EngineLog.channel("Replay").info("Take recording started: radius {} blocks", radius)
         return null
     }
 
@@ -122,9 +122,9 @@ object ReplayRecorder {
                     notify("Дубль сохранён: $id (${format(duration)}, актёров ${take.actors.size}, ${bytes.size / 1024} КБ)")
                     ReplayRecordFlow.saved(id)
                 }
-                EngineLog.channel("Replay").info("Дубль {} сохранён: {} тиков, {} актёров, {} байт", id, duration, take.actors.size, bytes.size)
+                EngineLog.channel("Replay").info("Take {} saved: {} ticks, {} actors, {} bytes", id, duration, take.actors.size, bytes.size)
             } catch (e: Exception) {
-                EngineLog.channel("Replay").error("Не удалось сохранить дубль $id", e)
+                EngineLog.channel("Replay").error("Could not save take $id", e)
                 Minecraft.getInstance().execute { notify("Не удалось сохранить дубль: ${e.message}") }
             } finally {
                 saving.set(false)
@@ -201,7 +201,7 @@ object ReplayRecorder {
                 }
             }
         } catch (e: Exception) {
-            EngineLog.channel("Replay").warn("Не удалось снять превью дубля: {}", e.toString())
+            EngineLog.channel("Replay").warn("Could not capture take preview: {}", e.toString())
         }
     }
 
@@ -360,7 +360,7 @@ object ReplayRecorder {
     fun clear() {
         if (active) {
             val message = stop(save = true)
-            EngineLog.channel("Replay").info("Выход из мира во время записи: {}", message)
+            EngineLog.channel("Replay").info("Left the world while recording: {}", message)
         }
     }
 

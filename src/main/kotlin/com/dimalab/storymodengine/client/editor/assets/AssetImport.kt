@@ -107,7 +107,7 @@ object AssetImport {
         val root = try {
             ProjectPack.ensure()
         } catch (e: Exception) {
-            log.error("Не удалось создать ресурспак «$PACK_NAME»", e)
+            log.error("Could not create resource pack '$PACK_NAME'", e)
             return
         }
         val defaultNamespace = com.dimalab.storymodengine.client.editor.settings.EditorSettings.projectNamespace
@@ -135,18 +135,18 @@ object AssetImport {
                         imported.add(metaTarget)
                     }
                 }
-                if (extension == "gltf") imported.addAll(copyGltfDependencies(file, directory))
+                if (extension == "gltf") imported.addAll(copyGltfDependencies(file, copied, directory))
                 if (extension == "ogg") imported.addAll(registerSound(root.resolve("assets").resolve(target.namespace), target, copied))
                 if (reveal == null) {
                     val relative = root.resolve(target.top).resolve(target.namespace).relativize(copied).joinToString("/") { it.toString() }
                     reveal = ResourceLocation.tryParse(target.namespace + ":" + relative)
                 }
             } catch (e: Exception) {
-                log.error("Не удалось импортировать ${file.fileName}", e)
+                log.error("Could not import ${file.fileName}", e)
             }
         }
         if (skipped.isNotEmpty()) {
-            log.warn("Не поддерживается: {}", skipped.joinToString(", "))
+            log.warn("Not supported: {}", skipped.joinToString(", "))
             EditorNotifications.warning("Пропущено: ${skipped.size}", skipped.joinToString(limit = 4))
         }
         if (imported.isEmpty()) return
@@ -177,24 +177,35 @@ object AssetImport {
         return listOf(file)
     }
 
-    private fun copyGltfDependencies(source: Path, targetDirectory: Path): List<Path> {
+    private fun copyGltfDependencies(source: Path, copiedGltf: Path, targetDirectory: Path): List<Path> {
         val json = JsonParser.parseString(Files.readString(source)).asJsonObject
-        val uris = ArrayList<String>()
+        val copied = ArrayList<Path>()
+        var rewritten = false
         for (section in listOf("buffers", "images")) {
             json.getAsJsonArray(section)?.forEach { element ->
-                element.asJsonObject.get("uri")?.asString?.let { uris += it }
+                val entry = element.asJsonObject
+                val uri = entry.get("uri")?.asString ?: return@forEach
+                if (uri.startsWith("data:")) return@forEach
+                val decoded = try {
+                    java.net.URLDecoder.decode(uri.replace("+", "%2B"), Charsets.UTF_8)
+                } catch (e: IllegalArgumentException) {
+                    uri
+                }
+                if (decoded.contains("..")) return@forEach
+                val dependency = source.resolveSibling(decoded)
+                if (!Files.exists(dependency)) return@forEach
+                val cleaned = decoded.replace('\\', '/').split('/').filter { it.isNotEmpty() }.joinToString("/") { ImportRouting.sanitize(it) }
+                val target = targetDirectory.resolve(cleaned)
+                Files.createDirectories(target.parent)
+                Files.copy(dependency, target, StandardCopyOption.REPLACE_EXISTING)
+                copied.add(target)
+                if (cleaned != uri) {
+                    entry.addProperty("uri", cleaned)
+                    rewritten = true
+                }
             }
         }
-        val copied = ArrayList<Path>()
-        for (uri in uris) {
-            if (uri.startsWith("data:") || uri.contains("..")) continue
-            val dependency = source.resolveSibling(uri)
-            if (!Files.exists(dependency)) continue
-            val target = targetDirectory.resolve(uri)
-            Files.createDirectories(target.parent)
-            Files.copy(dependency, target, StandardCopyOption.REPLACE_EXISTING)
-            copied.add(target)
-        }
+        if (rewritten) Files.writeString(copiedGltf, json.toString())
         return copied
     }
 }

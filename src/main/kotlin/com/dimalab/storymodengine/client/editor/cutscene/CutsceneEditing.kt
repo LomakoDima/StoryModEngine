@@ -74,7 +74,7 @@ object CutsceneEditing {
         }
         playing = false
         showPanel()
-        EngineLog.channel("Editor").info("Катсцена {} открыта в секвенсере", opened.cutsceneId)
+        EngineLog.channel("Editor").info("Cutscene {} opened in the sequencer", opened.cutsceneId)
     }
 
     fun showPanel() {
@@ -337,7 +337,7 @@ object CutsceneEditing {
     private fun log(source: String, pose: CameraPose) {
         val time = session?.timeline?.currentTime ?: 0f
         EngineLog.channel("Editor").info(
-            "Ключ из {} в {} с: мир ({}, {}, {}) рыскание {} тангаж {} FOV {}",
+            "Key from {} at {} s: world ({}, {}, {}) yaw {} pitch {} FOV {}",
             source, CutsceneSession.fmt(time),
             CutsceneSession.fmt(pose.position.x), CutsceneSession.fmt(pose.position.y), CutsceneSession.fmt(pose.position.z),
             CutsceneSession.fmt(pose.yaw), CutsceneSession.fmt(pose.pitch), CutsceneSession.fmt(pose.fov),
@@ -346,7 +346,7 @@ object CutsceneEditing {
         if (check != null) {
             val yawPitch = com.dimalab.storymodengine.api.math.Angles.toYawPitch(check.rotation())
             EngineLog.channel("Editor").info(
-                "Рантайм в {} с: мир ({}, {}, {}) рыскание {} тангаж {} FOV {}",
+                "Runtime at {} s: world ({}, {}, {}) yaw {} pitch {} FOV {}",
                 CutsceneSession.fmt(time),
                 CutsceneSession.fmt(check.position().x), CutsceneSession.fmt(check.position().y), CutsceneSession.fmt(check.position().z),
                 CutsceneSession.fmt(yawPitch[0]), CutsceneSession.fmt(yawPitch[1]), CutsceneSession.fmt(check.fov()),
@@ -431,7 +431,7 @@ object CutsceneEditing {
                 target, com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.encode(file),
             )
         } catch (e: Exception) {
-            EngineLog.channel("Editor").error("Не удалось записать ${target}", e)
+            EngineLog.channel("Editor").error("Could not write ${target}", e)
             return
         }
         val source = current.entry.id
@@ -450,7 +450,7 @@ object CutsceneEditing {
             ),
         )
         com.dimalab.storymodengine.client.editor.assets.AssetIndex.invalidate()
-        EngineLog.channel("Editor").success("Катсцена {} сохранена в .{}", target, com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.EXTENSION)
+        EngineLog.channel("Editor").success("Cutscene {} saved as .{}", target, com.dimalab.storymodengine.common.cinematic.format.SmeCutscene.EXTENSION)
         open(CutsceneCatalog.entry(target))
     }
 

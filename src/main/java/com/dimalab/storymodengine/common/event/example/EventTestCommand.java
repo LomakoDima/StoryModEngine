@@ -31,7 +31,10 @@ public final class EventTestCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("eventtest")
                         .then(Commands.literal("priority").executes(EventTestCommand::priority))
                         .then(Commands.literal("parent").executes(EventTestCommand::parent))

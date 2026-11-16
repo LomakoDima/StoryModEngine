@@ -84,7 +84,7 @@ object VfxSceneDepth {
         if (error != GL11.GL_NO_ERROR) {
             if (!warned) {
                 warned = true
-                EngineLog.channel("Vfx").warn("Копия буфера глубины недоступна (GL {}), мягкие края выключены", error)
+                EngineLog.channel("Vfx").warn("Depth buffer copy unavailable (GL {}), soft edges disabled", error)
             }
             supported = false
             release()

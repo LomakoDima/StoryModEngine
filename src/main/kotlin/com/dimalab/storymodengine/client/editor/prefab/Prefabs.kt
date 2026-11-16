@@ -68,7 +68,7 @@ object Prefabs {
     private fun readJson(id: ResourceLocation): JsonObject? = try {
         Minecraft.getInstance().resourceManager.getResource(id).orElse(null)?.openAsReader()?.use { JsonParser.parseReader(it).asJsonObject }
     } catch (e: Exception) {
-        EngineLog.channel("Editor").warn("Не удалось прочитать префаб {}: {}", id, e.toString())
+        EngineLog.channel("Editor").warn("Could not read prefab {}: {}", id, e.toString())
         null
     }
 
@@ -78,7 +78,7 @@ object Prefabs {
             try {
                 TagParser.parseTag(element.asString)
             } catch (e: Exception) {
-                EngineLog.channel("Editor").warn("Префаб {}: пропущен объект — {}", id, e.toString())
+                EngineLog.channel("Editor").warn("Prefab {}: object skipped - {}", id, e.toString())
                 null
             }
         }
@@ -118,7 +118,7 @@ object Prefabs {
         val id = ResourceLocation(StoryModEngine.MODID, "$FOLDER/${sanitize(name)}.json")
         EditorScene.capture(entities.map { it.uuid }, EditorRequests.newStore(), true) { reply ->
             if (reply.data.isEmpty()) {
-                EngineLog.channel("Editor").warn("Префаб «{}»: нечего сохранять", title)
+                EngineLog.channel("Editor").warn("Prefab '{}': nothing to save", title)
                 return@capture
             }
             val positions = reply.data.mapNotNull { position(it) }
@@ -137,10 +137,10 @@ object Prefabs {
             try {
                 ProjectPack.writeJson(id, json)
             } catch (e: Exception) {
-                EngineLog.channel("Editor").error("Не удалось сохранить префаб «{}»: {}", title, e.toString())
+                EngineLog.channel("Editor").error("Could not save prefab '{}': {}", title, e.toString())
                 return@capture
             }
-            EngineLog.channel("Editor").success("Префаб «{}» сохранён: {} объектов → {}", title, reply.data.size, id)
+            EngineLog.channel("Editor").success("Prefab '{}' saved: {} objects -> {}", title, reply.data.size, id)
             com.dimalab.storymodengine.client.runtime.SmeRuntimeClient.notifyChanged(
                 com.dimalab.storymodengine.common.runtime.SmeChange(id, net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ProjectPack.fileFor(id)),
             )
@@ -151,7 +151,7 @@ object Prefabs {
         if (!EditorWorldOps.canEdit()) return
         val tags = load(id)
         if (tags.isEmpty()) {
-            EngineLog.channel("Editor").warn("Префаб {} пуст", id)
+            EngineLog.channel("Editor").warn("Prefab {} is empty", id)
             return
         }
         val store = EditorRequests.newStore()

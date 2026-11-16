@@ -25,9 +25,9 @@ public final class DialogueDemoCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("dialogue")
-                        .then(Commands.literal("demo").executes(DialogueDemoCommand::demo))
+                        .then(Commands.literal("demo").requires(source -> com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()).executes(DialogueDemoCommand::demo))
                         .then(Commands.literal("start")
                                 .then(Commands.argument("id", StringArgumentType.word())
                                         .executes(DialogueDemoCommand::start)))

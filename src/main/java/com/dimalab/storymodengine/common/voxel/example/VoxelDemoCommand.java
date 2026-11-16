@@ -33,7 +33,10 @@ public final class VoxelDemoCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        if (!com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()) {
+            return;
+        }
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("voxel")
                         .then(Commands.literal("demo").executes(VoxelDemoCommand::demo))
                         .then(Commands.literal("test").executes(VoxelDemoCommand::test))));

@@ -34,7 +34,7 @@ object VideoPlayers {
             try {
                 player.update()
             } catch (e: Throwable) {
-                EngineLog.channel("Video").error("Ошибка обновления видео {}", player.source, e)
+                EngineLog.channel("Video").error("Video update error {}", player.source, e)
                 player.close()
             }
         }

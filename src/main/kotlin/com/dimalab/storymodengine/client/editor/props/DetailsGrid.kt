@@ -182,14 +182,33 @@ private fun PropertyRow(property: SmeProperty, all: List<SmeProperty>) {
     ) {
         val labelWidth = Modifier.width(UiLength.Px(theme.metrics.rowHeight * 5f)).shrink(false)
         val label: @Composable () -> Unit = {
-            Text(
-                property.label,
-                modifier = Modifier
-                    .width(UiLength.Percent(100f))
-                    .textWrap(false)
-                    .textOverflow(UiTextOverflow.ELLIPSIS)
-                    .textStyle(UiTextRole.BODY, colors.textMuted),
-            )
+            val badge = property.badge
+            if (badge == null) {
+                Text(
+                    property.label,
+                    modifier = Modifier
+                        .width(UiLength.Percent(100f))
+                        .textWrap(false)
+                        .textOverflow(UiTextOverflow.ELLIPSIS)
+                        .textStyle(UiTextRole.BODY, colors.textMuted),
+                )
+            } else {
+                Row(modifier = Modifier.width(UiLength.Percent(100f)).gap(UiSpacing.XS).alignItems(UiAlign.START, UiAlign.CENTER)) {
+                    Text(
+                        property.label,
+                        modifier = Modifier
+                            .grow(1f)
+                            .textWrap(false)
+                            .textOverflow(UiTextOverflow.ELLIPSIS)
+                            .textStyle(UiTextRole.BODY, colors.textMuted),
+                    )
+                    if (badge.equals("experimental", ignoreCase = true)) {
+                        com.dimalab.storymodengine.client.ui.ExperimentalBadge(Modifier.shrink(false))
+                    } else {
+                        com.dimalab.storymodengine.client.ui.Badge(badge, modifier = Modifier.shrink(false))
+                    }
+                }
+            }
         }
         if (property.tooltip != null) {
             Tooltip(property.tooltip, delayMillis = 400L, modifier = labelWidth) { label() }

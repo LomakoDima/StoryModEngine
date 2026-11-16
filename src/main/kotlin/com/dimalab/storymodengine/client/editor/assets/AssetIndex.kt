@@ -144,16 +144,16 @@ object AssetIndex {
         val world = WorldContent.collect()
         val folderPaths = projectFolders.toList()
         val grouped = com.dimalab.storymodengine.client.editor.settings.EditorSettings.groupSequences
-        CompletableFuture.supplyAsync { build(soundIds, folderPaths, grouped, world) }.whenComplete { result, error ->
+        CompletableFuture.supplyAsync({ build(soundIds, folderPaths, grouped, world).also { InvalidAssetNames.checkProject() } }, com.dimalab.storymodengine.client.EditorBackground.EXECUTOR).whenComplete { result, error ->
             minecraft.execute {
                 if (token != generation) return@execute
                 building = false
                 if (error != null) {
-                    EngineLog.channel("Editor").error("Не удалось построить индекс ассетов", error)
+                    EngineLog.channel("Editor").error("Could not build the asset index", error)
                     snapshot = AssetSnapshot(emptyList(), emptyMap(), emptyList())
                 } else {
                     snapshot = result
-                    EngineLog.channel("Editor").info("Индекс ассетов: {} файлов", result.all.size)
+                    EngineLog.channel("Editor").info("Asset index: {} files", result.all.size)
                 }
             }
         }
@@ -219,7 +219,7 @@ object AssetIndex {
             try {
                 files.putAll(manager.listResources(directory) { location -> location.path.contains('.') })
             } catch (e: Exception) {
-                EngineLog.channel("Editor").warn("Не удалось прочитать {}: {}", directory, e.toString())
+                EngineLog.channel("Editor").warn("Could not read {}: {}", directory, e.toString())
             }
         }
         for ((location, resource) in files) {
@@ -470,7 +470,7 @@ object AssetIndex {
             favorites.clear()
             array.forEach { favorites.add(it.asString) }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось прочитать избранное: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not read favorites: {}", e.toString())
         }
     }
 
@@ -482,7 +482,7 @@ object AssetIndex {
             favorites.forEach { array.add(it) }
             Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(array))
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось сохранить избранное: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not save favorites: {}", e.toString())
         }
     }
 
@@ -496,7 +496,7 @@ object AssetIndex {
             projectFolders.clear()
             array.forEach { projectFolders.add(it.asString) }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось прочитать папки проекта: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not read project folders: {}", e.toString())
         }
     }
 
@@ -508,7 +508,7 @@ object AssetIndex {
             projectFolders.forEach { array.add(it) }
             Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(array))
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось сохранить папки проекта: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not save project folders: {}", e.toString())
         }
     }
 

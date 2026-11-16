@@ -30,6 +30,7 @@ class SmeProperty(
     val default: (() -> Any?)? = null,
     val action: (() -> Unit)? = null,
     val custom: (@Composable () -> Unit)? = null,
+    val badge: String? = null,
 ) {
     val editable: Boolean get() = set != null && !readOnly
 

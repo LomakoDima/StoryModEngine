@@ -62,7 +62,7 @@ object EditorSettings {
             json.get("tileSize")?.asFloat?.let { ContentBrowserView.tileSize = it.coerceIn(32f, 96f) }
             json.get("listMode")?.asBoolean?.let { ContentBrowserView.listMode = it }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось прочитать настройки редактора: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not read editor settings: {}", e.toString())
         }
     }
 
@@ -81,12 +81,13 @@ object EditorSettings {
             Files.createDirectories(file.parent)
             Files.writeString(file, GsonBuilder().setPrettyPrinting().create().toJson(json))
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось сохранить настройки редактора: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not save editor settings: {}", e.toString())
         }
     }
 
-    private fun bool(id: String, label: String, category: String, tooltip: String?, get: () -> Boolean, set: (Boolean) -> Unit, default: Boolean) =
+    private fun bool(id: String, label: String, category: String, tooltip: String?, get: () -> Boolean, set: (Boolean) -> Unit, default: Boolean, badge: String? = null) =
         SmeProperty(
+            badge = badge,
             id = id,
             label = label,
             category = category,
@@ -262,6 +263,7 @@ object EditorSettings {
             { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.advancedLocomotion },
             { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.advancedLocomotion = it },
             false,
+            badge = "Experimental",
         )
         list += choice(
             "player.rotationMode", "Режим поворота тела", PLAYER,
@@ -282,6 +284,17 @@ object EditorSettings {
             { com.dimalab.storymodengine.client.playermodel.PlayerModelSettings.footIk = it },
             true,
         )
+
+        list += bool(
+            "video.autoDownload", "Скачивать FFmpeg автоматически", VIDEO,
+            "При первом видео движок один раз скачивает декодер FFmpeg под вашу систему (около 25 МБ) с Maven Central; выключено — видео не воспроизводится, пока FFmpeg не скачан",
+            { com.dimalab.storymodengine.client.video.VideoSettings.autoDownloadFfmpeg },
+            { com.dimalab.storymodengine.client.video.VideoSettings.autoDownloadFfmpeg = it },
+            true,
+        )
+        list += action("video.download", "Скачать FFmpeg сейчас", VIDEO, "Скачать") {
+            com.dimalab.storymodengine.client.video.backend.FfmpegRuntime.retry()
+        }
 
         return list
     }
@@ -304,4 +317,5 @@ object EditorSettings {
     private const val CONTENT = "Контент"
     private const val VFX = "VFX"
     private const val PLAYER = "Игрок"
+    private const val VIDEO = "Видео"
 }

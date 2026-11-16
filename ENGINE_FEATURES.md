@@ -137,9 +137,6 @@
 ### **LOD по дистанции для анимации** (недавно добавлено)
 - [x] `GltfModelLayer.shouldFullyPose` — полная частота в радиусе 16 блоков, каждый 2-й кадр (16-32), каждый 3-й (дальше); сдвиг по `entity.getId()`, чтобы толпа не замирала синхронно
 
-### Блочные модели (`common/model/block`)
-- [x] `ModelBlock`/`ModelBlockEntity` — размещаемые блоки с формой коллизии из модели, синк имени модели при появлении в трекинге
-
 ### Attachment-система (`common/model/attachment`)
 - [x] `ModelAttachment` — "эта сущность носит эту glTF-модель", работает на **любой** сущности, не только NPC
 - [x] `MaterialOverride`/`MaterialOverrides` — переопределение текстуры/скина по имени материала, на любую сущность
@@ -147,12 +144,12 @@
 - [x] `entity_set_material_texture/skin`, `entity_reset_material(s)` — script-команды
 
 ### Debug-инструментарий (`client/model/debug`)
-- [x] `/sme model list|load|test|selftest|materials` — полный набор
+- [x] `/sme model list|load|test|selftest|materials` — полный набор (в релизе скрыты, включаются через `config/storymodengine/dev.json`)
 - [x] `ModelSelfTest` — **83 проверки** в игре (парсинг, иерархия, delta-pose анимация, blending, PBR-конверсия, bounds/voxelization/rig)
 - [x] `MaterialDebugDump` — дамп сконвертированных LabPBR-текстур на диск для визуальной проверки
 
-### Props (`/sme prop spawn|place|info|clear`)
-- [x] Спавн сущности-пропа или размещаемого блока-пропа из любой модели
+### Props (`/sme prop spawn|info|clear`)
+- [x] Спавн сущности-пропа из любой модели (блок-проп `model_block` удалён в 1.0)
 
 ---
 

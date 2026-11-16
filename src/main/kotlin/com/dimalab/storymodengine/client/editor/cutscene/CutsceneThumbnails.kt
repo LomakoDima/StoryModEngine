@@ -54,7 +54,7 @@ object CutsceneThumbnails {
             texture.id
         } catch (e: Exception) {
             broken[key] = hash
-            EngineLog.channel("Editor").warn("Превью {} не читается: {}", key, e.toString())
+            EngineLog.channel("Editor").warn("Preview {} unreadable: {}", key, e.toString())
             0
         } finally {
             org.lwjgl.system.MemoryUtil.memFree(buffer)
@@ -83,7 +83,7 @@ object CutsceneThumbnails {
                 }
             }
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось снять превью катсцены: {}", e.toString())
+            EngineLog.channel("Editor").warn("Could not capture cutscene preview: {}", e.toString())
             null
         }
     }

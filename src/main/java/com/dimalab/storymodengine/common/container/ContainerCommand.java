@@ -25,9 +25,9 @@ public final class ContainerCommand {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("sme")
+        event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("container")
-                        .then(Commands.literal("demo")
+                        .then(Commands.literal("demo").requires(source -> com.dimalab.storymodengine.common.core.SmeDevCommands.enabled())
                                 .executes(ctx -> {
                                     SmeContainers.openDemo(ctx.getSource().getPlayerOrException());
                                     return 1;

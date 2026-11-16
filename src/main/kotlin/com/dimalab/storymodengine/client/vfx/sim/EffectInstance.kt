@@ -522,7 +522,7 @@ class EmitterInstance(val effect: EffectInstance, val def: CompiledEmitter, val 
         val cpuCapacity = def.max.coerceAtMost(com.dimalab.storymodengine.client.vfx.compile.EffectCompiler.HARD_MAX)
         if (system == null && cpuCapacity < def.max) {
             com.dimalab.storymodengine.common.logging.EngineLog.channel("Vfx").warn(
-                "Эмиттер {} на CPU: лимит {} урезан до {} ({})", def.name, def.max, cpuCapacity, backendReason,
+                "Emitter {} on CPU: limit {} reduced to {} ({})", def.name, def.max, cpuCapacity, backendReason,
             )
         }
         ParticleBufferPool.acquire(system?.stagingCapacity ?: cpuCapacity).also {

@@ -163,6 +163,10 @@ class TextureDocument(entry: AssetEntry) : AssetDocument(entry) {
         if (animated == value) return
         animated = value
         if (value && frameTime < 1) frameTime = 1
+        com.dimalab.storymodengine.common.logging.EngineLog.channel("Editor").info(
+            "Texture {} ({}x{}): animation {}, frame {}x{}, frames {}",
+            entry.id, width, height, if (value) "on" else "off", effectiveFrameWidth(), effectiveFrameHeight(), frameCount(),
+        )
         changed()
     }
 

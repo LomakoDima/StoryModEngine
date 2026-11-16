@@ -115,7 +115,7 @@ object VideoSources {
             Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
             val resolved = ResolvedSource(target, Files.size(target), true)
             extracted[key] = resolved
-            EngineLog.channel("Video").info("Видео {} извлечено из пака в кэш ({})", location, MediaInfo.formatSize(resolved.size))
+            EngineLog.channel("Video").info("Video {} extracted from the pack to cache ({})", location, MediaInfo.formatSize(resolved.size))
             return resolved
         }
     }

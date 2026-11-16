@@ -71,7 +71,9 @@ public interface Reward {
             public Flow compile() {
                 return Flow.action(ctx -> {
                     ServerPlayer player = ctx.player();
-                    player.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), command);
+                    player.getServer().getCommands().performPrefixedCommand(
+                            player.createCommandSourceStack().withPermission(com.dimalab.storymodengine.common.core.SmeCommandRoot.PERMISSION_LEVEL),
+                            command);
                 });
             }
         };

@@ -11,6 +11,6 @@ object SmeRuntimeDomains {
         com.dimalab.storymodengine.common.runtime.SmeDomainDiscovery.run(true)
         ClientAssetFallback.install()
         SmeProjectWatcher.start(com.dimalab.storymodengine.client.editor.assetedit.ProjectPack.ensure())
-        EngineLog.channel("Runtime").info("Домены горячей перезагрузки: {}", SmeRuntime.domains(com.dimalab.storymodengine.common.runtime.SmeSide.CLIENT).joinToString { it.id })
+        EngineLog.channel("Runtime").info("Hot reload domains: {}", SmeRuntime.domains(com.dimalab.storymodengine.common.runtime.SmeSide.CLIENT).joinToString { it.id })
     }
 }

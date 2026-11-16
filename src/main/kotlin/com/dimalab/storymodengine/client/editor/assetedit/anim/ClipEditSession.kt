@@ -165,7 +165,7 @@ class ClipEditSession(val definition: ModelDefinition, val library: ResourceLoca
         baked = try {
             AnimationLibrary.bake(AnimationLibrary.parseClip(clipName, clipJson()), definition)
         } catch (e: Exception) {
-            EngineLog.channel("Editor").warn("Не удалось собрать клип {}: {}", clipName, e.toString())
+            EngineLog.channel("Editor").warn("Could not build clip {}: {}", clipName, e.toString())
             null
         }
     }
@@ -186,7 +186,7 @@ class ClipEditSession(val definition: ModelDefinition, val library: ResourceLoca
             SmeRuntimeClient.notifyChanged(SmeChange(file, PackType.CLIENT_RESOURCES, ProjectPack.fileFor(file)))
             com.dimalab.storymodengine.client.editor.ui.EditorNotifications.success("Сохранено", "${library.path}: $clipName → ${ProjectPack.NAME}")
         } catch (e: Exception) {
-            EngineLog.channel("Editor").error("Не удалось сохранить библиотеку анимаций $library", e)
+            EngineLog.channel("Editor").error("Could not save animation library $library", e)
             com.dimalab.storymodengine.client.editor.ui.EditorNotifications.error("Не удалось сохранить", e.message ?: library.toString())
         }
     }
