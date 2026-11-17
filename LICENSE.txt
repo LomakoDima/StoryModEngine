@@ -19,3 +19,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+-------------------------------------------------------------------------------
+
+Third-party material
+
+The MIT License above covers StoryModEngine's own code and assets. It does not
+cover third-party components, which keep their own licenses. They are listed in
+src/main/resources/META-INF/licenses/THIRD-PARTY-NOTICES.txt (META-INF/licenses
+in the jar). In particular, the player models player_model.gltf and
+player_model_slim.gltf come from HollowEngine by HollowHorizon
+(https://github.com/BMProjects-Development/HollowEngine) and are licensed under
+CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/).

@@ -135,3 +135,8 @@ use `clean` builds (they break the Mixin refmap remapping in this setup).
 
 MIT, see [LICENSE.txt](LICENSE.txt). Third-party notices are in
 `src/main/resources/META-INF/licenses/THIRD-PARTY-NOTICES.txt`.
+
+The player models `player_model.gltf` and `player_model_slim.gltf` are not covered by the MIT License. They come
+from [HollowEngine](https://github.com/BMProjects-Development/HollowEngine) by HollowHorizon and are licensed under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): no commercial use, and adapted versions must
+be shared under the same license.
