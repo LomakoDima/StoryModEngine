@@ -53,6 +53,20 @@ object FfmpegRuntime {
         return created
     }
 
+    fun preloadIfInstalled() {
+        val thread = Thread({
+            val installed = try {
+                FfmpegNatives.extract(FfmpegNatives.platform()) != null
+            } catch (e: Throwable) {
+                false
+            }
+            if (installed) preload()
+        }, "SME Video Probe")
+        thread.isDaemon = true
+        thread.priority = Thread.NORM_PRIORITY - 1
+        thread.start()
+    }
+
     @Synchronized
     fun retry(): CompletableFuture<Boolean> {
         if (state == State.FAILED) failedAt = 0L
@@ -118,8 +132,7 @@ object FfmpegRuntime {
         val started = System.nanoTime()
         val log = EngineLog.channel("Video")
         return try {
-            if (System.getProperty("org.bytedeco.javacpp.pathsFirst") == null) System.setProperty("org.bytedeco.javacpp.pathsFirst", "true")
-            platform = org.bytedeco.javacpp.Loader.getPlatform()
+            platform = FfmpegNatives.platform()
             val extracted = locate()
             val directory = extracted.directory.toString()
             prependProperty(PRELOAD_PATH, directory)

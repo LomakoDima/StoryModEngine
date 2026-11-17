@@ -45,7 +45,7 @@ class MediaInfo(
     fun summary(): String = buildString {
         append(formatTime(duration))
         video?.let { append(" · ").append(it.displayWidth).append('×').append(it.displayHeight).append(" · ").append(formatFps(it.fps)).append(" fps · ").append(it.codecName) }
-        audio?.let { append(" · ").append(it.codecName).append(' ').append(it.sampleRate / 1000.0).append(" кГц") }
+        audio?.let { append(" · ").append(it.codecName).append(' ').append(it.sampleRate / 1000.0).append(" kHz") }
     }
 
     companion object {

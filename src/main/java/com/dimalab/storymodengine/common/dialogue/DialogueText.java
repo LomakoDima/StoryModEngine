@@ -22,15 +22,10 @@ public final class DialogueText {
     }
 
     static DialogueLine line(FlowContext context, DialogueLine line) {
-        String text = resolve(context, line.text());
-        if (text == null || text.equals(line.text())) return line;
-        return new DialogueLine(line.speaker(), text, line.portrait(), line.emotion(), line.voiceId(), line.durationTicks(),
-                line.revealMode(), line.charactersPerTick(), line.mode(), line.animation(), line.nameColor());
+        return line.withText(resolve(context, line.text()));
     }
 
     static DialogueChoice choice(FlowContext context, DialogueChoice choice) {
-        String text = resolve(context, choice.text());
-        if (text == null || text.equals(choice.text())) return choice;
-        return new DialogueChoice(choice.id(), text, choice.condition(), choice.targetNodeId(), choice.command());
+        return choice.withText(resolve(context, choice.text()));
     }
 }

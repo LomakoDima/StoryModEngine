@@ -15,6 +15,11 @@ public record DialogueChoice(
         this(id, text, null, null, null);
     }
 
+    public DialogueChoice withText(String value) {
+        if (value == null || value.equals(text)) return this;
+        return new DialogueChoice(id, value, condition, targetNodeId, command);
+    }
+
     public boolean isAvailable(com.dimalab.storymodengine.common.flow.FlowContext flowContext) {
         return condition == null || Boolean.TRUE.equals(condition.evaluate(flowContext));
     }

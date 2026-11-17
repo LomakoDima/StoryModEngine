@@ -101,8 +101,10 @@ public final class DialogueSystem {
 
     static void notifyStep(DialogueInstance instance) {
         List<String> choiceIds = instance.currentChoices().stream().map(DialogueChoice::id).toList();
+        List<String> choiceTexts = instance.currentChoices().stream().map(choice -> choice.text() == null ? "" : choice.text()).toList();
+        java.util.Optional<String> lineText = java.util.Optional.ofNullable(instance.currentLine()).map(DialogueLine::text);
         Network.sendToPlayer(instance.player(), new DialogueStepPacket(
-                instance.dialogueId(), instance.currentNodeId(), instance.currentEntryIndex(), choiceIds));
+                instance.dialogueId(), instance.currentNodeId(), instance.currentEntryIndex(), choiceIds, lineText, choiceTexts));
     }
 
     static void notifyFinished(DialogueInstance instance, boolean cancelled) {

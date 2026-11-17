@@ -2,7 +2,6 @@ package com.dimalab.storymodengine.common.dialogue.example;
 
 import com.dimalab.storymodengine.common.StoryModEngine;
 import com.dimalab.storymodengine.common.dialogue.DialogueDefinition;
-import com.dimalab.storymodengine.common.dialogue.DialogueHandle;
 import com.dimalab.storymodengine.common.dialogue.DialogueSystem;
 import com.dimalab.storymodengine.common.dialogue.registry.DialogueRegistry;
 import com.dimalab.storymodengine.common.logging.EngineLog;
@@ -27,21 +26,10 @@ public final class DialogueDemoCommand {
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("dialogue")
-                        .then(Commands.literal("demo").requires(source -> com.dimalab.storymodengine.common.core.SmeDevCommands.enabled()).executes(DialogueDemoCommand::demo))
                         .then(Commands.literal("start")
                                 .then(Commands.argument("id", StringArgumentType.word())
                                         .executes(DialogueDemoCommand::start)))
                         .then(Commands.literal("stop").executes(DialogueDemoCommand::stop))));
-    }
-
-    private static int demo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayerOrException();
-        DialogueHandle handle = DialogueSystem.start(player, DialogueExamples.ENCOUNTER);
-        if (handle == null) {
-            EngineLog.channel("Dialogue").error("Failed to start the demo dialogue — see console").toChat(player);
-            return 0;
-        }
-        return 1;
     }
 
     private static int start(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

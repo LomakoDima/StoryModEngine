@@ -167,7 +167,7 @@ public final class VideoHooks {
 
         @SubscribeEvent
         public static void onClientSetup(FMLClientSetupEvent event) {
-            FfmpegRuntime.INSTANCE.preload();
+            FfmpegRuntime.INSTANCE.preloadIfInstalled();
         }
 
         @SubscribeEvent

@@ -20,6 +20,11 @@ public record DialogueLine(
         this(speaker, text, null, null, null, 0, null, null, DialogueMode.NORMAL, null, null);
     }
 
+    public DialogueLine withText(String value) {
+        if (value == null || value.equals(text)) return this;
+        return new DialogueLine(speaker, value, portrait, emotion, voiceId, durationTicks, revealMode, charactersPerTick, mode, animation, nameColor);
+    }
+
     public static Builder builder(String speaker, String text) {
         return new Builder(speaker, text);
     }

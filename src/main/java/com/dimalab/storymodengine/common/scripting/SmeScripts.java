@@ -51,6 +51,7 @@ public final class SmeScripts {
 
     public static LoadSummary loadAll(Map<ResourceLocation, String> sources) {
         SmeSourceRegistry.reset();
+        com.dimalab.storymodengine.common.scripting.validation.PendingZoneChecks.clear();
         com.dimalab.storymodengine.common.item.ItemEvents.reset();
         com.dimalab.storymodengine.common.entity.npc.template.NpcLogicRegistry.reset();
         com.dimalab.storymodengine.common.scripting.api.SmeText.reset();

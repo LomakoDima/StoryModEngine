@@ -7,6 +7,10 @@ that ties them together, all made in an editor that runs inside the game.
 StoryModEngine is an engine layer, not a content mod. On its own it adds no story to your world; it gives
 you and other mods the tools to make one.
 
+> **Early access (0.1.0-ea).** The engine is usable and tested, but it is not a finished 1.0 release yet:
+> features, editor layouts and file formats may still change between versions. Keep a copy of your
+> `SME Project` folder before updating.
+
 ## What is inside
 
 - **In-game editor** (F7): place actors, edit assets, browse content, undo/redo, prefabs.
@@ -22,7 +26,7 @@ you and other mods the tools to make one.
 ## Installation
 
 1. Install **Minecraft Forge 1.20.1** (47.x).
-2. Put `storymodengine-1.0-all.jar` into the `mods` folder.
+2. Put `storymodengine-0.1.0-ea-all.jar` into the `mods` folder.
 
 That is all. Kotlin and the other libraries the engine uses are bundled in the jar, so
 **Kotlin for Forge is not required** (it can stay installed if other mods need it). Oculus/Iris shader
@@ -78,8 +82,6 @@ story village {
 }
 ```
 
-The full language reference with examples is in [STORY_SCRIPTING_EXAMPLES.md](STORY_SCRIPTING_EXAMPLES.md).
-
 Commands live under `/sme` and need operator rights (permission level 2).
 
 Test, self-test and demo commands (`/sme eventtest`, `/sme script test`, `/sme async stresstest` and similar) are
@@ -88,7 +90,19 @@ or start the game with `-Dstorymodengine.devCommands=true`, then restart.
 
 ## For mod developers
 
-Other mods can add story commands and script members from Java:
+Other mods can add story commands and script members from Java. First hook the engine into your mod once,
+from the mod constructor, so it scans your jar for its annotations:
+
+```java
+@Mod("mymod")
+public class MyMod {
+    public MyMod() {
+        EngineBootstrap.init(FMLJavaModLoadingContext.get().getModEventBus());
+    }
+}
+```
+
+`EngineBootstrap` is in `com.dimalab.storymodengine.common.core`. Then annotate static methods:
 
 ```java
 @StoryCommand("heal")
@@ -101,8 +115,6 @@ public static long mana(FlowContext fc, ServerPlayer self) { return Mana.of(self
 Use the Java-facing API. The engine's Kotlin runtime is relocated inside the jar, so Kotlin types in
 engine signatures are not meant to be shared with other mods.
 
-Design notes: [ARCHITECTURE.md](ARCHITECTURE.md), [ENGINE_FEATURES.md](ENGINE_FEATURES.md).
-
 ## Building from source
 
 Requires JDK 17.
@@ -111,12 +123,12 @@ Requires JDK 17.
 ./gradlew compileJava --rerun build -x test
 ```
 
-The release jar is `build/libs/storymodengine-1.0-all.jar`. Close the game before running Gradle, and do not
+The release jar is `build/libs/storymodengine-0.1.0-ea-all.jar`. Close the game before running Gradle, and do not
 use `clean` builds (they break the Mixin refmap remapping in this setup).
 
 ## Known limitations
 
-- The editor interface is in Russian in 1.0; an English translation is planned for a later version.
+- The editor interface is in Russian in this early access build; an English translation is planned for a later version.
 - Parallax occlusion mapping is not supported under shader packs.
 
 ## License

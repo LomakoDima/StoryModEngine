@@ -14,6 +14,30 @@ internal object FfmpegNatives {
 
     class Extracted(val directory: Path, val source: Path, val files: Int)
 
+    @Volatile
+    private var configured = false
+
+    @Synchronized
+    fun configureJavacpp() {
+        if (configured) return
+        if (System.getProperty("org.bytedeco.javacpp.pathsFirst") == null) System.setProperty("org.bytedeco.javacpp.pathsFirst", "true")
+        if (System.getProperty("org.bytedeco.javacpp.cachedir") == null) {
+            val cache = javacppCacheDir()
+            try {
+                Files.createDirectories(cache)
+                System.setProperty("org.bytedeco.javacpp.cachedir", cache.toString())
+            } catch (e: Exception) {
+                EngineLog.channel("Video").warn("Could not create the JavaCPP cache {}: {}", cache, e.toString())
+            }
+        }
+        configured = true
+    }
+
+    fun platform(): String {
+        configureJavacpp()
+        return org.bytedeco.javacpp.Loader.getPlatform()
+    }
+
     fun extract(platform: String): Extracted? {
         val prefix = "org/bytedeco/ffmpeg/$platform/"
         for (candidate in candidates()) {
@@ -60,14 +84,18 @@ internal object FfmpegNatives {
     private fun isNative(name: String): Boolean =
         name.endsWith(".dll") || name.endsWith(".dylib") || name.endsWith(".so") || name.contains(".so.")
 
-    private fun cacheRoot(): Path {
+    private fun nativesRoot(): Path {
         val game = try {
             net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get()
         } catch (e: Throwable) {
             null
         } ?: Paths.get("").toAbsolutePath()
-        return game.resolve("sme_cache").resolve("natives").resolve("ffmpeg")
+        return game.resolve("sme_cache").resolve("natives")
     }
+
+    private fun cacheRoot(): Path = nativesRoot().resolve("ffmpeg")
+
+    fun javacppCacheDir(): Path = nativesRoot().resolve("javacpp")
 
     private fun candidates(): List<Path> {
         val result = LinkedHashSet<Path>()
@@ -87,7 +115,7 @@ internal object FfmpegNatives {
             Unit
         }
         try {
-            FfmpegDownload.verified(org.bytedeco.javacpp.Loader.getPlatform())?.let { add(it.toString()) }
+            FfmpegDownload.verified(platform())?.let { add(it.toString()) }
         } catch (e: Throwable) {
             Unit
         }

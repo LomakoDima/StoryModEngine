@@ -10,8 +10,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ZoneRegistry {
 
     private static final Map<String, Zone> ZONES = new ConcurrentHashMap<>();
+    private static volatile boolean worldZonesReady;
 
     private ZoneRegistry() {
+    }
+
+    public static boolean worldZonesReady() {
+        return worldZonesReady;
+    }
+
+    public static void worldZonesReady(boolean ready) {
+        worldZonesReady = ready;
     }
 
     public static void register(String name, Vec3 center, double radius) {

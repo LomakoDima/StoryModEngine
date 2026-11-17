@@ -2,6 +2,7 @@ package com.dimalab.storymodengine.common.actor;
 
 import com.dimalab.storymodengine.common.StoryModEngine;
 import com.dimalab.storymodengine.common.scripting.registry.ZoneRegistry;
+import com.dimalab.storymodengine.common.scripting.validation.PendingZoneChecks;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -137,10 +138,14 @@ public final class ActorIndex extends SavedData {
         for (Map.Entry<String, Entry> entry : index.entries.entrySet()) {
             registerZone(entry.getKey(), entry.getValue());
         }
+        ZoneRegistry.worldZonesReady(true);
+        PendingZoneChecks.flush();
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
+        ZoneRegistry.worldZonesReady(false);
+        PendingZoneChecks.clear();
         for (String name : REGISTERED_ZONES) {
             ZoneRegistry.unregister(name);
         }

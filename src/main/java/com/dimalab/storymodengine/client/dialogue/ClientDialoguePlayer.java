@@ -30,13 +30,18 @@ public final class ClientDialoguePlayer {
         DialogueDefinition definition = DialogueRegistry.get(packet.dialogueId());
         DialogueEntry entry = resolveEntry(definition, packet.nodeId(), packet.entryIndex());
 
-        if (entry instanceof DialogueLine line) {
+        if (entry instanceof DialogueLine original) {
+            DialogueLine line = packet.lineText() == null ? original : packet.lineText().map(original::withText).orElse(original);
             ClientDialogueHud.showLine(packet.dialogueId(), line, DialogueStyle.forMode(line.mode() != null ? line.mode() : DialogueMode.NORMAL));
         } else if (entry instanceof DialogueChoiceGroup group) {
+            List<String> ids = packet.availableChoiceIds();
+            List<String> texts = packet.choiceTexts();
             List<DialogueChoice> visible = new ArrayList<>();
             for (DialogueChoice choice : group.choices()) {
-                if (packet.availableChoiceIds().contains(choice.id())) {
-                    visible.add(choice);
+                int index = ids.indexOf(choice.id());
+                if (index >= 0) {
+                    String text = texts != null && index < texts.size() ? texts.get(index) : null;
+                    visible.add(text == null || text.isEmpty() ? choice : choice.withText(text));
                 }
             }
             ClientDialogueHud.showChoices(packet.dialogueId(), visible);

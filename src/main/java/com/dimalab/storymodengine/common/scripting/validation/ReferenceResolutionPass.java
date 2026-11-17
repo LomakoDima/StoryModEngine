@@ -5,6 +5,8 @@ import com.dimalab.storymodengine.common.scripting.registry.EventNameRegistry;
 import com.dimalab.storymodengine.common.scripting.registry.ScriptingRegistryFacade;
 import com.dimalab.storymodengine.common.scripting.registry.SmeSourceRegistry;
 import com.dimalab.storymodengine.common.scripting.registry.ZoneRegistry;
+import com.dimalab.storymodengine.common.scripting.diagnostics.Severity;
+import com.dimalab.storymodengine.common.scripting.diagnostics.SmeDiagnostic;
 import net.minecraft.resources.ResourceLocation;
 
 public final class ReferenceResolutionPass {
@@ -114,7 +116,12 @@ public final class ReferenceResolutionPass {
     private static void checkTrigger(ValidationContext ctx, TriggerDeclNode t) {
         if (t.when() instanceof WhenEntersNode w) {
             if (ZoneRegistry.get(w.zoneName()) == null) {
-                ctx.warn(w.pos(), "SME302", "Zone '" + w.zoneName() + "' is not registered yet — place a Zone actor with this name in the editor or register it via ZoneRegistry.register(...)");
+                SmeDiagnostic warning = new SmeDiagnostic(Severity.WARNING, w.pos(), "SME302", "Zone '" + w.zoneName() + "' is not registered yet — place a Zone actor with this name in the editor or register it via ZoneRegistry.register(...)");
+                if (ZoneRegistry.worldZonesReady()) {
+                    ctx.diagnostics().add(warning);
+                } else {
+                    PendingZoneChecks.add(ctx.file(), w.zoneName(), warning);
+                }
             }
         } else if (t.when() instanceof WhenEventNode e) {
             checkEventName(ctx, e.eventName(), e.pos());

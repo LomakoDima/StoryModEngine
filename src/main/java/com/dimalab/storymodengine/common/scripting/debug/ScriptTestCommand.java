@@ -1,6 +1,7 @@
 package com.dimalab.storymodengine.common.scripting.debug;
 
 import com.dimalab.storymodengine.common.StoryModEngine;
+import com.dimalab.storymodengine.common.cinematic.CutsceneDefinition;
 import com.dimalab.storymodengine.common.cinematic.registry.CutsceneRegistry;
 import com.dimalab.storymodengine.api.entity.NpcBehavior;
 import com.dimalab.storymodengine.common.dialogue.DialogueSystem;
@@ -126,6 +127,7 @@ public final class ScriptTestCommand {
         ServerPlayer player = context.getSource().getPlayerOrException();
         List<String> failures = new ArrayList<>();
 
+        registerFixtureCutscene();
         runPipelineTestsIsolated(failures);
         testIntegration(player, failures);
 
@@ -139,6 +141,21 @@ public final class ScriptTestCommand {
                     "[SME] script test: " + failures.size() + " failure(s) — see log"));
         }
         return failures.isEmpty() ? 1 : 0;
+    }
+
+    private static void registerFixtureCutscene() {
+        if (CutsceneRegistry.get(ScriptingRegistryFacade.storyId("village_welcome")) != null) {
+            return;
+        }
+        CutsceneRegistry.register(CutsceneDefinition.define(ScriptingRegistryFacade.storyId("village_welcome"))
+                .duration(60)
+                .shot(0, 60, camera -> camera
+                        .position(0, new org.joml.Vector3f(0, 0, 0))
+                        .position(60, new org.joml.Vector3f(0, 0, 0))
+                        .rotation(0, new org.joml.Quaternionf())
+                        .rotation(60, new org.joml.Quaternionf()))
+                .subtitle("You have proven yourself to the village.", 0, 60)
+                .build());
     }
 
     private static void runPipelineTestsIsolated(List<String> failures) {

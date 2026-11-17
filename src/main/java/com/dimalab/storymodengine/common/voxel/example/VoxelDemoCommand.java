@@ -8,12 +8,9 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -38,23 +35,7 @@ public final class VoxelDemoCommand {
         }
         event.getDispatcher().register(com.dimalab.storymodengine.common.core.SmeCommandRoot.literal()
                 .then(Commands.literal("voxel")
-                        .then(Commands.literal("demo").executes(VoxelDemoCommand::demo))
                         .then(Commands.literal("test").executes(VoxelDemoCommand::test))));
-    }
-
-    private static int demo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayerOrException();
-        ServerLevel level = player.serverLevel();
-        BlockPos origin = player.blockPosition();
-        Direction[] facings = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
-        for (int i = 0; i < facings.length; i++) {
-            BlockPos pos = origin.relative(Direction.EAST, 2 * (i + 1));
-            level.setBlockAndUpdate(pos, VoxelExampleContent.EXAMPLE_MACHINE.get()
-                    .defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, facings[i]));
-        }
-        EngineLog.channel("Voxel").success(
-                "Placed 4 example machines (NORTH/EAST/SOUTH/WEST) east of you — compare their outlines.").toChat(player);
-        return 1;
     }
 
     private static int test(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
